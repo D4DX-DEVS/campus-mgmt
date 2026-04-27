@@ -113,6 +113,11 @@ export const feeService = {
     return response.data;
   },
 
+  getPaidFeeStructureIds: async (params: { studentId: string; academicYear?: string; feeMonth?: string }) => {
+    const response = await apiClient.get<string[]>('/fees/paid-fee-structures', params);
+    return response.data;
+  },
+
   // Get fee statistics
   getFeeStats: async () => {
     const response = await apiClient.get<FeeStats>('/fees/stats/overview');

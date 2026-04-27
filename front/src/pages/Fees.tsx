@@ -15,7 +15,7 @@ import { DataTable } from '@/components/ui/data-table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ArrowLeft, ArrowRight, CircleOff, Clock3, Download, Loader2, MoreHorizontal, Pencil, Plus, Receipt, Search, User, Users, Zap } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { useCancelFeePayment, useCreateBulkFeePayment, useCreateFeePayment, useFeePayments, useFeeStats, usePaidStudentIds, useUpdateFeePayment } from '@/hooks/useFees';
+import { useCancelFeePayment, useCreateBulkFeePayment, useCreateFeePayment, useFeePayments, useFeeStats, usePaidFeeStructureIds, usePaidStudentIds, useUpdateFeePayment } from '@/hooks/useFees';
 import { useStudents } from '@/hooks/useStudents';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranchContext } from '@/contexts/BranchContext';
@@ -205,6 +205,7 @@ function FeeItemSelector({
   onSelectRegular,
   onClearAll,
   isLoading,
+  paidFeeStructureIds,
 }: {
   fees: FeeStructure[];
   student: StudentOption;
@@ -216,6 +217,7 @@ function FeeItemSelector({
   onSelectRegular: () => void;
   onClearAll: () => void;
   isLoading: boolean;
+  paidFeeStructureIds?: Set<string>;
 }) {
   if (isLoading) {
     return (
@@ -300,6 +302,7 @@ function FeeItemSelector({
             ) : (
               <div className="grid gap-2 sm:grid-cols-2">
                 {typeFees.map((fee) => {
+                  const isPaid = paidFeeStructureIds?.has(fee._id) ?? false;
                   const disc = getDiscountedFeeAmount(fee, student.isStaffChild);
                   const hasDisc = disc !== roundCurrency(fee.amount);
                   return (
@@ -307,17 +310,27 @@ function FeeItemSelector({
                       key={fee._id}
                       htmlFor={`f-${student._id}-${fee._id}`}
                       className={cn(
-                        'flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors',
-                        selectedFeeIds.includes(fee._id) ? 'border-primary bg-primary/5' : 'hover:bg-muted/40',
+                        'flex items-start gap-3 rounded-lg border p-3 transition-colors',
+                        isPaid
+                          ? 'cursor-not-allowed border-green-200 bg-green-50 opacity-75'
+                          : cn('cursor-pointer', selectedFeeIds.includes(fee._id) ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'),
                       )}
                     >
                       <Checkbox
                         id={`f-${student._id}-${fee._id}`}
-                        checked={selectedFeeIds.includes(fee._id)}
-                        onCheckedChange={() => onToggleFee(fee._id)}
+                        checked={isPaid || selectedFeeIds.includes(fee._id)}
+                        disabled={isPaid}
+                        onCheckedChange={() => !isPaid && onToggleFee(fee._id)}
                       />
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium leading-tight">{fee.title}</p>
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-medium leading-tight">{fee.title}</p>
+                          {isPaid && (
+                            <span className="inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700 shrink-0">
+                              Fee Already Paid
+                            </span>
+                          )}
+                        </div>
                         <div className="mt-1 text-sm">
                           {hasDisc ? (
                             <>
@@ -341,6 +354,95 @@ function FeeItemSelector({
         );
       })}
     </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  BulkStudentFeeCard — wraps FeeItemSelector with per-student paid fee check
+// ═════════════════════════════════════════════════════════════════════════════
+
+interface BulkStudentFeeCardProps {
+  sel: { student: StudentOption; selectedFeeIds: string[]; transportGroups: Record<string, string> };
+  fees: FeeStructure[];
+  isFeeLoading: boolean;
+  studentTotal: number;
+  formatFeeAmount: (v: number) => string;
+  academicYear: string;
+  feeMonth: string;
+  onToggleFee: (feeId: string) => void;
+  onDistanceGroupChange: (feeId: string, group: string) => void;
+  onSelectRegular: () => void;
+  onClearAll: () => void;
+  onRemove: () => void;
+}
+
+function BulkStudentFeeCard({
+  sel,
+  fees,
+  isFeeLoading,
+  studentTotal,
+  formatFeeAmount,
+  academicYear,
+  feeMonth,
+  onToggleFee,
+  onDistanceGroupChange,
+  onSelectRegular,
+  onClearAll,
+  onRemove,
+}: BulkStudentFeeCardProps) {
+  const { data: paidStructuresResponse } = usePaidFeeStructureIds({
+    studentId: sel.student._id,
+    academicYear: academicYear || undefined,
+    feeMonth: feeMonth || undefined,
+  });
+  const paidFeeStructureIds = useMemo(
+    () => new Set((paidStructuresResponse?.data || []).map(String)),
+    [paidStructuresResponse?.data]
+  );
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div>
+            <CardTitle className="text-lg">{sel.student.name}</CardTitle>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {sel.student.admissionNo} - {sel.student.section ? `${sel.student.class} - ${sel.student.section}` : sel.student.class}
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="rounded-lg border bg-muted/30 px-4 py-2 text-right">
+              <p className="text-xs text-muted-foreground">{sel.selectedFeeIds.length} fee(s)</p>
+              <p className="text-lg font-semibold text-primary">{formatFeeAmount(studentTotal)}</p>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onRemove}
+              className="text-destructive hover:text-destructive"
+            >
+              Remove
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <FeeItemSelector
+          fees={fees}
+          student={sel.student}
+          selectedFeeIds={sel.selectedFeeIds}
+          transportGroups={sel.transportGroups}
+          formatAmount={formatFeeAmount}
+          onToggleFee={onToggleFee}
+          onDistanceGroupChange={onDistanceGroupChange}
+          onSelectRegular={onSelectRegular}
+          onClearAll={onClearAll}
+          isLoading={isFeeLoading}
+          paidFeeStructureIds={paidFeeStructureIds}
+        />
+      </CardContent>
+    </Card>
   );
 }
 
@@ -484,6 +586,20 @@ const Fees = () => {
   const qRecentShortcutStudents = useMemo(() => (
     scopedRecentStudents.filter((student) => !qSelectedClassId || student.classId === qSelectedClassId)
   ), [scopedRecentStudents, qSelectedClassId]);
+
+  const { data: qPaidFeeStructuresResponse } = usePaidFeeStructureIds(
+    qSelectedStudent
+      ? {
+          studentId: qSelectedStudent._id,
+          academicYear: qAcademicYear || defaultAcademicYear || undefined,
+          feeMonth: qFeeMonth || defaultMonth || undefined,
+        }
+      : null
+  );
+  const qPaidFeeStructureIds = useMemo(
+    () => new Set((qPaidFeeStructuresResponse?.data || []).map(String)),
+    [qPaidFeeStructuresResponse?.data]
+  );
 
   // Auto-load fees when student is selected
   useEffect(() => {
@@ -1487,6 +1603,7 @@ const Fees = () => {
                                 setQTransportGroups({});
                               }}
                               isLoading={qFeesLoading}
+                              paidFeeStructureIds={qPaidFeeStructureIds}
                             />
                           </CardContent>
                         </Card>
@@ -1845,77 +1962,51 @@ const Fees = () => {
                     }, 0);
 
                     return (
-                      <Card key={sel.student._id}>
-                        <CardHeader className="pb-3">
-                          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                            <div>
-                              <CardTitle className="text-lg">{sel.student.name}</CardTitle>
-                              <p className="mt-1 text-sm text-muted-foreground">
-                                {sel.student.admissionNo} - {sel.student.section ? `${sel.student.class} - ${sel.student.section}` : sel.student.class}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-3">
-                              <div className="rounded-lg border bg-muted/30 px-4 py-2 text-right">
-                                <p className="text-xs text-muted-foreground">{sel.selectedFeeIds.length} fee(s)</p>
-                                <p className="text-lg font-semibold text-primary">{formatFeeAmount(studentTotal)}</p>
-                              </div>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setBSelections((p) => p.filter((x) => x.student._id !== sel.student._id))}
-                                className="text-destructive hover:text-destructive"
-                              >
-                                Remove
-                              </Button>
-                            </div>
-                          </div>
-                        </CardHeader>
-                        <CardContent>
-                          <FeeItemSelector
-                            fees={fees}
-                            student={sel.student}
-                            selectedFeeIds={sel.selectedFeeIds}
-                            transportGroups={sel.transportGroups}
-                            formatAmount={formatFeeAmount}
-                            onToggleFee={(feeId) => {
-                              setBSelections((p) => p.map((x) =>
-                                x.student._id !== sel.student._id ? x : {
-                                  ...x,
-                                  selectedFeeIds: x.selectedFeeIds.includes(feeId)
-                                    ? x.selectedFeeIds.filter((i) => i !== feeId)
-                                    : [...x.selectedFeeIds, feeId],
-                                },
-                              ));
-                            }}
-                            onDistanceGroupChange={(feeId, group) => {
-                              setBSelections((p) => p.map((x) =>
-                                x.student._id !== sel.student._id ? x : {
-                                  ...x,
-                                  transportGroups: { ...x.transportGroups, [feeId]: group },
-                                },
-                              ));
-                            }}
-                            onSelectRegular={() => {
-                              setBSelections((p) => p.map((x) => {
-                                if (x.student._id !== sel.student._id) return x;
-                                const regularIds = fees.filter((f) => !isTransportFee(f)).map((f) => f._id);
-                                const transportIds = x.selectedFeeIds.filter((id) => {
-                                  const fee = fees.find((f) => f._id === id);
-                                  return fee ? isTransportFee(fee) : false;
-                                });
-                                return { ...x, selectedFeeIds: [...new Set([...regularIds, ...transportIds])] };
-                              }));
-                            }}
-                            onClearAll={() => {
-                              setBSelections((p) => p.map((x) =>
-                                x.student._id !== sel.student._id ? x : { ...x, selectedFeeIds: [], transportGroups: {} },
-                              ));
-                            }}
-                            isLoading={isFeeLoading}
-                          />
-                        </CardContent>
-                      </Card>
+                      <BulkStudentFeeCard
+                        key={sel.student._id}
+                        sel={sel}
+                        fees={fees}
+                        isFeeLoading={isFeeLoading}
+                        studentTotal={studentTotal}
+                        formatFeeAmount={formatFeeAmount}
+                        academicYear={bAcademicYear || defaultAcademicYear}
+                        feeMonth={bFeeMonth || defaultMonth}
+                        onToggleFee={(feeId) => {
+                          setBSelections((p) => p.map((x) =>
+                            x.student._id !== sel.student._id ? x : {
+                              ...x,
+                              selectedFeeIds: x.selectedFeeIds.includes(feeId)
+                                ? x.selectedFeeIds.filter((i) => i !== feeId)
+                                : [...x.selectedFeeIds, feeId],
+                            },
+                          ));
+                        }}
+                        onDistanceGroupChange={(feeId, group) => {
+                          setBSelections((p) => p.map((x) =>
+                            x.student._id !== sel.student._id ? x : {
+                              ...x,
+                              transportGroups: { ...x.transportGroups, [feeId]: group },
+                            },
+                          ));
+                        }}
+                        onSelectRegular={() => {
+                          setBSelections((p) => p.map((x) => {
+                            if (x.student._id !== sel.student._id) return x;
+                            const regularIds = fees.filter((f) => !isTransportFee(f)).map((f) => f._id);
+                            const transportIds = x.selectedFeeIds.filter((id) => {
+                              const fee = fees.find((f) => f._id === id);
+                              return fee ? isTransportFee(fee) : false;
+                            });
+                            return { ...x, selectedFeeIds: [...new Set([...regularIds, ...transportIds])] };
+                          }));
+                        }}
+                        onClearAll={() => {
+                          setBSelections((p) => p.map((x) =>
+                            x.student._id !== sel.student._id ? x : { ...x, selectedFeeIds: [], transportGroups: {} },
+                          ));
+                        }}
+                        onRemove={() => setBSelections((p) => p.filter((x) => x.student._id !== sel.student._id))}
+                      />
                     );
                   })}
                 </div>

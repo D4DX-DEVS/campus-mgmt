@@ -242,6 +242,48 @@ router.get('/', checkPermission('fees', 'read'), async (req: AuthenticatedReques
   }
 });
 
+// @desc    Get fee structure IDs already paid by a specific student for a given period
+// @route   GET /api/fees/paid-fee-structures
+// @access  Private
+router.get('/paid-fee-structures', checkPermission('fees', 'read'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { studentId = '', academicYear = '', feeMonth = '' } = req.query;
+
+    if (!studentId) {
+      const response: ApiResponse = { success: false, message: 'studentId is required' };
+      return res.status(400).json(response);
+    }
+
+    const filter: any = {
+      studentId,
+      status: { $ne: 'cancelled' },
+      academicYear: academicYear || '',
+      feeMonth: feeMonth || '',
+    };
+
+    const payments = await FeePayment.find(filter).select('feeItems').lean();
+    const paidFeeStructureIds = payments.flatMap((p: any) =>
+      (p.feeItems || []).map((item: any) => String(item.feeStructureId)).filter(Boolean)
+    );
+    const unique = [...new Set(paidFeeStructureIds)];
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Paid fee structure ids retrieved successfully',
+      data: unique
+    };
+
+    res.json(response);
+  } catch (error) {
+    console.error('Get paid fee structures error:', error);
+    const response: ApiResponse = {
+      success: false,
+      message: 'Something went wrong while loading paid fee structures. Please try again.'
+    };
+    res.status(500).json(response);
+  }
+});
+
 // @desc    Get student IDs that already have a payment entry for the given year/month
 // @route   GET /api/fees/paid-student-ids
 // @access  Private
@@ -304,6 +346,30 @@ router.post('/', checkPermission('fees', 'create'), async (req: AuthenticatedReq
         message: 'Please add at least one fee item before saving.'
       };
       return res.status(400).json(response);
+    }
+
+    // Check for duplicate fee payments (same student + fee structure + period)
+    const feeStructureIds = feeItems.map((item: any) => item.feeStructureId).filter(Boolean);
+    if (feeStructureIds.length > 0) {
+      const duplicateFilter: any = {
+        studentId: student._id,
+        status: { $ne: 'cancelled' },
+        'feeItems.feeStructureId': { $in: feeStructureIds },
+        academicYear: academicYear || '',
+        feeMonth: feeMonth || '',
+      };
+      const existing = await FeePayment.findOne(duplicateFilter).lean();
+      if (existing) {
+        const paidTitles = (existing as any).feeItems
+          .filter((item: any) => feeStructureIds.some((id: any) => id?.toString() === item.feeStructureId?.toString()))
+          .map((item: any) => item.title)
+          .join(', ');
+        const response: ApiResponse = {
+          success: false,
+          message: `Fee already paid: ${paidTitles}`
+        };
+        return res.status(409).json(response);
+      }
     }
 
     const feePayment = await createFeePaymentRecord({
@@ -385,6 +451,29 @@ router.post('/bulk', checkPermission('fees', 'create'), async (req: Authenticate
       const student = studentMap.get(String(payment.studentId));
       if (!student) {
         continue;
+      }
+
+      // Check for duplicate fee payments for this student
+      const feeStructureIds = payment.feeItems.map((item: any) => item.feeStructureId).filter(Boolean);
+      if (feeStructureIds.length > 0) {
+        const existing = await FeePayment.findOne({
+          studentId: student._id,
+          status: { $ne: 'cancelled' },
+          'feeItems.feeStructureId': { $in: feeStructureIds },
+          academicYear: academicYear || '',
+          feeMonth: feeMonth || '',
+        }).lean();
+        if (existing) {
+          const paidTitles = (existing as any).feeItems
+            .filter((item: any) => feeStructureIds.some((id: any) => id?.toString() === item.feeStructureId?.toString()))
+            .map((item: any) => item.title)
+            .join(', ');
+          const response: ApiResponse = {
+            success: false,
+            message: `Fee already paid for ${(student as any).name}: ${paidTitles}`
+          };
+          return res.status(409).json(response);
+        }
       }
 
       const createdPayment = await createFeePaymentRecord({
