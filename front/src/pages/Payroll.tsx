@@ -7,7 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
-import { Plus, Search, Receipt, Loader2 } from 'lucide-react';
+import { Plus, Search, Receipt, Loader2, User, Briefcase, Building2, CreditCard } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { usePayrollEntries, useCreatePayrollEntry, usePayrollStats } from '@/hooks/usePayroll';
 import { useStaff } from '@/hooks/useStaff';
@@ -344,35 +345,67 @@ const PayrollContent = () => {
             {payrollEntries?.map(entry => (
               <Card key={entry._id}>
                 <CardContent className="p-4">
-                  <div className="flex justify-between items-start">
-                    <div className="space-y-2">
+                  <div className="space-y-3">
+                    {/* Header: Name, Period, Status */}
+                    <div className="flex flex-wrap justify-between items-start gap-2">
                       <div className="flex items-center gap-3">
-                        <h3 className="font-semibold text-lg">{entry.staff?.name}</h3>
-                        <span className="text-sm text-muted-foreground">
-                          {entry.month} {entry.year}
-                        </span>
+                        <h3 className="font-semibold text-lg">{entry.staffId?.name || entry.staffName}</h3>
+                        <span className="text-sm text-muted-foreground">{entry.month} {entry.year}</span>
                       </div>
-                      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
-                        <div>
-                          <span className="text-muted-foreground">Basic:</span>
-                          <span className="ml-2 font-medium">BHD {(entry.basicSalary || 0).toFixed(3)}</span>
+                      <div className="flex items-center gap-2">
+                        <Badge variant={entry.status === 'paid' ? 'default' : 'secondary'}>
+                          {entry.status === 'paid' ? 'Paid' : 'Pending'}
+                        </Badge>
+                        <Badge variant="outline" className="gap-1">
+                          <CreditCard className="w-3 h-3" />
+                          {entry.paymentMethod === 'bank' ? 'Bank Transfer' : 'Cash'}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    {/* Employee Details */}
+                    <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+                      {entry.staffId?.employeeId && (
+                        <div className="flex items-center gap-1">
+                          <User className="w-3.5 h-3.5" />
+                          <span>ID: <span className="font-medium text-foreground">{entry.staffId.employeeId}</span></span>
                         </div>
-                        <div>
-                          <span className="text-muted-foreground">Allowances:</span>
-                          <span className="ml-2 font-medium text-green-600">+BHD {(entry.allowances || 0).toFixed(3)}</span>
+                      )}
+                      {entry.staffId?.designation && (
+                        <div className="flex items-center gap-1">
+                          <Briefcase className="w-3.5 h-3.5" />
+                          <span className="font-medium text-foreground">{entry.staffId.designation}</span>
                         </div>
-                        <div>
-                          <span className="text-muted-foreground">Deductions:</span>
-                          <span className="ml-2 font-medium text-destructive">-BHD {(entry.deductions || 0).toFixed(3)}</span>
+                      )}
+                      {entry.staffId?.department && (
+                        <div className="flex items-center gap-1">
+                          <Building2 className="w-3.5 h-3.5" />
+                          <span className="font-medium text-foreground">{entry.staffId.department}</span>
                         </div>
-                        <div>
-                          <span className="text-muted-foreground">Net Salary:</span>
-                          <span className="ml-2 font-bold text-primary">BHD {(entry.netSalary || 0).toFixed(3)}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground">Paid:</span>
-                          <span className="ml-2 font-medium">{entry.paymentDate ? new Date(entry.paymentDate).toLocaleDateString() : 'N/A'}</span>
-                        </div>
+                      )}
+                    </div>
+
+                    {/* Amount Details */}
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm pt-2 border-t">
+                      <div>
+                        <span className="text-muted-foreground">Basic:</span>
+                        <span className="ml-2 font-medium">BHD {(entry.basicSalary || 0).toFixed(3)}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">Allowances:</span>
+                        <span className="ml-2 font-medium text-green-600">+BHD {(entry.allowances || 0).toFixed(3)}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">Deductions:</span>
+                        <span className="ml-2 font-medium text-destructive">-BHD {(entry.deductions || 0).toFixed(3)}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">Net Salary:</span>
+                        <span className="ml-2 font-bold text-primary">BHD {(entry.netSalary || 0).toFixed(3)}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">Paid:</span>
+                        <span className="ml-2 font-medium">{entry.paymentDate ? new Date(entry.paymentDate).toLocaleDateString() : 'N/A'}</span>
                       </div>
                     </div>
                   </div>

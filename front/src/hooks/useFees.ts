@@ -8,6 +8,7 @@ export const feeKeys = {
   lists: () => [...feeKeys.all, 'list'] as const,
   list: (params: FeeQueryParams) => [...feeKeys.lists(), params] as const,
   paidStudents: (params: PaidStudentIdsParams) => [...feeKeys.all, 'paid-students', params] as const,
+  paidFeeStructures: (params: { studentId: string; academicYear?: string; feeMonth?: string }) => [...feeKeys.all, 'paid-fee-structures', params] as const,
   stats: () => [...feeKeys.all, 'stats'] as const,
 };
 
@@ -34,6 +35,15 @@ export const usePaidStudentIds = (params?: PaidStudentIdsParams) => {
     queryKey: feeKeys.paidStudents(params || {}),
     queryFn: () => feeService.getPaidStudentIds(params),
     staleTime: 60 * 1000,
+  });
+};
+
+export const usePaidFeeStructureIds = (params: { studentId: string; academicYear?: string; feeMonth?: string } | null) => {
+  return useQuery({
+    queryKey: feeKeys.paidFeeStructures(params || { studentId: '' }),
+    queryFn: () => feeService.getPaidFeeStructureIds(params!),
+    enabled: !!params?.studentId,
+    staleTime: 30 * 1000,
   });
 };
 

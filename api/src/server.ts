@@ -71,7 +71,7 @@ connectDB();
 app.use(helmet());
 
 // Allow main frontend URL + any custom domain that hits this API
-const allowedOriginBase = process.env.FRONTEND_URL || 'http://localhost:3000';
+const allowedOriginBase = process.env.FRONTEND_URL || 'http://localhost:3002';
 app.use(cors({
   origin: (origin, callback) => {
     // Allow requests with no origin (mobile apps, curl, etc.)
