@@ -13,6 +13,7 @@ import { examApi, Exam } from '@/services/examService';
 import { academicYearApi, AcademicYear } from '@/services/academicYearService';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
+import { useConfirmation } from '@/hooks/useConfirmation';
 
 const examTypeLabels: Record<string, string> = {
   term: 'Term Exam',
@@ -32,6 +33,7 @@ const statusColors: Record<string, string> = {
 
 const ExamManagement = () => {
   const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
   const [exams, setExams] = useState<Exam[]>([]);
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
   const [loading, setLoading] = useState(false);
@@ -128,15 +130,24 @@ const ExamManagement = () => {
     }
   };
 
-  const handleDelete = async (exam: Exam) => {
-    if (!confirm(`Delete "${exam.name}"?`)) return;
-    try {
-      await examApi.delete(exam._id);
-      toast({ title: 'Deleted', description: 'Exam deleted' });
-      loadExams();
-    } catch {
-      toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
-    }
+  const handleDelete = (exam: Exam) => {
+    confirm(
+      {
+        title: 'Delete Exam',
+        description: `Are you sure you want to delete "${exam.name}"? This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      async () => {
+        try {
+          await examApi.delete(exam._id);
+          toast({ title: 'Deleted', description: 'Exam deleted' });
+          loadExams();
+        } catch {
+          toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
+        }
+      }
+    );
   };
 
   return (
@@ -306,6 +317,7 @@ const ExamManagement = () => {
           </DialogContent>
         </Dialog>
       </div>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };

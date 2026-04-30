@@ -13,9 +13,11 @@ import { useToast } from '@/hooks/use-toast';
 import { academicYearApi, AcademicYear } from '@/services/academicYearService';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
+import { useConfirmation } from '@/hooks/useConfirmation';
 
 const AcademicYearManagement = () => {
   const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [loading, setLoading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -109,15 +111,24 @@ const AcademicYearManagement = () => {
     }
   };
 
-  const handleDelete = async (y: AcademicYear) => {
-    if (!confirm(`Delete academic year "${y.name}"?`)) return;
-    try {
-      await academicYearApi.delete(y._id);
-      toast({ title: 'Deleted', description: 'Academic year deleted' });
-      loadYears();
-    } catch {
-      toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
-    }
+  const handleDelete = (y: AcademicYear) => {
+    confirm(
+      {
+        title: 'Delete Academic Year',
+        description: `Are you sure you want to delete "${y.name}"? This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      async () => {
+        try {
+          await academicYearApi.delete(y._id);
+          toast({ title: 'Deleted', description: 'Academic year deleted' });
+          loadYears();
+        } catch {
+          toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
+        }
+      }
+    );
   };
 
   const setCurrent = async (y: AcademicYear) => {
@@ -251,6 +262,7 @@ const AcademicYearManagement = () => {
           </DialogContent>
         </Dialog>
       </div>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };

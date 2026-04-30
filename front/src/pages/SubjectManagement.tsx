@@ -14,9 +14,11 @@ import { subjectApi, Subject } from '@/services/subjectService';
 import { classesApi, Class } from '@/services/classes';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
+import { useConfirmation } from '@/hooks/useConfirmation';
 
 const SubjectManagement = () => {
   const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classes, setClasses] = useState<Class[]>([]);
   const [loading, setLoading] = useState(false);
@@ -112,15 +114,24 @@ const SubjectManagement = () => {
     }
   };
 
-  const handleDelete = async (s: Subject) => {
-    if (!confirm(`Delete subject "${s.name}"?`)) return;
-    try {
-      await subjectApi.delete(s._id);
-      toast({ title: 'Deleted', description: 'Subject deleted' });
-      loadSubjects();
-    } catch {
-      toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
-    }
+  const handleDelete = (s: Subject) => {
+    confirm(
+      {
+        title: 'Delete Subject',
+        description: `Are you sure you want to delete "${s.name}"? This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      async () => {
+        try {
+          await subjectApi.delete(s._id);
+          toast({ title: 'Deleted', description: 'Subject deleted' });
+          loadSubjects();
+        } catch {
+          toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
+        }
+      }
+    );
   };
 
   const getClassNames = (classIds: string[]) => {
@@ -287,6 +298,7 @@ const SubjectManagement = () => {
           </DialogContent>
         </Dialog>
       </div>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };

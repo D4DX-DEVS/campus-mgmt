@@ -15,6 +15,7 @@ import {
   ChevronDown, ChevronUp, Copy, Shuffle
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useConfirmation } from '@/hooks/useConfirmation';
 import { classesApi, Class } from '@/services/classes';
 import { subjectApi, Subject } from '@/services/subjectService';
 import { chapterApi, Chapter, questionPoolApi, QuestionPool, QuestionPoolItem } from '@/services/lmsService';
@@ -35,6 +36,7 @@ const questionTypeLabels: Record<string, string> = {
 
 const QuestionPools = () => {
   const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
   const [classes, setClasses] = useState<Class[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [chapters, setChapters] = useState<Chapter[]>([]);
@@ -113,8 +115,8 @@ const QuestionPools = () => {
     setEditingPool(pool);
     setFormName(pool.name);
     setFormDescription(pool.description || '');
-    const cId = typeof pool.classId === 'object' ? pool.classId._id : pool.classId;
-    const sId = typeof pool.subjectId === 'object' ? pool.subjectId._id : pool.subjectId;
+    const cId = pool.classId && typeof pool.classId === 'object' ? pool.classId._id : (pool.classId as string) || '';
+    const sId = pool.subjectId && typeof pool.subjectId === 'object' ? pool.subjectId._id : (pool.subjectId as string) || '';
     const chId = pool.chapterId ? (typeof pool.chapterId === 'object' ? pool.chapterId._id : pool.chapterId) : '';
     setFormClassId(cId); setFormSubjectId(sId); setFormChapterId(chId);
     loadSubjects(cId, setFormSubjects);
@@ -150,15 +152,24 @@ const QuestionPools = () => {
     } finally { setSaving(false); }
   };
 
-  const handleDeletePool = async (id: string) => {
-    if (!confirm('Delete this question pool?')) return;
-    try {
-      await questionPoolApi.delete(id);
-      toast({ title: 'Deleted' });
-      loadPools();
-    } catch (err: any) {
-      toast({ title: 'Error', description: err?.response?.data?.message || 'Failed', variant: 'destructive' });
-    }
+  const handleDeletePool = (id: string) => {
+    confirm(
+      {
+        title: 'Delete Question Pool',
+        description: 'Are you sure you want to delete this question pool? This action cannot be undone.',
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      async () => {
+        try {
+          await questionPoolApi.delete(id);
+          toast({ title: 'Deleted' });
+          loadPools();
+        } catch (err: any) {
+          toast({ title: 'Error', description: err?.response?.data?.message || 'Failed', variant: 'destructive' });
+        }
+      }
+    );
   };
 
   // ── Question Editor ──
@@ -294,8 +305,8 @@ const QuestionPools = () => {
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {pools.map(pool => {
-              const subj = typeof pool.subjectId === 'object' ? pool.subjectId.name : '';
-              const cls = typeof pool.classId === 'object' ? pool.classId.name : '';
+              const subj = pool.subjectId && typeof pool.subjectId === 'object' ? pool.subjectId.name : '';
+              const cls = pool.classId && typeof pool.classId === 'object' ? pool.classId.name : '';
               const ch = pool.chapterId && typeof pool.chapterId === 'object' ? pool.chapterId.name : '';
               const bd = pool.difficultyBreakdown;
               return (
@@ -502,6 +513,7 @@ const QuestionPools = () => {
           </div>
         </DialogContent>
       </Dialog>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };

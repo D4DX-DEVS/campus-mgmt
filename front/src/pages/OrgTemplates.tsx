@@ -14,6 +14,7 @@ import {
   Users, Receipt, Wallet, CreditCard,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useConfirmation } from '@/hooks/useConfirmation';
 import {
   orgTemplateApi,
   OrgTemplateClass,
@@ -36,6 +37,7 @@ const MASTER_DATA_CONFIG: Record<MasterDataType, { label: string; icon: React.Co
 
 const OrgTemplates = () => {
   const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
   const [tab, setTab] = useState<TabType>('classes');
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -124,10 +126,19 @@ const OrgTemplates = () => {
     } catch (err: any) { toast({ title: err?.response?.data?.message || 'Something went wrong while saving. Please try again', variant: 'destructive' }); }
     finally { setSaving(false); }
   };
-  const deleteClass = async (c: OrgTemplateClass) => {
-    if (!confirm(`Delete class "${c.name}"?`)) return;
-    try { await orgTemplateApi.deleteClass(c._id); toast({ title: 'Deleted' }); loadData(); }
-    catch { toast({ title: 'Something went wrong while deleting. Please try again.', variant: 'destructive' }); }
+  const deleteClass = (c: OrgTemplateClass) => {
+    confirm(
+      {
+        title: 'Delete Class',
+        description: `Are you sure you want to delete "${c.name}"? This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      async () => {
+        try { await orgTemplateApi.deleteClass(c._id); toast({ title: 'Deleted' }); loadData(); }
+        catch { toast({ title: 'Something went wrong while deleting. Please try again.', variant: 'destructive' }); }
+      }
+    );
   };
 
   // ── SUBJECT HANDLERS
@@ -144,10 +155,19 @@ const OrgTemplates = () => {
     } catch (err: any) { toast({ title: err?.response?.data?.message || 'Something went wrong while saving. Please try again', variant: 'destructive' }); }
     finally { setSaving(false); }
   };
-  const deleteSubject = async (s: OrgTemplateSubject) => {
-    if (!confirm(`Delete subject "${s.name}" (${s.code})?`)) return;
-    try { await orgTemplateApi.deleteSubject(s._id); toast({ title: 'Deleted' }); loadData(); }
-    catch { toast({ title: 'Something went wrong while deleting. Please try again.', variant: 'destructive' }); }
+  const deleteSubject = (s: OrgTemplateSubject) => {
+    confirm(
+      {
+        title: 'Delete Subject',
+        description: `Are you sure you want to delete "${s.name}" (${s.code})? This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      async () => {
+        try { await orgTemplateApi.deleteSubject(s._id); toast({ title: 'Deleted' }); loadData(); }
+        catch { toast({ title: 'Something went wrong while deleting. Please try again.', variant: 'destructive' }); }
+      }
+    );
   };
   const toggleClassForSubject = (classId: string) => {
     setSubjectClassIds(prev => prev.includes(classId) ? prev.filter(id => id !== classId) : [...prev, classId]);
@@ -167,10 +187,19 @@ const OrgTemplates = () => {
     } catch (err: any) { toast({ title: err?.response?.data?.message || 'Something went wrong while saving. Please try again', variant: 'destructive' }); }
     finally { setSaving(false); }
   };
-  const deleteAY = async (ay: OrgTemplateAcademicYear) => {
-    if (!confirm(`Delete academic year "${ay.name}"?`)) return;
-    try { await orgTemplateApi.deleteAcademicYear(ay._id); toast({ title: 'Deleted' }); loadData(); }
-    catch { toast({ title: 'Something went wrong while deleting. Please try again.', variant: 'destructive' }); }
+  const deleteAY = (ay: OrgTemplateAcademicYear) => {
+    confirm(
+      {
+        title: 'Delete Academic Year',
+        description: `Are you sure you want to delete "${ay.name}"? This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      async () => {
+        try { await orgTemplateApi.deleteAcademicYear(ay._id); toast({ title: 'Deleted' }); loadData(); }
+        catch { toast({ title: 'Something went wrong while deleting. Please try again.', variant: 'destructive' }); }
+      }
+    );
   };
 
   // ── MASTER DATA HANDLERS
@@ -192,10 +221,19 @@ const OrgTemplates = () => {
     } catch (err: any) { toast({ title: err?.response?.data?.message || 'Something went wrong while saving. Please try again', variant: 'destructive' }); }
     finally { setSaving(false); }
   };
-  const deleteMaster = async (item: OrgTemplateMasterItem) => {
-    if (!confirm(`Delete "${item.name}"?`)) return;
-    try { await orgTemplateApi.deleteMasterData(masterType, item._id); toast({ title: 'Deleted' }); loadData(); }
-    catch { toast({ title: 'Something went wrong while deleting. Please try again.', variant: 'destructive' }); }
+  const deleteMaster = (item: OrgTemplateMasterItem) => {
+    confirm(
+      {
+        title: 'Delete Item',
+        description: `Are you sure you want to delete "${item.name}"? This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      async () => {
+        try { await orgTemplateApi.deleteMasterData(masterType, item._id); toast({ title: 'Deleted' }); loadData(); }
+        catch { toast({ title: 'Something went wrong while deleting. Please try again.', variant: 'destructive' }); }
+      }
+    );
   };
 
   // Filters
@@ -450,6 +488,7 @@ const OrgTemplates = () => {
           </DialogContent>
         </Dialog>
       </div>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };
