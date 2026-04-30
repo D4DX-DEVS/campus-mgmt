@@ -19,6 +19,7 @@ import { classesApi } from '@/services/classes';
 import { useClasses } from '@/hooks/useClasses';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranches } from '@/hooks/useBranches';
+import { useConfirmation } from '@/hooks/useConfirmation';
 
 const FeeStructures = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -38,6 +39,7 @@ const FeeStructures = () => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const { confirm, ConfirmationComponent } = useConfirmation();
 
   const isSuperAdmin = (user?.role === 'platform_admin' || user?.role === 'org_admin');
 
@@ -230,9 +232,15 @@ const FeeStructures = () => {
   };
 
   const handleDelete = (id: string) => {
-    if (confirm('Are you sure you want to delete this fee structure?')) {
-      deleteMutation.mutate(id);
-    }
+    confirm(
+      {
+        title: 'Delete Fee Structure',
+        description: 'Are you sure you want to delete this fee structure? This action cannot be undone.',
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      () => { deleteMutation.mutate(id); }
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -777,6 +785,7 @@ const FeeStructures = () => {
           </div>
         </DataTable>
       </div>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };

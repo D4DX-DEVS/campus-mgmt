@@ -11,12 +11,14 @@ import { ArrowLeft, Clock, CheckCircle2, Send, Loader2, AlertTriangle } from 'lu
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { assessmentApi, submissionApi, LmsAssessment, SubmissionAnswer } from '@/services/lmsService';
+import { useConfirmation } from '@/hooks/useConfirmation';
 
 const AttemptQuiz = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const { confirm, ConfirmationComponent } = useConfirmation();
 
   const [assessment, setAssessment] = useState<LmsAssessment | null>(null);
   const [loading, setLoading] = useState(true);
@@ -90,7 +92,18 @@ const AttemptQuiz = () => {
 
   const handleSubmit = useCallback(async (autoSubmit = false) => {
     if (submitted || submitting) return;
-    if (!autoSubmit && !confirm('Are you sure you want to submit? You cannot change your answers after submitting.')) return;
+    if (!autoSubmit) {
+      confirm(
+        {
+          title: 'Submit Quiz',
+          description: 'Are you sure you want to submit? You cannot change your answers after submitting.',
+          confirmText: 'Submit',
+          variant: 'default',
+        },
+        () => handleSubmit(true)
+      );
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -352,6 +365,7 @@ const AttemptQuiz = () => {
           </Button>
         </div>
       </div>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };
