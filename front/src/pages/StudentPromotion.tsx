@@ -14,6 +14,7 @@ import { classesApi, Class } from '@/services/classes';
 import { divisionsApi, Division } from '@/services/divisions';
 import { promotionApi } from '@/services/promotionService';
 import api from '@/lib/api';
+import { useConfirmation } from '@/hooks/useConfirmation';
 
 interface StudentItem {
   _id: string;
@@ -51,6 +52,7 @@ const getClassOrder = (name: string): number => {
 
 const StudentPromotion = () => {
   const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
 
   // Master data
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
@@ -210,30 +212,39 @@ const StudentPromotion = () => {
     const toCls = classes.find(c => c._id === toClassId);
     const toDiv = toDivisions.find(d => d._id === toDivisionId);
 
-    const msg = `Promote ${promoted} students from ${fromCls?.name || ''} → ${toCls?.name || ''}${toDiv ? ' - ' + toDiv.name : ''}${detained ? '\nDetained: ' + detained : ''}${tc ? '\nTC Issued: ' + tc : ''}\n\nContinue?`;
-    if (!confirm(msg)) return;
+    const msg = `Promote ${promoted} student${promoted !== 1 ? 's' : ''} from ${fromCls?.name || ''} → ${toCls?.name || ''}${toDiv ? ' - ' + toDiv.name : ''}${detained ? ', Detained: ' + detained : ''}${tc ? ', TC Issued: ' + tc : ''}.`;
 
-    setPromoting(true);
-    try {
-      const effectiveToDivId = toDivisionId !== '__none__' ? toDivisionId : undefined;
-      const payload = {
-        fromAcademicYear: fromYear,
-        toAcademicYear: toYear,
-        promotions: selected.map(s => ({
-          studentId: s._id,
-          toClassId: s.status === 'promoted' ? toClassId : fromClassId,
-          toDivisionId: s.status === 'promoted' ? effectiveToDivId : undefined,
-          status: s.status
-        }))
-      };
-      const res = await promotionApi.promote(payload);
-      toast({ title: 'Success', description: res.message });
-      handleFetchStudents();
-    } catch (err: any) {
-      toast({ title: 'Error', description: err.response?.data?.message || 'Something went wrong during promotion. Please try again.', variant: 'destructive' });
-    } finally {
-      setPromoting(false);
-    }
+    confirm(
+      {
+        title: 'Confirm Promotion',
+        description: msg,
+        confirmText: 'Promote',
+        variant: 'default',
+      },
+      async () => {
+        setPromoting(true);
+        try {
+          const effectiveToDivId = toDivisionId !== '__none__' ? toDivisionId : undefined;
+          const payload = {
+            fromAcademicYear: fromYear,
+            toAcademicYear: toYear,
+            promotions: selected.map(s => ({
+              studentId: s._id,
+              toClassId: s.status === 'promoted' ? toClassId : fromClassId,
+              toDivisionId: s.status === 'promoted' ? effectiveToDivId : undefined,
+              status: s.status
+            }))
+          };
+          const res = await promotionApi.promote(payload);
+          toast({ title: 'Success', description: res.message });
+          handleFetchStudents();
+        } catch (err: any) {
+          toast({ title: 'Error', description: err.response?.data?.message || 'Something went wrong during promotion. Please try again.', variant: 'destructive' });
+        } finally {
+          setPromoting(false);
+        }
+      }
+    );
   };
 
   const selectedCount = students.filter(s => s.selected).length;
@@ -407,6 +418,7 @@ const StudentPromotion = () => {
           </>
         )}
       </div>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };

@@ -14,9 +14,11 @@ import { useToast } from '@/hooks/use-toast';
 import { classesApi, Class } from '@/services/classes';
 import { subjectApi, Subject } from '@/services/subjectService';
 import { chapterApi, Chapter } from '@/services/lmsService';
+import { useConfirmation } from '@/hooks/useConfirmation';
 
 const ChapterManagement = () => {
   const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialClassId = searchParams.get('classId') || '';
@@ -140,15 +142,24 @@ const ChapterManagement = () => {
     }
   };
 
-  const handleDelete = async (ch: Chapter) => {
-    if (!confirm(`Delete chapter "${ch.name}"? All content inside will also be deleted.`)) return;
-    try {
-      await chapterApi.delete(ch._id);
-      toast({ title: 'Deleted', description: 'Chapter and its content deleted' });
-      loadChapters();
-    } catch {
-      toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
-    }
+  const handleDelete = (ch: Chapter) => {
+    confirm(
+      {
+        title: 'Delete Chapter',
+        description: `Are you sure you want to delete "${ch.name}"? All content inside will also be deleted. This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      async () => {
+        try {
+          await chapterApi.delete(ch._id);
+          toast({ title: 'Deleted', description: 'Chapter and its content deleted' });
+          loadChapters();
+        } catch {
+          toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
+        }
+      }
+    );
   };
 
   const selectedClassName = classes.find(c => c._id === selectedClassId)?.name || '';
@@ -340,6 +351,7 @@ const ChapterManagement = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };

@@ -16,6 +16,7 @@ import {
   Loader2, Send, RotateCcw, Pencil
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useConfirmation } from '@/hooks/useConfirmation';
 import { classesApi, Class } from '@/services/classes';
 import { subjectApi, Subject } from '@/services/subjectService';
 import { divisionsApi, Division } from '@/services/divisions';
@@ -34,6 +35,7 @@ const statusColors: Record<string, string> = {
 
 const ContentSchedule = () => {
   const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -225,15 +227,24 @@ const ContentSchedule = () => {
     }
   };
 
-  const handleDelete = async (a: ClassContentAssignment) => {
-    if (!confirm(`Delete "${a.title}"?`)) return;
-    try {
-      await contentAssignmentApi.delete(a._id);
-      toast({ title: 'Deleted' });
-      loadAssignments();
-    } catch {
-      toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
-    }
+  const handleDelete = (a: ClassContentAssignment) => {
+    confirm(
+      {
+        title: 'Delete Assignment',
+        description: `Are you sure you want to delete "${a.title}"? This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      async () => {
+        try {
+          await contentAssignmentApi.delete(a._id);
+          toast({ title: 'Deleted' });
+          loadAssignments();
+        } catch {
+          toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
+        }
+      }
+    );
   };
 
   const getClassName = (a: ClassContentAssignment) => {
@@ -547,6 +558,7 @@ const ContentSchedule = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };

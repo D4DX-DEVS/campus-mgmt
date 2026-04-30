@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { Trash2, Loader2, Upload, X } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
+import { useConfirmation } from '@/hooks/useConfirmation';
 import { 
   useCurrentReceiptConfig,
   useCreateReceiptConfig,
@@ -28,6 +29,7 @@ const ReceiptConfigPage = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
   const { user } = useAuth();
+  const { confirm, ConfirmationComponent } = useConfirmation();
 
   // Get current user's branch ID for API calls
   const currentBranchId = user?.branchId || '';
@@ -280,16 +282,25 @@ const ReceiptConfigPage = () => {
     }
   }; 
 
-  const handleDelete = async () => {
-    if (config && window.confirm('Are you sure you want to delete this receipt configuration?')) {
-      try {
-        await deleteMutation.mutateAsync(config._id);
-        resetForm();
-        setIsEditing(true); // Enable editing after delete
-      } catch (error) {
-        // Error handling is done in the mutation hook
+  const handleDelete = () => {
+    if (!config) return;
+    confirm(
+      {
+        title: 'Delete Receipt Configuration',
+        description: 'Are you sure you want to delete this receipt configuration? This action cannot be undone.',
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      async () => {
+        try {
+          await deleteMutation.mutateAsync(config._id);
+          resetForm();
+          setIsEditing(true);
+        } catch (error) {
+          // Error handling is done in the mutation hook
+        }
       }
-    }
+    );
   };
 
   const handleEdit = () => {
@@ -610,6 +621,7 @@ const ReceiptConfigPage = () => {
           </Card>
         )}
       </div>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };

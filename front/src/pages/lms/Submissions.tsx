@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ArrowLeft, Check, RotateCcw, Eye, Loader2, Search } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useConfirmation } from '@/hooks/useConfirmation';
 import { assessmentApi, submissionApi, LmsAssessment, StudentSubmission } from '@/services/lmsService';
 
 const statusColors: Record<string, string> = {
@@ -24,6 +25,7 @@ const statusColors: Record<string, string> = {
 
 const Submissions = () => {
   const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const assessmentId = searchParams.get('assessmentId') || '';
@@ -103,15 +105,24 @@ const Submissions = () => {
     }
   };
 
-  const handleReturn = async (sub: StudentSubmission) => {
-    if (!confirm('Return this submission for revision?')) return;
-    try {
-      await submissionApi.returnForRevision(sub._id, { feedback: 'Please review and resubmit.' });
-      toast({ title: 'Returned', description: 'Submission returned to student' });
-      loadData();
-    } catch (err: any) {
-      toast({ title: 'Error', description: err.response?.data?.message || 'Failed', variant: 'destructive' });
-    }
+  const handleReturn = (sub: StudentSubmission) => {
+    confirm(
+      {
+        title: 'Return for Revision',
+        description: 'Are you sure you want to return this submission to the student for revision?',
+        confirmText: 'Return',
+        variant: 'destructive',
+      },
+      async () => {
+        try {
+          await submissionApi.returnForRevision(sub._id, { feedback: 'Please review and resubmit.' });
+          toast({ title: 'Returned', description: 'Submission returned to student' });
+          loadData();
+        } catch (err: any) {
+          toast({ title: 'Error', description: err.response?.data?.message || 'Failed', variant: 'destructive' });
+        }
+      }
+    );
   };
 
   const filtered = submissions.filter(s => {
@@ -340,6 +351,7 @@ const Submissions = () => {
           )}
         </DialogContent>
       </Dialog>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };

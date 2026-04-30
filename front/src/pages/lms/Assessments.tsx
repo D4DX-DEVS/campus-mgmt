@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 import { classesApi, Class } from '@/services/classes';
 import { subjectApi, Subject } from '@/services/subjectService';
 import { assessmentApi, LmsAssessment } from '@/services/lmsService';
+import { useConfirmation } from '@/hooks/useConfirmation';
 
 const typeConfig: Record<string, { label: string; color: string }> = {
   quiz: { label: 'Quiz', color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' },
@@ -29,6 +30,7 @@ const statusConfig: Record<string, { label: string; variant: 'default' | 'second
 
 const Assessments = () => {
   const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
   const navigate = useNavigate();
   const [assessments, setAssessments] = useState<LmsAssessment[]>([]);
   const [classes, setClasses] = useState<Class[]>([]);
@@ -91,15 +93,24 @@ const Assessments = () => {
     }
   };
 
-  const handleDelete = async (a: LmsAssessment) => {
-    if (!confirm(`Delete "${a.title}"? All submissions will also be deleted.`)) return;
-    try {
-      await assessmentApi.delete(a._id);
-      toast({ title: 'Deleted' });
-      loadAssessments();
-    } catch {
-      toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
-    }
+  const handleDelete = (a: LmsAssessment) => {
+    confirm(
+      {
+        title: 'Delete Assessment',
+        description: `Are you sure you want to delete "${a.title}"? All submissions will also be deleted. This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      async () => {
+        try {
+          await assessmentApi.delete(a._id);
+          toast({ title: 'Deleted' });
+          loadAssessments();
+        } catch {
+          toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
+        }
+      }
+    );
   };
 
   const handlePublish = async (a: LmsAssessment) => {
@@ -308,6 +319,7 @@ const Assessments = () => {
           </div>
         )}
       </div>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { chapterApi, Chapter, contentApi, LessonContent } from '@/services/lmsService';
+import { useConfirmation } from '@/hooks/useConfirmation';
 
 type ContentType = LessonContent['contentType'];
 
@@ -38,6 +39,7 @@ const statusConfig: Record<string, { label: string; variant: 'default' | 'second
 
 const ChapterContent = () => {
   const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
   const navigate = useNavigate();
   const { chapterId } = useParams<{ chapterId: string }>();
   const [searchParams] = useSearchParams();
@@ -202,15 +204,24 @@ const ChapterContent = () => {
     }
   };
 
-  const handleDelete = async (c: LessonContent) => {
-    if (!confirm(`Delete "${c.title}"?`)) return;
-    try {
-      await contentApi.delete(c._id);
-      toast({ title: 'Deleted', description: 'Content deleted' });
-      loadContents();
-    } catch {
-      toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
-    }
+  const handleDelete = (c: LessonContent) => {
+    confirm(
+      {
+        title: 'Delete Content',
+        description: `Are you sure you want to delete "${c.title}"? This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      async () => {
+        try {
+          await contentApi.delete(c._id);
+          toast({ title: 'Deleted', description: 'Content deleted' });
+          loadContents();
+        } catch {
+          toast({ title: 'Error', description: 'Something went wrong while deleting. Please try again.', variant: 'destructive' });
+        }
+      }
+    );
   };
 
   const handlePublish = async (c: LessonContent) => {
@@ -521,6 +532,7 @@ const ChapterContent = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };
