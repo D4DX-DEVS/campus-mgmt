@@ -17,6 +17,7 @@ import { useBranches } from '@/hooks/useBranches';
 import { ExportButton } from '@/components/ui/export-button';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
+import { useConfirmation } from '@/hooks/useConfirmation';
 
 const FeeTypeConfigs = () => {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -33,6 +34,7 @@ const FeeTypeConfigs = () => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const { confirm, ConfirmationComponent } = useConfirmation();
 
   const { data: branchesResponse } = useBranches();
   const branches = branchesResponse?.data || [];
@@ -123,9 +125,15 @@ const FeeTypeConfigs = () => {
   };
 
   const handleDelete = (id: string) => {
-    if (confirm('Are you sure you want to delete this fee type? This may affect existing fee structures.')) {
-      deleteMutation.mutate(id);
-    }
+    confirm(
+      {
+        title: 'Delete Fee Type',
+        description: 'Are you sure you want to delete this fee type? This may affect existing fee structures.',
+        confirmText: 'Delete',
+        variant: 'destructive',
+      },
+      () => { deleteMutation.mutate(id); }
+    );
   };
 
   const isPending = createMutation.isPending || updateMutation.isPending;
@@ -325,6 +333,7 @@ const FeeTypeConfigs = () => {
           </div>
         )}
       </div>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };
