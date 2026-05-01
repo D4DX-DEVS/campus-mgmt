@@ -13,9 +13,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/ui/data-table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ArrowLeft, ArrowRight, CircleOff, Clock3, Download, Loader2, MoreHorizontal, Pencil, Plus, Receipt, Search, User, Users, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleOff, Clock3, Download, FileSpreadsheet, Loader2, MoreHorizontal, Pencil, Plus, Receipt, Search, User, Users, Zap } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { useCancelFeePayment, useCreateBulkFeePayment, useCreateFeePayment, useFeePayments, useFeeStats, usePaidFeeStructureIds, usePaidStudentIds, useUpdateFeePayment } from '@/hooks/useFees';
+import { useCancelFeePayment, useCreateBulkFeePayment, useCreateFeePayment, useFeePayments, useFeeStats, usePaidFeeStructureIds, usePaidStudentIds, useUpdateFeePayment, usePreviousYearDueStudents } from '@/hooks/useFees';
 import { useStudents } from '@/hooks/useStudents';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranchContext } from '@/contexts/BranchContext';
@@ -27,7 +27,7 @@ import feeStructureService, { FeeStructure } from '@/services/feeStructureServic
 import { academicYearApi, AcademicYear } from '@/services/academicYearService';
 import type { FeePayment as HistoryPayment } from '@/types';
 import { cn } from '@/lib/utils';
-import { formatters } from '@/utils/exportUtils';
+import { formatters, exportToExcel } from '@/utils/exportUtils';
 import { downloadReceipt } from '@/utils/receiptGenerator';
 import { receiptService } from '@/services/receiptService';
 
@@ -515,6 +515,57 @@ const Fees = () => {
   const [qPreset, setQPreset] = useState<StudentPreset>('all');
   const [bPreset, setBPreset] = useState<StudentPreset>('all');
 
+  // Previous year dues tab state
+  const [prevDuesClassId, setPrevDuesClassId] = useState('all');
+  const [prevDuesSearch, setPrevDuesSearch] = useState('');
+
+  const prevDuesClassIdParam = prevDuesClassId !== 'all' ? prevDuesClassId : undefined;
+  const { data: prevDuesResponse, isLoading: prevDuesLoading } = usePreviousYearDueStudents({
+    classId: prevDuesClassIdParam,
+    branchId: effectiveBranchId || undefined,
+  });
+  const prevDuesStudents = prevDuesResponse?.data?.students || [];
+  const prevDuesMeta = prevDuesResponse?.data;
+
+  const filteredPrevDuesStudents = useMemo(() => {
+    if (!prevDuesSearch.trim()) return prevDuesStudents;
+    const q = prevDuesSearch.toLowerCase();
+    return prevDuesStudents.filter((s) =>
+      s.studentName?.toLowerCase().includes(q) ||
+      s.admissionNo?.toLowerCase().includes(q)
+    );
+  }, [prevDuesStudents, prevDuesSearch]);
+
+  const handleExportPrevDues = () => {
+    if (filteredPrevDuesStudents.length === 0) return;
+    exportToExcel({
+      filename: `previous_year_dues_${prevDuesMeta?.previousAcademicYear || 'unknown'}`,
+      sheetName: 'Previous Year Dues',
+      data: filteredPrevDuesStudents,
+      columns: [
+        { key: 'admissionNo', label: 'Admission No' },
+        { key: 'studentName', label: 'Student Name' },
+        { key: 'class', label: 'Class' },
+        { key: 'section', label: 'Section' },
+        { key: 'guardianName', label: 'Guardian Name' },
+        { key: 'guardianPhone', label: 'Guardian Phone' },
+        { key: 'guardianEmail', label: 'Guardian Email' },
+        { key: 'academicYear', label: 'Academic Year' },
+        {
+          key: 'unpaidFees',
+          label: 'Outstanding Fees',
+          formatter: (fees: any[]) =>
+            (fees || []).map((f: any) => `${f.title}: ${feeCurrencySymbol} ${Number(f.discountedAmount || f.amount).toFixed(3)}`).join(', '),
+        },
+        {
+          key: 'totalDueAmount',
+          label: 'Total Due Amount',
+          formatter: (v: number) => `${feeCurrencySymbol} ${Number(v || 0).toFixed(3)}`,
+        },
+      ],
+    });
+  };
+
   useEffect(() => {
     setRecentStudents(getStoredRecentStudents());
   }, []);
@@ -544,6 +595,7 @@ const Fees = () => {
   const [qSelectedFeeIds, setQSelectedFeeIds] = useState<string[]>([]);
   const [qTransportGroups, setQTransportGroups] = useState<Record<string, string>>({});
   const [qPaymentMethod, setQPaymentMethod] = useState<PaymentMethod>('cash');
+  const [qPaymentDate, setQPaymentDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [qAcademicYear, setQAcademicYear] = useState('');
   const [qFeeMonth, setQFeeMonth] = useState('');
   const [qRemarks, setQRemarks] = useState('');
@@ -703,6 +755,7 @@ const Fees = () => {
         studentId: qSelectedStudent._id,
         feeItems: items,
         paymentMethod: qPaymentMethod,
+        paymentDate: qPaymentDate || undefined,
         remarks: qRemarks.trim() || undefined,
         academicYear: qAcademicYear || undefined,
         feeMonth: qFeeMonth || undefined,
@@ -726,6 +779,7 @@ const Fees = () => {
     setQSelectedFeeIds([]);
     setQTransportGroups({});
     setQRemarks('');
+    setQPaymentDate(new Date().toISOString().split('T')[0]);
     setQStudentSearch('');
     setQClassId('all');
     setQDivisionName('all');
@@ -738,6 +792,7 @@ const Fees = () => {
     setQSelectedFeeIds([]);
     setQTransportGroups({});
     setQRemarks('');
+    setQPaymentDate(new Date().toISOString().split('T')[0]);
     setQStudentSearch('');
   };
 
@@ -784,6 +839,7 @@ const Fees = () => {
   const [bDivisionName, setBDivisionName] = useState('all');
   const [bStudentSearch, setBStudentSearch] = useState('');
   const [bPaymentMethod, setBPaymentMethod] = useState<PaymentMethod>('cash');
+  const [bPaymentDate, setBPaymentDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [bAcademicYear, setBAcademicYear] = useState('');
   const [bFeeMonth, setBFeeMonth] = useState('');
   const [bRemarks, setBRemarks] = useState('');
@@ -920,6 +976,7 @@ const Fees = () => {
         await createPaymentMutation.mutateAsync({
           ...paymentEntries[0],
           paymentMethod: bPaymentMethod,
+          paymentDate: bPaymentDate || undefined,
           remarks: bRemarks.trim() || undefined,
           academicYear: bAcademicYear || undefined,
           feeMonth: bFeeMonth || undefined,
@@ -928,6 +985,7 @@ const Fees = () => {
         await createBulkPaymentMutation.mutateAsync({
           payments: paymentEntries,
           paymentMethod: bPaymentMethod,
+          paymentDate: bPaymentDate || undefined,
           remarks: bRemarks.trim() || undefined,
           academicYear: bAcademicYear || undefined,
           feeMonth: bFeeMonth || undefined,
@@ -937,6 +995,7 @@ const Fees = () => {
       setBSelections([]);
       setBFeeCache({});
       setBRemarks('');
+      setBPaymentDate(new Date().toISOString().split('T')[0]);
       setBPreset('all');
     } catch {
       // handled by hooks
@@ -1196,6 +1255,7 @@ const Fees = () => {
     fm: string, setFm: (v: string) => void,
     pm: PaymentMethod, setPm: (v: PaymentMethod) => void,
     rm: string, setRm: (v: string) => void,
+    pd: string, setPd: (v: string) => void,
   ) => (
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1.5">
@@ -1232,6 +1292,10 @@ const Fees = () => {
         </Select>
       </div>
       <div className="space-y-1.5">
+        <Label className="text-xs font-medium">Payment Date *</Label>
+        <Input type="date" value={pd} onChange={(e) => setPd(e.target.value)} />
+      </div>
+      <div className="space-y-1.5 sm:col-span-2">
         <Label className="text-xs font-medium">Remarks</Label>
         <Textarea rows={2} value={rm} onChange={(e) => setRm(e.target.value)} placeholder="Optional note" />
       </div>
@@ -1410,7 +1474,7 @@ const Fees = () => {
 
         {/* Main content with tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid h-11 w-full max-w-md grid-cols-3 rounded-xl">
+          <TabsList className="grid h-11 w-full max-w-2xl grid-cols-4 rounded-xl">
             <TabsTrigger value="quick" className="gap-2">
               <Zap className="h-4 w-4" />
               Quick Collect
@@ -1422,6 +1486,10 @@ const Fees = () => {
             <TabsTrigger value="history" className="gap-2">
               <Receipt className="h-4 w-4" />
               History
+            </TabsTrigger>
+            <TabsTrigger value="prev-dues" className="gap-2">
+              <FileSpreadsheet className="h-4 w-4" />
+              Prev Year Dues
             </TabsTrigger>
           </TabsList>
 
@@ -1632,7 +1700,7 @@ const Fees = () => {
                             <CardTitle className="text-base">Payment Details</CardTitle>
                           </CardHeader>
                           <CardContent className="space-y-4">
-                            {renderPaymentFields(qAcademicYear, setQAcademicYear, qFeeMonth, setQFeeMonth, qPaymentMethod, setQPaymentMethod, qRemarks, setQRemarks)}
+                            {renderPaymentFields(qAcademicYear, setQAcademicYear, qFeeMonth, setQFeeMonth, qPaymentMethod, setQPaymentMethod, qRemarks, setQRemarks, qPaymentDate, setQPaymentDate)}
                           </CardContent>
                         </Card>
 
@@ -1916,7 +1984,7 @@ const Fees = () => {
                     <CardTitle className="text-base">Payment Details</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {renderPaymentFields(bAcademicYear, setBAcademicYear, bFeeMonth, setBFeeMonth, bPaymentMethod, setBPaymentMethod, bRemarks, setBRemarks)}
+                    {renderPaymentFields(bAcademicYear, setBAcademicYear, bFeeMonth, setBFeeMonth, bPaymentMethod, setBPaymentMethod, bRemarks, setBRemarks, bPaymentDate, setBPaymentDate)}
                     <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <p className="text-sm text-muted-foreground">{bConfiguredCount} of {bSelections.length} students configured</p>
@@ -2182,6 +2250,124 @@ const Fees = () => {
                 ))}
               </div>
             </DataTable>
+          </TabsContent>
+
+          {/* Previous Year Due Students Tab */}
+          <TabsContent value="prev-dues" className="mt-6">
+            <div className="space-y-4">
+              {/* Header row */}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold">Previous Year Due Students</h2>
+                  {prevDuesMeta?.previousAcademicYear && (
+                    <p className="text-sm text-muted-foreground">
+                      Academic Year: <span className="font-medium">{prevDuesMeta.previousAcademicYear}</span>
+                      {' · '}
+                      <span className="font-medium">{prevDuesMeta.totalStudents}</span> student{prevDuesMeta.totalStudents !== 1 ? 's' : ''} with outstanding fees
+                      {' · '}
+                      Total due: <span className="font-medium">{formatFeeAmount(prevDuesMeta.totalDueAmount)}</span>
+                    </p>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="gap-2"
+                  disabled={filteredPrevDuesStudents.length === 0}
+                  onClick={handleExportPrevDues}
+                >
+                  <Download className="h-4 w-4" />
+                  Export Excel
+                </Button>
+              </div>
+
+              {/* Filters */}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="relative flex-1 sm:max-w-xs">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={prevDuesSearch}
+                    onChange={(e) => setPrevDuesSearch(e.target.value)}
+                    className="pl-9"
+                    placeholder="Search by name or admission no"
+                  />
+                </div>
+                <Select value={prevDuesClassId} onValueChange={setPrevDuesClassId}>
+                  <SelectTrigger className="sm:w-[200px]">
+                    <SelectValue placeholder="All classes" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All classes</SelectItem>
+                    {classes.map((c: any) => (
+                      <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Table */}
+              {prevDuesLoading ? (
+                <div className="flex h-40 items-center justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : filteredPrevDuesStudents.length === 0 ? (
+                <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border bg-muted/20">
+                  <Users className="h-8 w-8 text-muted-foreground" />
+                  <p className="text-sm text-muted-foreground">
+                    {prevDuesMeta?.previousAcademicYear
+                      ? `No students with outstanding dues from ${prevDuesMeta.previousAcademicYear}`
+                      : 'No previous academic year data found'}
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-xl border overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b bg-muted/40">
+                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Student</th>
+                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Class</th>
+                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Guardian Contact</th>
+                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Outstanding Fees</th>
+                          <th className="px-4 py-3 text-right font-medium text-muted-foreground">Total Due</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {filteredPrevDuesStudents.map((student) => (
+                          <tr key={student.studentId} className="hover:bg-muted/20 transition-colors">
+                            <td className="px-4 py-3">
+                              <p className="font-medium">{student.studentName}</p>
+                              <p className="text-xs text-muted-foreground">{student.admissionNo}</p>
+                            </td>
+                            <td className="px-4 py-3">
+                              <p>{student.class}</p>
+                              {student.section && <p className="text-xs text-muted-foreground">{student.section}</p>}
+                            </td>
+                            <td className="px-4 py-3">
+                              {student.guardianName && <p className="text-xs">{student.guardianName}</p>}
+                              {student.guardianPhone && <p className="text-xs text-muted-foreground">{student.guardianPhone}</p>}
+                              {student.guardianEmail && <p className="text-xs text-muted-foreground">{student.guardianEmail}</p>}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex flex-wrap gap-1">
+                                {student.unpaidFees.map((fee) => (
+                                  <Badge key={fee.feeStructureId} variant="secondary" className="text-xs">
+                                    {fee.title}: {formatFeeAmount(fee.discountedAmount)}
+                                  </Badge>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-right font-semibold text-destructive">
+                              {formatFeeAmount(student.totalDueAmount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
           </TabsContent>
         </Tabs>
 

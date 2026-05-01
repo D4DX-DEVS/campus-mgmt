@@ -12,6 +12,7 @@ import { useToast } from '@/hooks/use-toast';
 import { academicYearApi, AcademicYear } from '@/services/academicYearService';
 import { classesApi, Class } from '@/services/classes';
 import { divisionsApi, Division } from '@/services/divisions';
+import { branchesApi, Branch } from '@/services/branches';
 import { promotionApi } from '@/services/promotionService';
 import api from '@/lib/api';
 import { useConfirmation } from '@/hooks/useConfirmation';
@@ -57,6 +58,7 @@ const StudentPromotion = () => {
   // Master data
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
   const [classes, setClasses] = useState<Class[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
   const [fromDivisions, setFromDivisions] = useState<Division[]>([]);
   const [toDivisions, setToDivisions] = useState<Division[]>([]);
 
@@ -65,6 +67,7 @@ const StudentPromotion = () => {
   const [toYear, setToYear] = useState('');
   const [fromClassId, setFromClassId] = useState('');
   const [fromDivisionId, setFromDivisionId] = useState('__all__');
+  const [toBranchId, setToBranchId] = useState('__any__');
   const [toClassId, setToClassId] = useState('');
   const [toDivisionId, setToDivisionId] = useState('__none__');
 
@@ -74,7 +77,7 @@ const StudentPromotion = () => {
   const [promoting, setPromoting] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
-  // Load academic years and classes on mount
+  // Load academic years, classes and branches on mount
   useEffect(() => {
     (async () => {
       try {
@@ -84,6 +87,10 @@ const StudentPromotion = () => {
       try {
         const res = await classesApi.getClasses({ limit: 100, status: 'active' });
         setClasses(res.data || []);
+      } catch { /* ignore */ }
+      try {
+        const res = await branchesApi.getBranches();
+        setBranches(res.data || []);
       } catch { /* ignore */ }
     })();
   }, []);
@@ -114,19 +121,31 @@ const StudentPromotion = () => {
     setToDivisionId('__none__');
   }, [toClassId]);
 
+  // Reset toClassId when toBranchId changes
+  useEffect(() => {
+    setToClassId('');
+    setToDivisions([]);
+    setToDivisionId('__none__');
+  }, [toBranchId]);
+
   // Auto-suggest next class when from class changes
   useEffect(() => {
     if (!fromClassId) { setToClassId(''); return; }
-    const sorted = [...classes].sort((a, b) => getClassOrder(a.name) - getClassOrder(b.name));
     const fromOrder = getClassOrder(classes.find(c => c._id === fromClassId)?.name || '');
-    const next = sorted.find(c => getClassOrder(c.name) > fromOrder);
+    // Prefer same branch; fall back to any branch if no match
+    const candidatesByBranch = classes.filter(c =>
+      getClassOrder(c.name) > fromOrder &&
+      (toBranchId === '__any__' || c.branchId === toBranchId)
+    ).sort((a, b) => getClassOrder(a.name) - getClassOrder(b.name));
+    const next = candidatesByBranch[0];
     setToClassId(next ? next._id : '');
-  }, [fromClassId, classes]);
+  }, [fromClassId, classes, toBranchId]);
 
-  // Classes eligible for "To" — only those with higher order than "From"
+  // Classes eligible for "To" — higher order than "From", filtered by target branch
   const fromOrder = fromClassId ? getClassOrder(classes.find(c => c._id === fromClassId)?.name || '') : -1;
   const toClassOptions = classes
-    .filter(c => getClassOrder(c.name) > fromOrder)
+    .filter(c => getClassOrder(c.name) > fromOrder &&
+      (toBranchId === '__any__' || c.branchId === toBranchId))
     .sort((a, b) => getClassOrder(a.name) - getClassOrder(b.name));
 
   // Fetch students from selected class/division
@@ -312,10 +331,19 @@ const StudentPromotion = () => {
               <ArrowRight className="w-5 h-5 text-muted-foreground mb-2 flex-shrink-0" />
 
               <div className="flex-1 min-w-[220px]">
-                <Label className="text-xs font-semibold">To Class / Division</Label>
-                <div className="flex gap-2">
+                <Label className="text-xs font-semibold">To Branch / Class / Division</Label>
+                <div className="flex gap-2 flex-wrap">
+                  {branches.length > 1 && (
+                    <Select value={toBranchId} onValueChange={setToBranchId}>
+                      <SelectTrigger className="w-[130px]"><SelectValue placeholder="Branch" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__any__">Any Branch</SelectItem>
+                        {branches.map(b => <SelectItem key={b._id} value={b._id}>{b.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  )}
                   <Select value={toClassId} onValueChange={setToClassId}>
-                    <SelectTrigger className="flex-1"><SelectValue placeholder="Class" /></SelectTrigger>
+                    <SelectTrigger className="flex-1 min-w-[100px]"><SelectValue placeholder="Class" /></SelectTrigger>
                     <SelectContent>
                       {toClassOptions.map(c => <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>)}
                     </SelectContent>

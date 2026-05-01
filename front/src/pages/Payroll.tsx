@@ -53,6 +53,7 @@ const PayrollContent = () => {
     staffId: '',
     month: '',
     year: new Date().getFullYear().toString(),
+    paymentDate: new Date().toISOString().split('T')[0],
     allowances: '',
     deductions: '',
     paymentMethod: 'bank' as 'cash' | 'bank',
@@ -63,6 +64,7 @@ const PayrollContent = () => {
       staffId: '',
       month: '',
       year: new Date().getFullYear().toString(),
+      paymentDate: new Date().toISOString().split('T')[0],
       allowances: '',
       deductions: '',
       paymentMethod: 'bank',
@@ -77,6 +79,7 @@ const PayrollContent = () => {
         staffId: formData.staffId,
         month: formData.month,
         year: Number(formData.year),
+        paymentDate: formData.paymentDate,
         allowances: Number(formData.allowances) || 0,
         deductions: Number(formData.deductions) || 0,
         paymentMethod: formData.paymentMethod,
@@ -169,6 +172,17 @@ const PayrollContent = () => {
                   </Select>
                 </div>
                 
+                <div className="space-y-2">
+                  <Label htmlFor="paymentDate">Payment Date *</Label>
+                  <Input
+                    id="paymentDate"
+                    type="date"
+                    value={formData.paymentDate}
+                    onChange={e => setFormData({ ...formData, paymentDate: e.target.value })}
+                    required
+                  />
+                </div>
+
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="month">Month *</Label>

@@ -26,6 +26,7 @@ import Classes from "./pages/Classes";
 import Divisions from "./pages/Divisions";
 import ExpenseCategories from "./pages/ExpenseCategories";
 import IncomeCategories from "./pages/IncomeCategories";
+import Income from "./pages/Income";
 import Departments from "./pages/Departments";
 import Designations from "./pages/Designations";
 import StaffCategories from "./pages/StaffCategories";
@@ -201,6 +202,14 @@ const App = () => (
               element={
                 <ProtectedRoute access={{ module: 'expenses' }}>
                   <Expenses />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/income"
+              element={
+                <ProtectedRoute access={{ module: 'accounting' }}>
+                  <Income />
                 </ProtectedRoute>
               }
             />

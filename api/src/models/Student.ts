@@ -110,6 +110,30 @@ const StudentSchema = new Schema<IStudent>({
     type: String,
     trim: true
   },
+  // History of transport changes — each entry records the previous type with its effective date range
+  transportHistory: [{
+    transport: {
+      type: String,
+      enum: ['school', 'own', 'none'],
+      required: true
+    },
+    transportRoute: {
+      type: String,
+      trim: true
+    },
+    effectiveFrom: {
+      type: Date,
+      required: true
+    },
+    effectiveTo: {
+      type: Date,
+      required: true
+    },
+    changedBy: {
+      type: String,
+      trim: true
+    }
+  }],
   status: {
     type: String,
     enum: ['active', 'inactive', 'suspended', 'tc_issued'],
@@ -146,6 +170,25 @@ const StudentSchema = new Schema<IStudent>({
     type: Boolean,
     default: false
   },
+  // Promotion tracking
+  lastPromotedAt: {
+    type: Date
+  },
+  lastPromotedYear: {
+    type: String,
+    trim: true
+  },
+  promotionHistory: [{
+    fromClass: { type: String, trim: true },
+    toClass: { type: String, trim: true },
+    fromSection: { type: String, trim: true },
+    toSection: { type: String, trim: true },
+    fromAcademicYear: { type: String, trim: true },
+    toAcademicYear: { type: String, trim: true },
+    status: { type: String, enum: ['promoted', 'detained', 'tc_issued'] },
+    promotedAt: { type: Date, default: Date.now },
+    promotedBy: { type: String, trim: true }
+  }],
   branchId: {
     type: Schema.Types.ObjectId as any,
     ref: 'Branch',

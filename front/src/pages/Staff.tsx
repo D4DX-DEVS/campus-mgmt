@@ -615,7 +615,7 @@ const Staff = () => {
             filename: 'staff',
             columns: exportColumns,
             fetchAllData: createExportDataFetcher(
-              useStaff,
+              staffService.getStaff,
               searchTerm,
               filterValues,
               filterMappings.staff,

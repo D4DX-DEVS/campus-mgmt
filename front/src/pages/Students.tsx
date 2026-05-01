@@ -21,6 +21,7 @@ import { useDivisionsByClass } from '@/hooks/useDivisions';
 import { useBranches } from '@/hooks/useBranches';
 import { useTransportRoutes } from '@/hooks/useTransportRoutes';
 import { studentService } from '@/services/studentService';
+import { promotionApi } from '@/services/promotionService';
 import { formatters } from '@/utils/exportUtils';
 import { createApiFilters, filterMappings, createExportDataFetcher } from '@/utils/apiFilters';
 import { useAuth } from '@/contexts/AuthContext';
@@ -185,6 +186,23 @@ const Students = () => {
       ]
     },
     {
+      key: 'promoted',
+      label: 'Promotion Status',
+      type: 'select' as const,
+      options: [
+        { value: 'true', label: 'Promoted' },
+        { value: 'false', label: 'Not Yet Promoted' }
+      ]
+    },
+    {
+      key: 'promotedYear',
+      label: 'Promoted In Year',
+      type: 'select' as const,
+      options: Array.from(new Set(classes.map((c: any) => c.academicYear).filter(Boolean)))
+        .sort((a: any, b: any) => b.localeCompare(a))
+        .map((yr: any) => ({ value: yr, label: yr }))
+    },
+    {
       key: 'dateOfBirth',
       label: 'Date of Birth',
       type: 'dateRange' as const
@@ -196,15 +214,25 @@ const Students = () => {
     { key: 'admissionNo', label: 'Admission No' },
     { key: 'name', label: 'Student Name' },
     { key: 'class', label: 'Class' },
-    { key: 'section', label: 'Section' },
+    { key: 'section', label: 'Division' },
+    { key: 'gender', label: 'Gender', formatter: formatters.capitalize },
     { key: 'dateOfBirth', label: 'Date of Birth', formatter: formatters.date },
     { key: 'dateOfAdmission', label: 'Date of Admission', formatter: formatters.date },
-    { key: 'gender', label: 'Gender', formatter: formatters.capitalize },
-    { key: 'guardianName', label: 'Guardian Name' },
-    { key: 'guardianPhone', label: 'Guardian Phone' },
-    { key: 'guardianEmail', label: 'Guardian Email' },
+    { key: 'branchId', label: 'Branch', formatter: (value: any) => getBranchName(value) },
+    { key: 'status', label: 'Status', formatter: (value: any) => value ? String(value).replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()) : '' },
     { key: 'address', label: 'Address' },
-    { key: 'transport', label: 'Transport', formatter: formatters.capitalize },
+    // Father details
+    { key: 'fatherName', label: 'Father Name' },
+    { key: 'fatherPhone', label: 'Father Phone' },
+    { key: 'fatherEmail', label: 'Father Email' },
+    { key: 'fatherJobCompany', label: 'Father Job / Company' },
+    // Mother details
+    { key: 'motherName', label: 'Mother Name' },
+    { key: 'motherPhone', label: 'Mother Phone' },
+    { key: 'motherEmail', label: 'Mother Email' },
+    { key: 'motherJobCompany', label: 'Mother Job / Company' },
+    // Transport details
+    { key: 'transport', label: 'Transport Mode', formatter: formatters.capitalize },
     { key: 'transportRoute', label: 'Transport Route' }
   ];
 
@@ -423,6 +451,28 @@ const Students = () => {
     } catch (error: any) {
       toast({ title: 'Error', description: error.response?.data?.message || 'Something went wrong while suspending the student. Please try again.', variant: 'destructive' });
     }
+  };
+
+  const handleRevertPromotion = async (student: any) => {
+    const lastPromotion = (student.promotionHistory || []).slice().reverse().find((h: any) => h.status === 'promoted');
+    const fromClass = lastPromotion ? `${lastPromotion.fromClass}${lastPromotion.fromSection ? ' - ' + lastPromotion.fromSection : ''}` : 'previous class';
+    confirm(
+      {
+        title: 'Revert Promotion',
+        description: `Revert promotion for "${student.name}"? They will be moved back to ${fromClass}.`,
+        confirmText: 'Revert',
+        variant: 'destructive' as const,
+      },
+      async () => {
+        try {
+          const res = await promotionApi.revert(student._id);
+          toast({ title: 'Success', description: res.message });
+          refreshStudents();
+        } catch (error: any) {
+          toast({ title: 'Error', description: error.response?.data?.message || 'Failed to revert promotion.', variant: 'destructive' });
+        }
+      }
+    );
   };
 
   const handleRevokeSuspension = async (student: any) => {
@@ -821,7 +871,7 @@ const Students = () => {
             filename: 'students',
             columns: exportColumns,
             fetchAllData: createExportDataFetcher(
-              useStudents,
+              studentService.getStudents,
               searchTerm,
               filterValues,
               filterMappings.students,
@@ -917,6 +967,11 @@ const Students = () => {
                             <DropdownMenuItem onClick={() => handleTransferClick(student)}>
                               <FileText className="w-4 h-4 mr-2" /> Issue TC
                             </DropdownMenuItem>
+                            {(student.promotionHistory || []).some((h: any) => h.status === 'promoted') && (
+                              <DropdownMenuItem onClick={() => handleRevertPromotion(student)}>
+                                <ArrowUpCircle className="w-4 h-4 mr-2 rotate-180" /> Revert Promotion
+                              </DropdownMenuItem>
+                            )}
                             {student.status === 'active' && (
                               <DropdownMenuItem onClick={() => {
                                 setSuspendTarget(student);
@@ -957,6 +1012,7 @@ const Students = () => {
         selectedStudents={selectedStudents}
         onSuccess={refreshStudents}
         classes={classes}
+        branches={branches}
         divisions={divisions}
       />
 

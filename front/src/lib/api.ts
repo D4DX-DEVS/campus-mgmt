@@ -69,6 +69,9 @@ export const apiClient = {
   
   put: <T>(url: string, data?: any): Promise<AxiosResponse<ApiResponse<T>>> =>
     api.put(url, data),
+
+  patch: <T>(url: string, data?: any): Promise<AxiosResponse<ApiResponse<T>>> =>
+    api.patch(url, data),
   
   delete: <T>(url: string): Promise<AxiosResponse<ApiResponse<T>>> =>
     api.delete(url),

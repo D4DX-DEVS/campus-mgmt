@@ -97,6 +97,13 @@ export interface IStudent {
   address: string;
   transport: 'school' | 'own' | 'none';
   transportRoute?: string;
+  transportHistory?: Array<{
+    transport: 'school' | 'own' | 'none';
+    transportRoute?: string;
+    effectiveFrom: Date;
+    effectiveTo: Date;
+    changedBy?: string;
+  }>;
   status: 'active' | 'inactive' | 'suspended' | 'tc_issued';
   // TC fields
   tcIssued?: boolean;
@@ -108,6 +115,19 @@ export interface IStudent {
   suspensionReason?: string;
   suspensionEndDate?: Date;
   isStaffChild?: boolean;
+  lastPromotedAt?: Date;
+  lastPromotedYear?: string;
+  promotionHistory?: Array<{
+    fromClass?: string;
+    toClass?: string;
+    fromSection?: string;
+    toSection?: string;
+    fromAcademicYear?: string;
+    toAcademicYear?: string;
+    status?: 'promoted' | 'detained' | 'tc_issued';
+    promotedAt?: Date;
+    promotedBy?: string;
+  }>;
   organizationId: string;
   branchId: string;
   createdAt: Date;

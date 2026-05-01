@@ -1,6 +1,7 @@
 import express from 'express';
 import { randomBytes } from 'crypto';
 import { FeePayment } from '../models/FeePayment';
+import { FeeStructure } from '../models/FeeStructure';
 import { Student } from '../models/Student';
 import { AcademicYear } from '../models/AcademicYear';
 import { ActivityLog } from '../models/ActivityLog';
@@ -60,7 +61,8 @@ const createFeePaymentRecord = async ({
   paymentMethod,
   remarks,
   academicYear,
-  feeMonth
+  feeMonth,
+  paymentDate
 }: {
   req: AuthenticatedRequest;
   student: any;
@@ -69,6 +71,7 @@ const createFeePaymentRecord = async ({
   remarks?: string;
   academicYear?: string;
   feeMonth?: string;
+  paymentDate?: string;
 }) => {
   const totalAmount = roundCurrency(
     feeItems.reduce((sum: number, item: any) => sum + (item.amount || 0), 0)
@@ -83,7 +86,7 @@ const createFeePaymentRecord = async ({
     className: student.class,
     feeItems,
     totalAmount,
-    paymentDate: new Date(),
+    paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
     paymentMethod,
     status: 'paid',
     remarks,
@@ -327,7 +330,7 @@ router.get('/paid-student-ids', checkPermission('fees', 'read'), async (req: Aut
 // @access  Private
 router.post('/', checkPermission('fees', 'create'), async (req: AuthenticatedRequest, res) => {
   try {
-    const { studentId, feeItems, paymentMethod, remarks, academicYear, feeMonth } = req.body;
+    const { studentId, feeItems, paymentMethod, remarks, academicYear, feeMonth, paymentDate } = req.body;
 
     // Validate student exists
     const student = await Student.findById(studentId);
@@ -379,7 +382,8 @@ router.post('/', checkPermission('fees', 'create'), async (req: AuthenticatedReq
       paymentMethod,
       remarks,
       academicYear,
-      feeMonth
+      feeMonth,
+      paymentDate
     });
 
     const response: ApiResponse = {
@@ -404,7 +408,7 @@ router.post('/', checkPermission('fees', 'create'), async (req: AuthenticatedReq
 // @access  Private
 router.post('/bulk', checkPermission('fees', 'create'), async (req: AuthenticatedRequest, res) => {
   try {
-    const { payments, paymentMethod, remarks, academicYear, feeMonth } = req.body;
+    const { payments, paymentMethod, remarks, academicYear, feeMonth, paymentDate } = req.body;
 
     if (!payments || !Array.isArray(payments) || payments.length === 0) {
       const response: ApiResponse = {
@@ -483,7 +487,8 @@ router.post('/bulk', checkPermission('fees', 'create'), async (req: Authenticate
         paymentMethod,
         remarks: payment.remarks || remarks,
         academicYear,
-        feeMonth
+        feeMonth,
+        paymentDate
       });
 
       createdPayments.push(createdPayment);
@@ -879,6 +884,181 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
     const response: ApiResponse = {
       success: false,
       message: 'Something went wrong while updating the fee payment. Please try again.'
+    };
+    res.status(500).json(response);
+  }
+});
+
+// @desc    Get students with unpaid dues from the previous academic year
+// @route   GET /api/fees/previous-year-due-students
+// @access  Private
+router.get('/previous-year-due-students', checkPermission('fees', 'read'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { classId } = req.query;
+    const orgBranchFilter = getOrgBranchFilter(req);
+
+    // Fetch all academic years for this org/branch sorted by startDate desc
+    const allAcademicYears = await AcademicYear.find(orgBranchFilter)
+      .sort({ startDate: -1 })
+      .lean();
+
+    if (allAcademicYears.length < 2) {
+      return res.json({
+        success: true,
+        message: 'No previous academic year found',
+        data: { students: [], previousAcademicYear: null, totalStudents: 0, totalDueAmount: 0 }
+      });
+    }
+
+    // Determine current and previous academic year
+    const currentYear = allAcademicYears.find((y: any) => y.isCurrent);
+    let previousYear: any = null;
+
+    if (currentYear) {
+      const currentIndex = allAcademicYears.findIndex((y: any) => y._id.toString() === currentYear._id.toString());
+      if (currentIndex < allAcademicYears.length - 1) {
+        previousYear = allAcademicYears[currentIndex + 1];
+      }
+    } else {
+      // No current year marked — use the second most recent
+      previousYear = allAcademicYears[1];
+    }
+
+    if (!previousYear) {
+      return res.json({
+        success: true,
+        message: 'No previous academic year found',
+        data: { students: [], previousAcademicYear: null, totalStudents: 0, totalDueAmount: 0 }
+      });
+    }
+
+    const previousYearName: string = previousYear.name;
+
+    // Get active students (optionally filtered by class)
+    const studentFilter: any = { ...orgBranchFilter, status: 'active' };
+    if (classId) studentFilter.classId = classId;
+
+    const students = await Student.find(studentFilter)
+      .select('_id name admissionNo classId class section branchId guardianPhone guardianEmail guardianName isStaffChild')
+      .lean();
+
+    if (students.length === 0) {
+      return res.json({
+        success: true,
+        message: 'Previous year due students retrieved successfully',
+        data: { students: [], previousAcademicYear: previousYearName, totalStudents: 0, totalDueAmount: 0 }
+      });
+    }
+
+    // Get fee structures for the previous academic year
+    const uniqueClassIds = [...new Set(students.map((s: any) => s.classId?.toString()).filter(Boolean))];
+    const feeStructures = await FeeStructure.find({
+      ...orgBranchFilter,
+      academicYear: previousYearName,
+      isActive: true,
+      $or: [
+        { classId: { $in: uniqueClassIds } },
+        { isCommon: true }
+      ]
+    }).lean();
+
+    if (feeStructures.length === 0) {
+      return res.json({
+        success: true,
+        message: 'No fee structures found for previous academic year',
+        data: { students: [], previousAcademicYear: previousYearName, totalStudents: 0, totalDueAmount: 0 }
+      });
+    }
+
+    // Get all payments for the previous academic year for these students
+    const studentIds = students.map((s: any) => s._id);
+    const payments = await FeePayment.find({
+      ...orgBranchFilter,
+      studentId: { $in: studentIds },
+      academicYear: previousYearName,
+      status: { $ne: 'cancelled' }
+    }).select('studentId feeItems').lean();
+
+    // Build map: studentId -> Set of paid feeStructureIds
+    const paidFeeMap = new Map<string, Set<string>>();
+    for (const payment of payments as any[]) {
+      const sid = payment.studentId.toString();
+      if (!paidFeeMap.has(sid)) paidFeeMap.set(sid, new Set());
+      for (const item of (payment.feeItems || [])) {
+        if (item.feeStructureId) {
+          paidFeeMap.get(sid)!.add(item.feeStructureId.toString());
+        }
+      }
+    }
+
+    // Find students with at least one unpaid fee structure
+    const dueStudents: any[] = [];
+
+    for (const student of students as any[]) {
+      const classIdStr = student.classId?.toString();
+
+      const applicableFees = feeStructures.filter((f: any) => {
+        if (f.isCommon) return true;
+        return f.classId?.toString() === classIdStr;
+      });
+
+      if (applicableFees.length === 0) continue;
+
+      const paidIds = paidFeeMap.get(student._id.toString()) || new Set<string>();
+      const unpaidFees = applicableFees.filter((f: any) => !paidIds.has(f._id.toString()));
+
+      if (unpaidFees.length === 0) continue;
+
+      const totalDueAmount = unpaidFees.reduce((sum: number, f: any) => {
+        let amount = f.amount || 0;
+        if (student.isStaffChild && f.staffDiscountPercent) {
+          amount = amount * (1 - f.staffDiscountPercent / 100);
+        }
+        return sum + amount;
+      }, 0);
+
+      dueStudents.push({
+        studentId: student._id,
+        studentName: student.name,
+        admissionNo: student.admissionNo,
+        class: student.class,
+        section: student.section,
+        guardianName: student.guardianName,
+        guardianPhone: student.guardianPhone,
+        guardianEmail: student.guardianEmail,
+        academicYear: previousYearName,
+        unpaidFees: unpaidFees.map((f: any) => ({
+          feeStructureId: f._id,
+          title: f.title,
+          feeType: f.feeTypeName || f.feeType,
+          amount: f.amount,
+          discountedAmount: student.isStaffChild && f.staffDiscountPercent
+            ? Number((f.amount * (1 - f.staffDiscountPercent / 100)).toFixed(3))
+            : f.amount
+        })),
+        totalDueAmount: Number(totalDueAmount.toFixed(3))
+      });
+    }
+
+    const totalDueAmount = dueStudents.reduce((sum, s) => sum + s.totalDueAmount, 0);
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Previous year due students retrieved successfully',
+      data: {
+        students: dueStudents,
+        previousAcademicYear: previousYearName,
+        totalStudents: dueStudents.length,
+        totalDueAmount: Number(totalDueAmount.toFixed(3))
+      }
+    };
+
+    res.json(response);
+  } catch (error) {
+    console.error('Previous year due students error:', error);
+    const response: ApiResponse = {
+      success: false,
+      message: 'Failed to fetch previous year due students'
     };
     res.status(500).json(response);
   }

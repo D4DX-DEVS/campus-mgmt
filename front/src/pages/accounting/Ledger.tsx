@@ -49,15 +49,16 @@ export const Ledger = () => {
   const accounts = data?.accounts || [];
   const pagination = data?.pagination;
   const trialBalance = data?.trialBalance;
+  const paymentMethodBreakdown: { _id: string; totalAmount: number; count: number }[] = data?.paymentMethodBreakdown || [];
+  const expensePaymentMethodBreakdown: { _id: string; totalAmount: number; count: number }[] = data?.expensePaymentMethodBreakdown || [];
 
-  // Filter accounts by payment method (simulated - would need backend support)
-  const filteredAccounts = paymentMethod === 'all' 
-    ? accounts 
-    : accounts.filter(acc => {
-        // This is a simplified filter - in production, the backend should provide this
-        // For now, we're showing all accounts but would filter based on transaction payment methods
-        return true;
-      });
+  // Helper to get total for a payment method from breakdown data
+  const getIncomeByMethod = (method: string) =>
+    paymentMethodBreakdown.find((b) => b._id === method)?.totalAmount || 0;
+  const getExpenseByMethod = (method: string) =>
+    expensePaymentMethodBreakdown.find((b) => b._id === method)?.totalAmount || 0;
+
+  const filteredAccounts = accounts;
 
   const handleExportCSV = () => {
     const exportColumns = [
@@ -337,22 +338,19 @@ export const Ledger = () => {
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-muted-foreground">Cash Income</span>
                     <span className="font-semibold text-green-600">
-                      {formatCurrency(trialBalance?.totalCredit * 0.45 || 0)} {/* Approximate */}
+                      {formatCurrency(getIncomeByMethod('cash'))}
                     </span>
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-muted-foreground">Cash Expenses</span>
                     <span className="font-semibold text-red-600">
-                      {formatCurrency(trialBalance?.totalDebit * 0.35 || 0)} {/* Approximate */}
+                      {formatCurrency(getExpenseByMethod('cash'))}
                     </span>
                   </div>
                   <div className="flex justify-between items-center pt-2 border-t font-bold">
                     <span className="text-sm">Cash Balance</span>
-                    <span className="text-green-600">
-                      {formatCurrency(
-                        (trialBalance?.totalCredit * 0.45 || 0) -
-                          (trialBalance?.totalDebit * 0.35 || 0)
-                      )}
+                    <span className={getIncomeByMethod('cash') - getExpenseByMethod('cash') >= 0 ? 'text-green-600' : 'text-red-600'}>
+                      {formatCurrency(getIncomeByMethod('cash') - getExpenseByMethod('cash'))}
                     </span>
                   </div>
                 </TabsContent>
@@ -360,29 +358,26 @@ export const Ledger = () => {
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-muted-foreground">Bank Income</span>
                     <span className="font-semibold text-green-600">
-                      {formatCurrency(trialBalance?.totalCredit * 0.55 || 0)} {/* Approximate */}
+                      {formatCurrency(getIncomeByMethod('bank'))}
                     </span>
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-muted-foreground">Bank Expenses</span>
                     <span className="font-semibold text-red-600">
-                      {formatCurrency(trialBalance?.totalDebit * 0.65 || 0)} {/* Approximate */}
+                      {formatCurrency(getExpenseByMethod('bank'))}
                     </span>
                   </div>
                   <div className="flex justify-between items-center pt-2 border-t font-bold">
                     <span className="text-sm">Bank Balance</span>
-                    <span className="text-green-600">
-                      {formatCurrency(
-                        (trialBalance?.totalCredit * 0.55 || 0) -
-                          (trialBalance?.totalDebit * 0.65 || 0)
-                      )}
+                    <span className={getIncomeByMethod('bank') - getExpenseByMethod('bank') >= 0 ? 'text-green-600' : 'text-red-600'}>
+                      {formatCurrency(getIncomeByMethod('bank') - getExpenseByMethod('bank'))}
                     </span>
                   </div>
                 </TabsContent>
               </Tabs>
               <div className="mt-4 p-3 bg-blue-50 rounded-lg">
                 <p className="text-xs text-blue-700">
-                  💡 Note: For accurate cash/bank split, ensure payment methods are recorded for all transactions.
+                  💡 Cash/Bank split is based on the payment method recorded at time of collection.
                 </p>
               </div>
             </CardContent>
