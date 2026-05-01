@@ -44,6 +44,7 @@ export interface CreateFeePaymentData {
   studentId: string;
   feeItems: FeeItemData[];
   paymentMethod: 'cash' | 'bank' | 'online';
+  paymentDate?: string;
   remarks?: string;
   academicYear?: string;
   feeMonth?: string;
@@ -56,6 +57,7 @@ export interface CreateBulkFeePaymentData {
     remarks?: string;
   }>;
   paymentMethod: 'cash' | 'bank' | 'online';
+  paymentDate?: string;
   remarks?: string;
   academicYear?: string;
   feeMonth?: string;
@@ -78,6 +80,33 @@ export interface UpdateFeePaymentData {
 
 export interface CancelFeePaymentData {
   reason: string;
+}
+
+export interface PreviousYearDueStudent {
+  studentId: string;
+  studentName: string;
+  admissionNo: string;
+  class: string;
+  section: string;
+  guardianName?: string;
+  guardianPhone?: string;
+  guardianEmail?: string;
+  academicYear: string;
+  unpaidFees: Array<{
+    feeStructureId: string;
+    title: string;
+    feeType: string;
+    amount: number;
+    discountedAmount: number;
+  }>;
+  totalDueAmount: number;
+}
+
+export interface PreviousYearDueStudentsResponse {
+  students: PreviousYearDueStudent[];
+  previousAcademicYear: string | null;
+  totalStudents: number;
+  totalDueAmount: number;
 }
 
 export const feeService = {
@@ -121,6 +150,11 @@ export const feeService = {
   // Get fee statistics
   getFeeStats: async () => {
     const response = await apiClient.get<FeeStats>('/fees/stats/overview');
+    return response.data;
+  },
+
+  getPreviousYearDueStudents: async (params?: { classId?: string; branchId?: string }) => {
+    const response = await apiClient.get<PreviousYearDueStudentsResponse>('/fees/previous-year-due-students', params);
     return response.data;
   }
 };

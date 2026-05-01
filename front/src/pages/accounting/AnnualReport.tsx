@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -19,7 +21,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useAnnualReport } from '@/hooks/useAccounting';
-import { Download, Printer, TrendingUp, TrendingDown, DollarSign, PieChart } from 'lucide-react';
+import { useAnnualSummary, useSaveOpeningBalance } from '@/hooks/useOpeningBalance';
+import { Download, Printer, TrendingUp, TrendingDown, DollarSign, PieChart, Wallet, Loader2 } from 'lucide-react';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
 import { format } from 'date-fns';
 import {
@@ -45,8 +48,33 @@ export const AnnualReport = () => {
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const { currencyCode, formatCurrency } = useCurrency();
+  const [openingBalanceInput, setOpeningBalanceInput] = useState('');
+  const [openingBalanceNotes, setOpeningBalanceNotes] = useState('');
+  const [isEditingBalance, setIsEditingBalance] = useState(false);
 
   const { data: response, isLoading, error } = useAnnualReport({ year });
+  const { data: annualSummaryResponse, isLoading: isSummaryLoading } = useAnnualSummary(year);
+  const saveOpeningBalanceMutation = useSaveOpeningBalance();
+
+  const annualSummary = annualSummaryResponse?.data;
+
+  // Sync input when summary loads
+  const syncedBalance = annualSummary?.openingBalance ?? 0;
+
+  const handleEditBalance = () => {
+    setOpeningBalanceInput(String(syncedBalance));
+    setOpeningBalanceNotes(annualSummary?.openingBalanceEntry?.notes || '');
+    setIsEditingBalance(true);
+  };
+
+  const handleSaveBalance = async () => {
+    await saveOpeningBalanceMutation.mutateAsync({
+      year,
+      amount: Number(openingBalanceInput) || 0,
+      notes: openingBalanceNotes,
+    });
+    setIsEditingBalance(false);
+  };
 
   const data = response?.data;
   const monthlySummary = data?.monthlySummary || [];
@@ -262,6 +290,90 @@ export const AnnualReport = () => {
                 </Select>
               </div>
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Annual Opening Balance Section */}
+        <Card className="border-primary/20">
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Wallet className="w-5 h-5 text-primary" />
+                <CardTitle>Annual Opening Balance</CardTitle>
+              </div>
+              {!isEditingBalance && (
+                <Button variant="outline" size="sm" onClick={handleEditBalance}>
+                  {syncedBalance > 0 ? 'Edit Balance' : 'Set Opening Balance'}
+                </Button>
+              )}
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Enter the starting balance for fiscal year {year}-{year + 1}. This is used to calculate the closing balance after all income and expenses.
+            </p>
+          </CardHeader>
+          <CardContent>
+            {isEditingBalance ? (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="openingBalance">Opening Balance ({currencyCode})</Label>
+                  <Input
+                    id="openingBalance"
+                    type="number"
+                    value={openingBalanceInput}
+                    onChange={e => setOpeningBalanceInput(e.target.value)}
+                    placeholder="Enter opening balance amount"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="balanceNotes">Notes (optional)</Label>
+                  <Textarea
+                    id="balanceNotes"
+                    value={openingBalanceNotes}
+                    onChange={e => setOpeningBalanceNotes(e.target.value)}
+                    placeholder="e.g. Balance carried forward from previous year"
+                    rows={2}
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <Button onClick={handleSaveBalance} disabled={saveOpeningBalanceMutation.isPending}>
+                    {saveOpeningBalanceMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                    Save Balance
+                  </Button>
+                  <Button variant="outline" onClick={() => setIsEditingBalance(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : isSummaryLoading ? (
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Loading balance...
+              </div>
+            ) : annualSummary ? (
+              <div className="grid gap-4 md:grid-cols-4">
+                <div className="p-4 rounded-lg bg-muted">
+                  <p className="text-sm text-muted-foreground">Opening Balance</p>
+                  <p className="text-2xl font-bold text-primary">{formatCurrency(annualSummary.openingBalance)}</p>
+                </div>
+                <div className="p-4 rounded-lg bg-green-50 dark:bg-green-950">
+                  <p className="text-sm text-muted-foreground">+ Total Income</p>
+                  <p className="text-2xl font-bold text-green-600">{formatCurrency(annualSummary.totalIncome)}</p>
+                  <p className="text-xs text-muted-foreground mt-1">Fees: {formatCurrency(annualSummary.totalFeeIncome)} · Other: {formatCurrency(annualSummary.totalOtherIncome)}</p>
+                </div>
+                <div className="p-4 rounded-lg bg-red-50 dark:bg-red-950">
+                  <p className="text-sm text-muted-foreground">− Total Expenses</p>
+                  <p className="text-2xl font-bold text-red-600">{formatCurrency(annualSummary.totalExpenses)}</p>
+                </div>
+                <div className="p-4 rounded-lg bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800">
+                  <p className="text-sm text-muted-foreground">= Closing Balance</p>
+                  <p className={`text-2xl font-bold ${annualSummary.closingBalance >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                    {formatCurrency(annualSummary.closingBalance)}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No balance data for this year. Click "Set Opening Balance" to get started.</p>
+            )}
           </CardContent>
         </Card>
 

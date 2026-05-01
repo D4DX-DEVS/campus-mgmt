@@ -187,5 +187,7 @@ export const queryStudentsSchema = Joi.object({
   transport: Joi.string().valid('school', 'own', 'none').optional(),
   gender: Joi.string().valid('male', 'female').optional(),
   sortBy: Joi.string().valid('name', 'admissionNo', 'class', 'createdAt').default('createdAt'),
-  sortOrder: Joi.string().valid('asc', 'desc').default('desc')
+  sortOrder: Joi.string().valid('asc', 'desc').default('desc'),
+  promoted: Joi.string().valid('true', 'false').optional(),
+  promotedYear: Joi.string().optional().allow('')
 });

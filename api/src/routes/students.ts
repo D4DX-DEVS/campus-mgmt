@@ -68,6 +68,21 @@ router.get('/', checkPermission('students', 'read'), validateQuery(queryStudents
     if (transport) filter.transport = transport;
     if (gender) filter.gender = gender;
 
+    const { promoted, promotedYear } = req.query as any;
+    if (promoted === 'true') {
+      filter.lastPromotedAt = { $exists: true, $ne: null };
+    } else if (promoted === 'false') {
+      const notPromotedCondition = { $or: [{ lastPromotedAt: { $exists: false } }, { lastPromotedAt: null }] };
+      if (filter.$or) {
+        // Combine with existing $or (from search) using $and
+        filter.$and = [{ $or: filter.$or }, notPromotedCondition];
+        delete filter.$or;
+      } else {
+        filter.$or = notPromotedCondition.$or;
+      }
+    }
+    if (promotedYear) filter.lastPromotedYear = promotedYear;
+
     // Calculate pagination
     const skip = (page - 1) * limit;
     const sortOptions: any = {};
@@ -302,6 +317,42 @@ router.put('/:id', checkPermission('students', 'update'), validate(updateStudent
       updateData.class = classInfo.name;
     }
 
+    // Fetch the current student to detect transport changes before updating
+    const existingStudent = await Student.findOne(filter);
+    if (!existingStudent) {
+      const response: ApiResponse = {
+        success: false,
+        message: 'Student was not found.'
+      };
+      return res.status(404).json(response);
+    }
+
+    // If transport type or route is changing, push the old value to history
+    const newTransport = req.body.transport;
+    const newTransportRoute = req.body.transportRoute;
+    const transportChanged =
+      (newTransport !== undefined && newTransport !== existingStudent.transport) ||
+      (newTransportRoute !== undefined && newTransportRoute !== (existingStudent.transportRoute || ''));
+
+    if (transportChanged) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      // Close out the old transport record in history (effective until yesterday)
+      const yesterday = new Date(today);
+      yesterday.setDate(yesterday.getDate() - 1);
+      const historyEntry = {
+        transport: existingStudent.transport,
+        transportRoute: existingStudent.transportRoute || '',
+        effectiveFrom: existingStudent.dateOfAdmission || existingStudent.createdAt,
+        effectiveTo: yesterday,
+        changedBy: req.user?.name || ''
+      };
+      updateData.$push = { transportHistory: historyEntry };
+      // Remove $push from the main spread to avoid conflicts
+      const { $push, ...fieldsOnly } = updateData;
+      updateData = { ...fieldsOnly, $push };
+    }
+
     const student = await Student.findOneAndUpdate(
       filter,
       updateData,
@@ -323,7 +374,9 @@ router.put('/:id', checkPermission('students', 'update'), validate(updateStudent
       userRole: req.user!.role,
       action: 'UPDATE',
       module: 'Students',
-      details: `Updated student: ${student.name} (${student.admissionNo})`,
+      details: transportChanged
+        ? `Updated student: ${student.name} (${student.admissionNo}). Transport changed from '${existingStudent.transport}' to '${newTransport}'.`
+        : `Updated student: ${student.name} (${student.admissionNo})`,
       ipAddress: req.ip,
       branchId: student.branchId
     });
@@ -462,15 +515,15 @@ router.post('/promote', checkPermission('students', 'update'), async (req: Authe
       return res.status(400).json(response);
     }
 
-    if (!targetClassId || !targetDivisionId) {
+    if (!targetClassId) {
       const response: ApiResponse = {
         success: false,
-        message: 'Target class and division are required'
+        message: 'Target class is required'
       };
       return res.status(400).json(response);
     }
 
-    // Verify target class and division exist
+    // Verify target class and optional division exist
     const targetClass = await Class.findById(targetClassId);
     if (!targetClass) {
       const response: ApiResponse = {
@@ -478,6 +531,12 @@ router.post('/promote', checkPermission('students', 'update'), async (req: Authe
         message: 'Target class was not found. Please select a valid class for promotion.'
       };
       return res.status(404).json(response);
+    }
+
+    let targetDivision: any = null;
+    if (targetDivisionId && Types.ObjectId.isValid(targetDivisionId)) {
+      const Division = require('../models/Division').Division;
+      targetDivision = await Division.findById(targetDivisionId);
     }
 
     const promoted = [];
@@ -494,12 +553,33 @@ router.post('/promote', checkPermission('students', 'update'), async (req: Authe
         }
 
         // Store old class info for logging
-        const oldClass = student.classId;
+        const oldClassName = student.class;
 
-        // Update student class
-        student.classId = targetClassId;
-        
-        await student.save();
+        // Update student class, name, section and branch, recording promotion history
+        const updateFields: any = {
+          classId: targetClassId,
+          class: targetClass.name,
+          section: targetDivision?.name || '',
+          lastPromotedAt: new Date(),
+          lastPromotedYear: academicYear || String(new Date().getFullYear()),
+          $push: {
+            promotionHistory: {
+              fromClass: student.class,
+              toClass: targetClass.name,
+              fromSection: student.section || '',
+              toSection: targetDivision?.name || '',
+              toAcademicYear: academicYear || String(new Date().getFullYear()),
+              status: 'promoted',
+              promotedAt: new Date(),
+              promotedBy: req.user?.name || ''
+            }
+          }
+        };
+        if (targetClass.branchId) {
+          updateFields.branchId = targetClass.branchId;
+        }
+
+        await Student.findByIdAndUpdate(studentId, updateFields, { new: true });
 
         // Log activity
         await ActivityLog.create({
@@ -508,8 +588,8 @@ router.post('/promote', checkPermission('students', 'update'), async (req: Authe
           userRole: req.user!.role,
           action: 'promote_student',
           module: 'student',
-          details: `Promoted student ${student.name} from class ${oldClass} to ${targetClassId}`,
-          branchId: student.branchId,
+          details: `Promoted student ${student.name} from ${oldClassName} to ${targetClass.name}${targetDivision ? ' - ' + targetDivision.name : ''}`,
+          branchId: updateFields.branchId || student.branchId,
           ipAddress: req.ip
         });
 

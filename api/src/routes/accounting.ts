@@ -12,6 +12,13 @@ import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 const router = express.Router();
 router.use(authenticate);
 
+// Helper: set a date-string to end of that day (23:59:59.999 UTC)
+const toEndOfDay = (dateStr: string): Date => {
+  const d = new Date(dateStr);
+  d.setUTCHours(23, 59, 59, 999);
+  return d;
+};
+
 // Validation schemas
 const dateRangeSchema = Joi.object({
   startDate: Joi.date().optional(),
@@ -58,7 +65,7 @@ router.get(
         dateFilter.$gte = new Date(now.getFullYear(), now.getMonth(), 1);
       }
       if (endDate) {
-        dateFilter.$lte = new Date(endDate as string);
+        dateFilter.$lte = toEndOfDay(endDate as string);
       } else {
         dateFilter.$lte = new Date();
       }
@@ -197,7 +204,7 @@ router.get(
         dateFilter.$gte = new Date(startDate as string);
       }
       if (endDate) {
-        dateFilter.$lte = new Date(endDate as string);
+        dateFilter.$lte = toEndOfDay(endDate as string);
       }
 
       // Branch filter
@@ -296,6 +303,39 @@ router.get(
         .filter((acc) => acc.accountType === 'expense')
         .reduce((sum, acc) => sum + acc.balance, 0);
 
+      // Payment method breakdown from real fee payment data
+      const feeQueryForPaymentMethod: any = { ...branchFilter, status: 'paid' };
+      if (Object.keys(dateFilter).length > 0) {
+        feeQueryForPaymentMethod.paymentDate = dateFilter;
+      }
+      const paymentMethodBreakdown = await FeePayment.aggregate([
+        { $match: feeQueryForPaymentMethod },
+        {
+          $group: {
+            _id: '$paymentMethod',
+            totalAmount: { $sum: '$totalAmount' },
+            count: { $sum: 1 },
+          },
+        },
+        { $sort: { totalAmount: -1 } },
+      ]);
+
+      // Expense breakdown by payment method
+      const expenseQueryForPaymentMethod: any = { ...branchFilter };
+      if (Object.keys(dateFilter).length > 0) {
+        expenseQueryForPaymentMethod.date = dateFilter;
+      }
+      const expensePaymentMethodBreakdown = await Expense.aggregate([
+        { $match: expenseQueryForPaymentMethod },
+        {
+          $group: {
+            _id: '$paymentMethod',
+            totalAmount: { $sum: '$amount' },
+            count: { $sum: 1 },
+          },
+        },
+      ]);
+
       // Pagination
       const total = ledgerAccounts.length;
       const paginatedAccounts = ledgerAccounts.slice(skip, skip + Number(limit));
@@ -315,6 +355,8 @@ router.get(
             totalCredit: totalIncome,
             difference: totalIncome - totalExpense,
           },
+          paymentMethodBreakdown,
+          expensePaymentMethodBreakdown,
         },
       });
     } catch (error: any) {
@@ -344,7 +386,7 @@ router.get(
         dateFilter.$gte = new Date(startDate as string);
       }
       if (endDate) {
-        dateFilter.$lte = new Date(endDate as string);
+        dateFilter.$lte = toEndOfDay(endDate as string);
       }
 
       // Branch filter
@@ -474,7 +516,7 @@ router.get(
   async (req: AuthenticatedRequest, res) => {
     try {
       const { asOfDate } = req.query;
-      const endDate = asOfDate ? new Date(asOfDate as string) : new Date();
+      const endDate = asOfDate ? toEndOfDay(asOfDate as string) : new Date();
 
       // Branch filter
       const branchFilter: any = {};

@@ -136,7 +136,7 @@ export const DataFilters = ({ filters, values, onChange, onReset, className }: D
               </Button>
             </div>
             
-            <div className="space-y-4">
+            <div className="space-y-4 overflow-y-auto max-h-[65vh] pr-1">
               {filters.map((filter) => (
                 <div key={filter.key} className="space-y-2">
                   <Label htmlFor={filter.key}>{filter.label}</Label>

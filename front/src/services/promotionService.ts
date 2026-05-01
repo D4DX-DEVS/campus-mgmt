@@ -18,5 +18,10 @@ export const promotionApi = {
   }) => {
     const response = await api.post('/promotions/promote', data);
     return response.data;
+  },
+
+  revert: async (studentId: string) => {
+    const response = await api.post(`/promotions/revert/${studentId}`);
+    return response.data;
   }
 };

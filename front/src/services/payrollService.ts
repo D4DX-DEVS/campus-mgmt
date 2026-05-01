@@ -40,6 +40,7 @@ export interface CreatePayrollData {
   staffId: string;
   month: string;
   year: number;
+  paymentDate?: string;
   allowances?: number;
   deductions?: number;
   paymentMethod: 'cash' | 'bank';

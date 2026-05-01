@@ -216,6 +216,7 @@ const financeItems: MenuItem[] = [
   { icon: Receipt, label: 'Payroll', path: '/payroll', permission: { module: 'payroll' } },
   { icon: FileText, label: 'Expenses', path: '/expenses', permission: { module: 'expenses' } },
   { icon: Receipt, label: 'Expense Categories', path: '/expense-categories', permission: { module: 'expenses' } },
+  { icon: TrendingUp, label: 'Income', path: '/income', permission: { module: 'accounting' } },
   { icon: TrendingUp, label: 'Income Categories', path: '/income-categories', permission: { module: 'fees' } },
 ];
 

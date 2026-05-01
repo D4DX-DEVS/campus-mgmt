@@ -51,6 +51,8 @@ export const filterMappings = {
     section: 'section',
     gender: 'gender',
     transport: 'transport',
+    promoted: 'promoted',
+    promotedYear: 'promotedYear',
     dateOfBirth_from: 'dateOfBirthFrom',
     dateOfBirth_to: 'dateOfBirthTo',
   },
@@ -146,8 +148,9 @@ export const filterMappings = {
 };
 
 // Helper function to create export data fetcher
+// Pass a service function (e.g. studentService.getStudents) — NOT a React hook.
 export const createExportDataFetcher = (
-  apiHook: any,
+  serviceFunction: (params: any) => Promise<any>,
   searchTerm: string,
   filterValues: any,
   filterMapping: FilterMapping,
@@ -156,12 +159,16 @@ export const createExportDataFetcher = (
   return async () => {
     try {
       const exportFilters = createApiFilters(1, 10000, searchTerm, filterValues, filterMapping);
-      // Remove pagination for export
+      // Remove page param — we want all records
       delete exportFilters.page;
-      
-      // Call the API hook or service
-      // This would need to be implemented based on your API structure
-      // For now, return fallback data
+
+      const result = await serviceFunction({ ...exportFilters, limit: 10000 });
+
+      // Handle both { data: [...] } and direct array responses
+      const records = result?.data ?? result;
+      if (Array.isArray(records) && records.length > 0) {
+        return records;
+      }
       return fallbackData;
     } catch (error) {
       console.error('Export data fetch failed:', error);
