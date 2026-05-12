@@ -61,7 +61,7 @@ export function getOrgBranchForCreate(req: AuthenticatedRequest): { organization
     result.branchId = toObjectId(req.body.branchId) || toObjectId(req.query.branchId as string) || toObjectId(req.user!.branchId);
   } else {
     result.organizationId = toObjectId(req.user!.organizationId);
-    result.branchId = toObjectId(req.user!.branchId);
+    result.branchId = toObjectId(req.user!.branchId) || toObjectId(req.query.branchId as string);
   }
 
   return result;

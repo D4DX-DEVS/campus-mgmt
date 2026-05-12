@@ -370,6 +370,146 @@ router.get(
   }
 );
 
+// GET /api/accounting/account-transactions - Get transactions for a specific ledger account
+const accountTransactionsSchema = Joi.object({
+  accountName: Joi.string().required(),
+  startDate: Joi.date().optional(),
+  endDate: Joi.date().optional(),
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(0).default(50),
+});
+
+router.get(
+  '/account-transactions',
+  checkPermission('accounting', 'read'),
+  validateQuery(accountTransactionsSchema),
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const { accountName, startDate, endDate, page = 1, limit = 50 } = req.query;
+      const skip = (Number(page) - 1) * Number(limit);
+
+      const branchFilter: any = {};
+      Object.assign(branchFilter, getOrgBranchFilter(req));
+
+      const dateFilter: any = {};
+      if (startDate) dateFilter.$gte = new Date(startDate as string);
+      if (endDate) dateFilter.$lte = toEndOfDay(endDate as string);
+
+      const transactions: any[] = [];
+
+      if (accountName === 'Fee Income') {
+        const query: any = { ...branchFilter, status: 'paid' };
+        if (Object.keys(dateFilter).length > 0) query.paymentDate = dateFilter;
+
+        const payments = await FeePayment.find(query)
+          .populate('studentId', 'name admissionNo phoneNumber')
+          .populate('classId', 'name')
+          .populate('branchId', 'name')
+          .sort({ paymentDate: -1 })
+          .lean();
+
+        payments.forEach((p: any) => {
+          transactions.push({
+            _id: p._id,
+            date: p.paymentDate,
+            type: 'income',
+            category: 'Fee Payment',
+            description: `Fee payment from ${p.studentId?.name || 'Unknown'} - Receipt #${p.receiptNo}`,
+            amount: p.totalAmount || 0,
+            paymentMethod: p.paymentMethod,
+            referenceNumber: p.receiptNo,
+            studentName: p.studentId?.name,
+            admissionNo: p.studentId?.admissionNo,
+            phoneNumber: p.studentId?.phoneNumber,
+            className: p.classId?.name,
+            branchName: p.branchId?.name,
+            status: p.status,
+            remarks: p.remarks,
+          });
+        });
+      } else if (accountName === 'Payroll Expenses') {
+        const query: any = { ...branchFilter, status: 'paid' };
+        if (Object.keys(dateFilter).length > 0) query.paymentDate = dateFilter;
+
+        const payrolls = await PayrollEntry.find(query)
+          .populate('staffId', 'name employeeId')
+          .populate('branchId', 'name')
+          .sort({ paymentDate: -1 })
+          .lean();
+
+        payrolls.forEach((p: any) => {
+          transactions.push({
+            _id: p._id,
+            date: p.paymentDate,
+            type: 'expense',
+            category: 'Payroll',
+            description: `Salary - ${p.staffName || p.staffId?.name || 'Unknown'} (${p.month} ${p.year})`,
+            amount: p.netSalary || 0,
+            paymentMethod: p.paymentMethod,
+            referenceNumber: '',
+            staffName: p.staffName || p.staffId?.name,
+            employeeId: p.staffId?.employeeId,
+            branchName: p.branchId?.name,
+            basicSalary: p.basicSalary,
+            allowances: p.allowances,
+            deductions: p.deductions,
+            month: p.month,
+            year: p.year,
+          });
+        });
+      } else {
+        // Expense category
+        const query: any = { ...branchFilter, category: accountName };
+        if (Object.keys(dateFilter).length > 0) query.date = dateFilter;
+
+        const expenses = await Expense.find(query)
+          .populate('branchId', 'name')
+          .sort({ date: -1 })
+          .lean();
+
+        expenses.forEach((e: any) => {
+          transactions.push({
+            _id: e._id,
+            date: e.date,
+            type: 'expense',
+            category: e.category,
+            description: e.description,
+            amount: e.amount,
+            paymentMethod: e.paymentMethod,
+            referenceNumber: e.voucherNo,
+            approvedBy: e.approvedBy,
+            remarks: e.remarks,
+            branchName: e.branchId?.name,
+          });
+        });
+      }
+
+      const total = transactions.length;
+      const paginated = transactions.slice(skip, skip + Number(limit));
+
+      res.json({
+        success: true,
+        data: {
+          transactions: paginated,
+          pagination: {
+            currentPage: Number(page),
+            totalPages: Number(limit) > 0 ? Math.ceil(total / Number(limit)) : 1,
+            totalItems: total,
+            itemsPerPage: Number(limit),
+          },
+        },
+      });
+    } catch (error: any) {
+      console.error('Error fetching account transactions:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to fetch account transactions',
+        error: error.message,
+      });
+    }
+  }
+);
+
 // GET /api/accounting/fee-details - Get detailed fee analysis
 router.get(
   '/fee-details',

@@ -23,6 +23,9 @@ export interface ReceiptData {
   feeItems?: Array<{ title: string; amount: number; feeType?: string; transportDistanceGroup?: string }>;
   amount?: number;
   totalAmount?: number;
+  subtotalAmount?: number;
+  discountAmount?: number;
+  discountNote?: string;
   paymentMethod: string;
   paymentDate: string;
   remarks?: string;

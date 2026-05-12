@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,6 +17,8 @@ import { staffService } from '@/services/staffService';
 import { useDesignations } from '@/hooks/useDesignations';
 import { useDepartments } from '@/hooks/useDepartments';
 import { useStaffCategories } from '@/hooks/useStaffCategories';
+import { useBranches } from '@/hooks/useBranches';
+import { useAuth } from '@/contexts/AuthContext';
 import { formatters } from '@/utils/exportUtils';
 import { createApiFilters, filterMappings, createExportDataFetcher } from '@/utils/apiFilters';
 
@@ -29,6 +31,9 @@ const Staff = () => {
   const [filterValues, setFilterValues] = useState({});
   const { confirm, ConfirmationComponent } = useConfirmation();
   const { toast } = useToast();
+  const { user } = useAuth();
+
+  const isAdminRole = user?.role === 'platform_admin' || user?.role === 'org_admin';
 
   // New action dialogs
   const [salaryDialogOpen, setSalaryDialogOpen] = useState(false);
@@ -41,6 +46,7 @@ const Staff = () => {
   const [certData, setCertData] = useState<any>(null);
   const [salaryHistoryData, setSalaryHistoryData] = useState<any>(null);
   const certRef = useRef<HTMLDivElement>(null);
+  const [employeeIdLoading, setEmployeeIdLoading] = useState(false);
 
   // API hooks with proper filter mapping
   const apiFilters = createApiFilters(
@@ -56,6 +62,8 @@ const Staff = () => {
   const { data: designationsResponse, isLoading: designationsLoading } = useDesignations({ status: 'active', limit: 100 });
   const { data: departmentsResponse, isLoading: departmentsLoading } = useDepartments({ status: 'active', limit: 100 });
   const { data: categoriesResponse, isLoading: categoriesLoading } = useStaffCategories({ status: 'active', limit: 100 });
+  const { data: branchesResponse } = useBranches(isAdminRole);
+  const branches = (branchesResponse?.data || []).filter((b: any) => b.status === 'active');
 
   const createStaffMutation = useCreateStaff();
   const updateStaffMutation = useUpdateStaff();
@@ -134,6 +142,7 @@ const Staff = () => {
     email: '',
     address: '',
     salary: '',
+    branchId: '',
   });
 
   const resetForm = () => {
@@ -142,6 +151,7 @@ const Staff = () => {
       name: '',
       category: '',
       designation: '',
+      branchId: '',
       department: '',
       dateOfJoining: '',
       phone: '',
@@ -152,8 +162,36 @@ const Staff = () => {
     setEditingStaff(null);
   };
 
+  // Auto-generate employee ID when dialog opens for new staff
+  useEffect(() => {
+    if (!isDialogOpen || editingStaff) return;
+    setEmployeeIdLoading(true);
+    staffService.getNextEmployeeId()
+      .then(employeeId => setFormData(prev => ({ ...prev, employeeId })))
+      .catch(() => {})
+      .finally(() => setEmployeeIdLoading(false));
+  }, [isDialogOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!editingStaff && !formData.employeeId) {
+      toast({
+        title: 'Missing Employee ID',
+        description: 'Employee ID could not be generated. Please try again.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (isAdminRole && !editingStaff && !formData.branchId) {
+      toast({
+        title: 'Branch Required',
+        description: 'Please select a branch before creating a staff member.',
+        variant: 'destructive',
+      });
+      return;
+    }
     
     try {
       if (editingStaff) {
@@ -191,6 +229,7 @@ const Staff = () => {
       email: staffMember.email,
       address: staffMember.address,
       salary: staffMember.salary.toString(),
+      branchId: staffMember.branchId || '',
     });
     setIsDialogOpen(true);
   };
@@ -399,15 +438,43 @@ const Staff = () => {
                 </DialogDescription>
               </DialogHeader>
               <form onSubmit={handleSubmit} className="space-y-4">
+                {isAdminRole && !editingStaff && (
+                  <div className="space-y-2">
+                    <Label htmlFor="branchId">Branch *</Label>
+                    <Select
+                      value={formData.branchId}
+                      onValueChange={(value) => setFormData({ ...formData, branchId: value })}
+                      required
+                    >
+                      <SelectTrigger id="branchId">
+                        <SelectValue placeholder={branches.length === 0 ? 'No branches available' : 'Select a branch'} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {branches.map((branch: any) => (
+                          <SelectItem key={branch._id} value={branch._id}>
+                            {branch.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="employeeId">Employee ID *</Label>
-                    <Input
-                      id="employeeId"
-                      value={formData.employeeId}
-                      onChange={e => setFormData({ ...formData, employeeId: e.target.value })}
-                      required
-                    />
+                    <div className="relative">
+                      <Input
+                        id="employeeId"
+                        value={formData.employeeId}
+                        readOnly
+                        placeholder={!editingStaff ? 'Auto-generated' : ''}
+                        className="bg-muted cursor-not-allowed"
+                        required
+                      />
+                      {employeeIdLoading && (
+                        <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-muted-foreground" />
+                      )}
+                    </div>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="name">Full Name *</Label>

@@ -283,6 +283,8 @@ export interface IFeePayment {
   className?: string;
   feeItems?: IFeeItem[];
   totalAmount?: number;
+  discountAmount?: number;
+  discountNote?: string;
   paymentDate: Date;
   paymentMethod: 'cash' | 'bank' | 'online';
   status: 'paid' | 'partial' | 'pending' | 'cancelled';
@@ -304,6 +306,8 @@ export interface IFeePayment {
       remarks?: string;
       academicYear?: string;
       feeMonth?: string;
+      discountAmount?: number;
+      discountNote?: string;
     };
     newValues: {
       paymentMethod?: string;
@@ -311,6 +315,8 @@ export interface IFeePayment {
       remarks?: string;
       academicYear?: string;
       feeMonth?: string;
+      discountAmount?: number;
+      discountNote?: string;
     };
   }>;
   cancellation?: {

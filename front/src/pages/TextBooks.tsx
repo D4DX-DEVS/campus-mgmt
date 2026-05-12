@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,6 +11,7 @@ import { Plus, Search, BookOpen, Edit, Trash2, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useTextbooks, useCreateTextbook, useUpdateTextbook, useDeleteTextbook, useTextbookStats } from '@/hooks/useTextbooks';
+import { textbookService } from '@/services/textbookService';
 import { useClasses } from '@/hooks/useClasses';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
@@ -24,6 +25,7 @@ const TextBooks = () => {
   const [filterValues, setFilterValues] = useState({});
   const { toast } = useToast();
   const { confirm, ConfirmationComponent } = useConfirmation();
+  const [bookCodeLoading, setBookCodeLoading] = useState(false);
 
   // API hooks - only pass basic parameters
   const { data: textbooksResponse, isLoading, error } = useTextbooks({
@@ -102,8 +104,27 @@ const TextBooks = () => {
     setEditingBook(null);
   };
 
+  // Auto-generate book code when dialog opens for new book
+  useEffect(() => {
+    if (!isDialogOpen || editingBook) return;
+    setBookCodeLoading(true);
+    textbookService.getNextBookCode()
+      .then(bookCode => setFormData(prev => ({ ...prev, bookCode })))
+      .catch(() => {})
+      .finally(() => setBookCodeLoading(false));
+  }, [isDialogOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!editingBook && !formData.bookCode) {
+      toast({
+        title: 'Missing Book Code',
+        description: 'Book code could not be generated. Please try again.',
+        variant: 'destructive',
+      });
+      return;
+    }
     
     try {
       const bookData = {
@@ -195,12 +216,19 @@ const TextBooks = () => {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="bookCode">Book Code *</Label>
-                    <Input
-                      id="bookCode"
-                      value={formData.bookCode}
-                      onChange={e => setFormData({ ...formData, bookCode: e.target.value })}
-                      required
-                    />
+                    <div className="relative">
+                      <Input
+                        id="bookCode"
+                        value={formData.bookCode}
+                        readOnly
+                        placeholder={!editingBook ? 'Auto-generated' : ''}
+                        className="bg-muted cursor-not-allowed"
+                        required
+                      />
+                      {bookCodeLoading && (
+                        <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-muted-foreground" />
+                      )}
+                    </div>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="class">Class *</Label>

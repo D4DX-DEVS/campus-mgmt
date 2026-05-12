@@ -83,6 +83,12 @@ export const staffService = {
     return response.data;
   },
 
+  // Get next auto-generated employee ID
+  getNextEmployeeId: async (): Promise<string> => {
+    const response = await apiClient.get<{ employeeId: string }>('/staff/next-employee-id');
+    return response.data.data.employeeId;
+  },
+
   // Salary increment
   addSalaryIncrement: async (id: string, data: SalaryIncrementData) => {
     const response = await apiClient.post(`/staff/${id}/salary-increment`, data);

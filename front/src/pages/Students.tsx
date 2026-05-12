@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,6 +43,7 @@ const Students = () => {
   const [suspendDialogOpen, setSuspendDialogOpen] = useState(false);
   const [suspendTarget, setSuspendTarget] = useState<any>(null);
   const [suspendForm, setSuspendForm] = useState({ suspensionReason: '', suspensionDate: new Date().toISOString().split('T')[0], suspensionEndDate: '' });
+  const queryClient = useQueryClient();
   // Tracks which class+division combo we last generated for — prevents double-fire
   const generatedForRef = useRef<{ class: string; section: string } | null>(null);
   const { user } = useAuth();
@@ -447,7 +449,7 @@ const Students = () => {
       toast({ title: 'Success', description: `${suspendTarget.name} has been suspended` });
       setSuspendDialogOpen(false);
       setSuspendForm({ suspensionReason: '', suspensionDate: new Date().toISOString().split('T')[0], suspensionEndDate: '' });
-      window.location.reload();
+      queryClient.invalidateQueries({ queryKey: ['students'] });
     } catch (error: any) {
       toast({ title: 'Error', description: error.response?.data?.message || 'Something went wrong while suspending the student. Please try again.', variant: 'destructive' });
     }
@@ -486,7 +488,7 @@ const Students = () => {
         try {
           await studentService.revokeSuspension(student._id);
           toast({ title: 'Success', description: `Suspension revoked for ${student.name}` });
-          window.location.reload();
+          queryClient.invalidateQueries({ queryKey: ['students'] });
         } catch (error: any) {
           toast({ title: 'Error', description: error.response?.data?.message || 'Something went wrong while revoking the suspension. Please try again.', variant: 'destructive' });
         }
@@ -515,7 +517,7 @@ const Students = () => {
   };
 
   const refreshStudents = () => {
-    // The query will automatically refetch
+    queryClient.invalidateQueries({ queryKey: ['students'] });
     setSelectedStudents([]);
   };
 

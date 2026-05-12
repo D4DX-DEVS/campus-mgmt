@@ -124,18 +124,33 @@ export interface FeeStructure {
 
 export interface FeePayment {
   id: string;
+  _id?: string;
   receiptNo: string;
   studentId: string;
   studentName: string;
   class: string;
+  className?: string;
   feeItems?: Array<{ feeStructureId?: string; title: string; feeType: string; amount: number }>;
   totalAmount: number;
+  discountAmount?: number;
+  discountNote?: string;
   paymentDate: string;
   paymentMethod: 'cash' | 'bank' | 'online';
-  status: 'paid' | 'partial' | 'pending';
+  status: 'paid' | 'partial' | 'pending' | 'cancelled';
   remarks?: string;
+  academicYear?: string;
+  feeMonth?: string;
   createdBy: string;
   createdAt: string;
+  editHistory?: Array<{
+    editedAt: string;
+    editedBy: string;
+    editedByName: string;
+    reason: string;
+    previousValues: { paymentMethod?: string; paymentDate: string; remarks?: string; academicYear?: string; feeMonth?: string; discountAmount?: number; discountNote?: string };
+    newValues: { paymentMethod?: string; paymentDate: string; remarks?: string; academicYear?: string; feeMonth?: string; discountAmount?: number; discountNote?: string };
+  }>;
+  cancellation?: { cancelledAt: string; cancelledBy: string; cancelledByName: string; reason: string };
 }
 
 export interface PayrollEntry {

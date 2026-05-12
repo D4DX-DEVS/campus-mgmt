@@ -152,6 +152,45 @@ router.get('/', checkPermission('textbooks', 'read'), validateQuery(queryTextBoo
   }
 });
 
+// @desc    Get next auto-generated book code
+// @route   GET /api/textbooks/next-book-code
+// @access  Private
+router.get('/next-book-code', checkPermission('textbooks', 'read'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const year = new Date().getFullYear().toString();
+    const prefix = `BK${year}`;
+
+    // Find highest existing sequence for this year
+    const existing = await TextBook.find(
+      { bookCode: { $regex: `^${prefix}\\d+$` } },
+      { bookCode: 1 }
+    ).lean();
+
+    let maxSeq = 0;
+    for (const b of existing) {
+      const numPart = b.bookCode.slice(prefix.length);
+      const num = parseInt(numPart, 10);
+      if (!isNaN(num) && num > maxSeq) maxSeq = num;
+    }
+
+    const nextCode = `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Next book code generated',
+      data: { bookCode: nextCode }
+    };
+    res.json(response);
+  } catch (error) {
+    console.error('Next book code error:', error);
+    const response: ApiResponse = {
+      success: false,
+      message: 'Something went wrong while generating the book code. Please try again.'
+    };
+    res.status(500).json(response);
+  }
+});
+
 // @desc    Get textbook by ID
 // @route   GET /api/textbooks/:id
 // @access  Private

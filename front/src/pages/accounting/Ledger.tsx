@@ -8,6 +8,12 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -23,10 +29,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useCurrency } from '@/hooks/useCurrency';
-import { useLedger } from '@/hooks/useAccounting';
+import { useLedger, useAccountTransactions } from '@/hooks/useAccounting';
 import { Download, Printer, BookOpen, TrendingUp, TrendingDown, Wallet, Building2 } from 'lucide-react';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
 import { format } from 'date-fns';
+import type { LedgerAccount } from '@/services/accountingService';
 
 export const Ledger = () => {
   const [startDate, setStartDate] = useState('');
@@ -35,6 +42,7 @@ export const Ledger = () => {
   const [paymentMethod, setPaymentMethod] = useState<'all' | 'cash' | 'bank'>('all');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  const [selectedAccount, setSelectedAccount] = useState<LedgerAccount | null>(null);
   const { currencyCode, formatCurrency } = useCurrency();
 
   const { data: response, isLoading, error } = useLedger({
@@ -44,6 +52,12 @@ export const Ledger = () => {
     page,
     limit,
   });
+
+  const { data: accountTxnResponse, isLoading: isLoadingTxns } = useAccountTransactions(
+    selectedAccount
+      ? { accountName: selectedAccount.accountName, startDate: startDate || undefined, endDate: endDate || undefined }
+      : null
+  );
 
   const data = response?.data;
   const accounts = data?.accounts || [];
@@ -465,7 +479,11 @@ export const Ledger = () => {
                     </TableHeader>
                     <TableBody>
                       {accounts.map((account, index) => (
-                        <TableRow key={index}>
+                        <TableRow
+                          key={index}
+                          className="cursor-pointer hover:bg-muted/60"
+                          onClick={() => setSelectedAccount(account)}
+                        >
                           <TableCell className="font-medium">{account.accountName}</TableCell>
                           <TableCell>
                             <Badge
@@ -521,6 +539,68 @@ export const Ledger = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Account Transactions Dialog */}
+      <Dialog open={!!selectedAccount} onOpenChange={(open) => !open && setSelectedAccount(null)}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {selectedAccount?.accountName}
+              {selectedAccount && (
+                <Badge variant={selectedAccount.accountType === 'income' ? 'default' : 'destructive'}>
+                  {selectedAccount.accountType}
+                </Badge>
+              )}
+            </DialogTitle>
+            {selectedAccount && (
+              <p className="text-sm text-muted-foreground">
+                Balance: <span className={`font-bold ${selectedAccount.accountType === 'income' ? 'text-green-600' : 'text-red-600'}`}>{formatCurrency(selectedAccount.balance)}</span>
+                {' · '}{selectedAccount.transactionCount} transaction{selectedAccount.transactionCount !== 1 ? 's' : ''}
+              </p>
+            )}
+          </DialogHeader>
+          {isLoadingTxns ? (
+            <div className="text-center py-8">Loading transactions...</div>
+          ) : accountTxnResponse?.data?.transactions?.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">No transactions found</div>
+          ) : (
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Description</TableHead>
+                    <TableHead>Payment Method</TableHead>
+                    <TableHead>Reference</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {accountTxnResponse?.data?.transactions?.map((txn) => (
+                    <TableRow key={txn._id}>
+                      <TableCell className="whitespace-nowrap">{format(new Date(txn.date), 'dd MMM yyyy')}</TableCell>
+                      <TableCell>
+                        <div>
+                          <p className="font-medium text-sm">{txn.description}</p>
+                          {txn.studentName && <p className="text-xs text-muted-foreground">Student: {txn.studentName}{txn.className ? ` · ${txn.className}` : ''}</p>}
+                          {txn.staffName && <p className="text-xs text-muted-foreground">Staff: {txn.staffName}{txn.month ? ` · ${txn.month} ${txn.year}` : ''}</p>}
+                          {txn.approvedBy && <p className="text-xs text-muted-foreground">Approved by: {txn.approvedBy}</p>}
+                          {txn.remarks && <p className="text-xs text-muted-foreground">Remarks: {txn.remarks}</p>}
+                        </div>
+                      </TableCell>
+                      <TableCell className="capitalize">{txn.paymentMethod}</TableCell>
+                      <TableCell className="font-mono text-xs">{txn.referenceNumber}</TableCell>
+                      <TableCell className={`text-right font-semibold ${txn.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
+                        {formatCurrency(txn.amount)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   );
 };

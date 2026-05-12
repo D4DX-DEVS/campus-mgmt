@@ -55,6 +55,12 @@ export const textbookService = {
     return response.data;
   },
 
+  // Get next auto-generated book code
+  getNextBookCode: async (): Promise<string> => {
+    const response = await apiClient.get<{ bookCode: string }>('/textbooks/next-book-code');
+    return response.data.data.bookCode;
+  },
+
   // Get textbook by ID
   getTextbook: async (id: string) => {
     const response = await apiClient.get(`/textbooks/${id}`);

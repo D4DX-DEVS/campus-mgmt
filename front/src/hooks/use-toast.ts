@@ -1,6 +1,8 @@
 import * as React from "react";
 
 import type { ToastActionElement, ToastProps } from "@/components/ui/toast";
+import { showErrorModal, dismissErrorModal } from "@/hooks/use-error-modal";
+import { getLastErrorStatus, clearLastErrorStatus } from "@/lib/errorStatus";
 
 const TOAST_LIMIT = 1;
 const TOAST_REMOVE_DELAY = 1000000;
@@ -135,6 +137,26 @@ function dispatch(action: Action) {
 type Toast = Omit<ToasterToast, "id">;
 
 function toast({ ...props }: Toast) {
+  // Intercept error toasts → show as a centered error modal instead
+  if (props.variant === "destructive") {
+    const statusCode = getLastErrorStatus();
+    clearLastErrorStatus();
+
+    const title =
+      typeof props.title === "string" ? props.title : props.title ? String(props.title) : undefined;
+    const message =
+      typeof props.description === "string"
+        ? props.description
+        : props.description
+        ? String(props.description)
+        : undefined;
+
+    showErrorModal({ title, message, statusCode });
+
+    const id = genId();
+    return { id, dismiss: dismissErrorModal, update: () => {} };
+  }
+
   const id = genId();
 
   const update = (props: ToasterToast) =>

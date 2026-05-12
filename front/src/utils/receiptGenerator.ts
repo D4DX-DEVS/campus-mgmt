@@ -4,7 +4,9 @@ import { ReceiptData } from '@/types/receipt';
 
 export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob> => {
   const lineItems = receiptData.feeItems || [];
-  const effectiveAmount = receiptData.totalAmount ?? receiptData.amount ?? lineItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+  const subtotal = receiptData.subtotalAmount ?? lineItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+  const discountAmount = receiptData.discountAmount ?? 0;
+  const effectiveAmount = receiptData.totalAmount ?? receiptData.amount ?? Math.max(0, subtotal - discountAmount);
   const currencyLabel = receiptData.config.currencySymbol || receiptData.config.currency || 'BHD';
 
   // Create a temporary container for the receipt
@@ -60,7 +62,8 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
           <div style="font-size: 14px; line-height: 1.6;">
             <div><span style="color: #666;">Fee Type:</span> <strong style="text-transform: capitalize;">${receiptData.feeType || 'Fee Payment'}</strong></div>
             <div><span style="color: #666;">Payment Method:</span> <strong style="text-transform: capitalize;">${receiptData.paymentMethod}</strong></div>
-            <div><span style="color: #666;">Amount:</span> <strong style="color: #16a34a;">${currencyLabel} ${effectiveAmount.toFixed(3)}</strong></div>
+            <div><span style="color: #666;">Amount:</span> <strong style="color: #16a34a;">${currencyLabel} ${(discountAmount > 0 ? Math.max(0, subtotal - discountAmount) : effectiveAmount).toFixed(3)}</strong></div>
+            ${discountAmount > 0 ? `<div style="color: #16a34a; font-size: 12px;">Discount applied: ${currencyLabel} ${discountAmount.toFixed(3)}${receiptData.discountNote ? ` (${receiptData.discountNote})` : ''}</div>` : ''}
           </div>
         </div>
       </div>
@@ -77,9 +80,19 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
             <div style="text-align: right; font-weight: 600;">${currencyLabel} ${item.amount.toFixed(3)}</div>
           </div>
         `).join('')}
+        ${discountAmount > 0 ? `
+        <div style="display: grid; grid-template-columns: 1fr 120px; padding: 10px 16px; font-size: 14px; border-top: 1px solid #f3f4f6; color: #6b7280;">
+          <div>Subtotal</div>
+          <div style="text-align: right;">${currencyLabel} ${subtotal.toFixed(3)}</div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 120px; padding: 10px 16px; font-size: 14px; border-top: 1px solid #f3f4f6; color: #16a34a;">
+          <div>Discount${receiptData.discountNote ? ` (${receiptData.discountNote})` : ''}</div>
+          <div style="text-align: right;">- ${currencyLabel} ${discountAmount.toFixed(3)}</div>
+        </div>
+        ` : ''}
         <div style="display: grid; grid-template-columns: 1fr 120px; padding: 12px 16px; background: #f9fafb; font-size: 14px; font-weight: 700; border-top: 1px solid #e5e7eb;">
           <div>Total</div>
-          <div style="text-align: right;">${currencyLabel} ${effectiveAmount.toFixed(3)}</div>
+          <div style="text-align: right;">${currencyLabel} ${(discountAmount > 0 ? Math.max(0, subtotal - discountAmount) : effectiveAmount).toFixed(3)}</div>
         </div>
       </div>
       ` : ''}
@@ -89,7 +102,7 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
         <div style="font-size: 14px;">
           <span style="color: #666;">Amount in Words:</span>
           <div style="margin-top: 4px; font-weight: 500; color: #333;">
-            ${currencyLabel} ${effectiveAmount.toLocaleString()} Only
+            ${currencyLabel} ${(discountAmount > 0 ? Math.max(0, subtotal - discountAmount) : effectiveAmount).toLocaleString()} Only
           </div>
         </div>
       </div>

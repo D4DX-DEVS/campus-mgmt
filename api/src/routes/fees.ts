@@ -44,6 +44,8 @@ const getEditablePaymentSnapshot = (payment: any) => ({
   remarks: payment.remarks || undefined,
   academicYear: payment.academicYear || undefined,
   feeMonth: payment.feeMonth || undefined,
+  discountAmount: payment.discountAmount != null ? payment.discountAmount : undefined,
+  discountNote: payment.discountNote || undefined,
 });
 
 const normalizeEditablePaymentSnapshot = (snapshot: ReturnType<typeof getEditablePaymentSnapshot>) => ({
@@ -52,6 +54,8 @@ const normalizeEditablePaymentSnapshot = (snapshot: ReturnType<typeof getEditabl
   remarks: snapshot.remarks || '',
   academicYear: snapshot.academicYear || '',
   feeMonth: snapshot.feeMonth || '',
+  discountAmount: snapshot.discountAmount ?? 0,
+  discountNote: snapshot.discountNote || '',
 });
 
 const createFeePaymentRecord = async ({
@@ -62,7 +66,9 @@ const createFeePaymentRecord = async ({
   remarks,
   academicYear,
   feeMonth,
-  paymentDate
+  paymentDate,
+  discountAmount,
+  discountNote,
 }: {
   req: AuthenticatedRequest;
   student: any;
@@ -72,10 +78,14 @@ const createFeePaymentRecord = async ({
   academicYear?: string;
   feeMonth?: string;
   paymentDate?: string;
+  discountAmount?: number;
+  discountNote?: string;
 }) => {
-  const totalAmount = roundCurrency(
+  const subtotal = roundCurrency(
     feeItems.reduce((sum: number, item: any) => sum + (item.amount || 0), 0)
   );
+  const discount = roundCurrency(Math.max(0, discountAmount || 0));
+  const totalAmount = roundCurrency(Math.max(0, subtotal - discount));
 
   const feePayment = new FeePayment({
     receiptNo: generateReference('REC'),
@@ -86,6 +96,8 @@ const createFeePaymentRecord = async ({
     className: student.class,
     feeItems,
     totalAmount,
+    discountAmount: discount > 0 ? discount : undefined,
+    discountNote: discountNote?.trim() || undefined,
     paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
     paymentMethod,
     status: 'paid',
@@ -113,6 +125,7 @@ const createFeePaymentRecord = async ({
       class: student.class,
       feeItems: feePayment.feeItems || [],
       totalAmount: feePayment.totalAmount || 0,
+      discountAmount: (feePayment as any).discountAmount || 0,
       paymentDate: feePayment.paymentDate,
       paymentMethod: feePayment.paymentMethod,
       institutionName: settings.name,
@@ -136,13 +149,17 @@ const createFeePaymentRecord = async ({
 
   const currencyLabel = (branch as any)?.currencySymbol || (org as any)?.currencySymbol || (branch as any)?.currency || (org as any)?.currency || 'BHD';
 
+  const discountLog = discount > 0
+    ? ` | Discount: ${currencyLabel} ${discount.toFixed(3)}${discountNote ? ` (${discountNote})` : ''} | Net: ${currencyLabel} ${totalAmount.toFixed(3)}`
+    : '';
+
   await ActivityLog.create({
     userId: req.user!._id,
     userName: req.user!.name,
     userRole: req.user!.role,
     action: 'CREATE',
     module: 'Fees',
-    details: `Recorded fee payment: ${feePayment.receiptNo} - ${student.name} - Total: ${currencyLabel} ${totalAmount.toFixed(3)} (${feeDetails})`,
+    details: `Recorded fee payment: ${feePayment.receiptNo} - ${student.name} - Subtotal: ${currencyLabel} ${subtotal.toFixed(3)}${discountLog} (${feeDetails})`,
     ipAddress: req.ip,
     branchId: feePayment.branchId
   });
@@ -330,7 +347,7 @@ router.get('/paid-student-ids', checkPermission('fees', 'read'), async (req: Aut
 // @access  Private
 router.post('/', checkPermission('fees', 'create'), async (req: AuthenticatedRequest, res) => {
   try {
-    const { studentId, feeItems, paymentMethod, remarks, academicYear, feeMonth, paymentDate } = req.body;
+    const { studentId, feeItems, paymentMethod, remarks, academicYear, feeMonth, paymentDate, discountAmount, discountNote } = req.body;
 
     // Validate student exists
     const student = await Student.findById(studentId);
@@ -383,7 +400,9 @@ router.post('/', checkPermission('fees', 'create'), async (req: AuthenticatedReq
       remarks,
       academicYear,
       feeMonth,
-      paymentDate
+      paymentDate,
+      discountAmount: discountAmount ? Number(discountAmount) : undefined,
+      discountNote,
     });
 
     const response: ApiResponse = {
@@ -488,7 +507,9 @@ router.post('/bulk', checkPermission('fees', 'create'), async (req: Authenticate
         remarks: payment.remarks || remarks,
         academicYear,
         feeMonth,
-        paymentDate
+        paymentDate,
+        discountAmount: payment.discountAmount ? Number(payment.discountAmount) : undefined,
+        discountNote: payment.discountNote,
       });
 
       createdPayments.push(createdPayment);
@@ -631,6 +652,7 @@ router.get('/:id/receipt-data', checkPermission('fees', 'read'), async (req: Aut
     const settings = resolveSettings(receiptOrg, receiptBranch);
 
     const student = payment.studentId as any;
+    const subtotalAmount = (payment.feeItems || []).reduce((sum: number, item: any) => sum + (item.amount || 0), 0);
     const receiptData = {
       receiptNo: payment.receiptNo,
       transactionId: payment.transactionId,
@@ -641,6 +663,9 @@ router.get('/:id/receipt-data', checkPermission('fees', 'read'), async (req: Aut
       feeItems: payment.feeItems,
       amount: payment.totalAmount,
       totalAmount: payment.totalAmount,
+      subtotalAmount: roundCurrency(subtotalAmount),
+      discountAmount: (payment as any).discountAmount || 0,
+      discountNote: (payment as any).discountNote || '',
       paymentMethod: payment.paymentMethod,
       paymentDate: payment.paymentDate,
       remarks: payment.remarks,
@@ -772,6 +797,8 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
       remarks,
       academicYear,
       feeMonth,
+      discountAmount,
+      discountNote,
       reason,
     } = req.body;
 
@@ -828,12 +855,15 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
     }
 
     const previousValues = getEditablePaymentSnapshot(payment);
+    const parsedDiscountAmount = discountAmount != null && discountAmount !== '' ? Math.max(0, parseFloat(String(discountAmount)) || 0) : undefined;
     const nextValues = {
       paymentMethod,
       paymentDate: nextPaymentDate,
       remarks: String(remarks || '').trim() || undefined,
       academicYear: String(academicYear || '').trim() || undefined,
       feeMonth: String(feeMonth || '').trim() || undefined,
+      discountAmount: parsedDiscountAmount,
+      discountNote: String(discountNote || '').trim() || undefined,
     };
 
     if (JSON.stringify(normalizeEditablePaymentSnapshot(previousValues)) === JSON.stringify(normalizeEditablePaymentSnapshot(nextValues))) {
@@ -849,6 +879,12 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
     payment.remarks = nextValues.remarks;
     payment.academicYear = nextValues.academicYear;
     payment.feeMonth = nextValues.feeMonth;
+    const newDiscount = parsedDiscountAmount !== undefined ? parsedDiscountAmount : 0;
+    payment.discountAmount = newDiscount;
+    payment.discountNote = nextValues.discountNote;
+    // Recalculate totalAmount so it always equals sum(feeItems) - discountAmount
+    const feeItemsSum = roundCurrency((payment.feeItems || []).reduce((s: number, item: any) => s + (item.amount || 0), 0));
+    payment.totalAmount = roundCurrency(Math.max(0, feeItemsSum - newDiscount));
     payment.editHistory = payment.editHistory || [];
     payment.editHistory.push({
       editedAt: new Date(),

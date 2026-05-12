@@ -24,6 +24,7 @@ import { useClasses } from '@/hooks/useClasses';
 import { useDivisionsByClass } from '@/hooks/useDivisions';
 import { useCurrentOrganization, useOrganization } from '@/hooks/useOrganizations';
 import feeStructureService, { FeeStructure } from '@/services/feeStructureService';
+import { feeService } from '@/services/feeService';
 import { academicYearApi, AcademicYear } from '@/services/academicYearService';
 import type { FeePayment as HistoryPayment } from '@/types';
 import { cn } from '@/lib/utils';
@@ -99,6 +100,14 @@ const describePaymentEditChanges = (edit: NonNullable<HistoryPayment['editHistor
 
   if ((edit.previousValues.remarks || '') !== (edit.newValues.remarks || '')) {
     changes.push('Remarks updated');
+  }
+
+  if ((edit.previousValues.discountAmount ?? 0) !== (edit.newValues.discountAmount ?? 0)) {
+    changes.push(`Discount: ${edit.previousValues.discountAmount ?? 0} -> ${edit.newValues.discountAmount ?? 0}`);
+  }
+
+  if ((edit.previousValues.discountNote || '') !== (edit.newValues.discountNote || '')) {
+    changes.push('Discount note updated');
   }
 
   return changes;
@@ -369,6 +378,8 @@ interface BulkStudentFeeCardProps {
   formatFeeAmount: (v: number) => string;
   academicYear: string;
   feeMonth: string;
+  discount: { amount: string; note: string };
+  onDiscountChange: (amount: string, note: string) => void;
   onToggleFee: (feeId: string) => void;
   onDistanceGroupChange: (feeId: string, group: string) => void;
   onSelectRegular: () => void;
@@ -384,6 +395,8 @@ function BulkStudentFeeCard({
   formatFeeAmount,
   academicYear,
   feeMonth,
+  discount,
+  onDiscountChange,
   onToggleFee,
   onDistanceGroupChange,
   onSelectRegular,
@@ -400,6 +413,9 @@ function BulkStudentFeeCard({
     [paidStructuresResponse?.data]
   );
 
+  const discountValue = Math.min(Math.max(0, parseFloat(discount.amount) || 0), studentTotal);
+  const netTotal = roundCurrency(Math.max(0, studentTotal - discountValue));
+
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -413,7 +429,14 @@ function BulkStudentFeeCard({
           <div className="flex items-center gap-3">
             <div className="rounded-lg border bg-muted/30 px-4 py-2 text-right">
               <p className="text-xs text-muted-foreground">{sel.selectedFeeIds.length} fee(s)</p>
-              <p className="text-lg font-semibold text-primary">{formatFeeAmount(studentTotal)}</p>
+              {discountValue > 0 ? (
+                <>
+                  <p className="text-xs text-muted-foreground line-through">{formatFeeAmount(studentTotal)}</p>
+                  <p className="text-lg font-semibold text-primary">{formatFeeAmount(netTotal)}</p>
+                </>
+              ) : (
+                <p className="text-lg font-semibold text-primary">{formatFeeAmount(studentTotal)}</p>
+              )}
             </div>
             <Button
               type="button"
@@ -427,7 +450,7 @@ function BulkStudentFeeCard({
           </div>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
         <FeeItemSelector
           fees={fees}
           student={sel.student}
@@ -441,6 +464,43 @@ function BulkStudentFeeCard({
           isLoading={isFeeLoading}
           paidFeeStructureIds={paidFeeStructureIds}
         />
+        {sel.selectedFeeIds.length > 0 && (
+          <div className="rounded-lg border p-3 space-y-2">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Discount (Optional)</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.001"
+                  value={discount.amount}
+                  onChange={(e) => onDiscountChange(e.target.value, discount.note)}
+                  placeholder="Discount amount"
+                />
+              </div>
+              <div>
+                <Input
+                  value={discount.note}
+                  onChange={(e) => onDiscountChange(discount.amount, e.target.value)}
+                  placeholder="Reason (optional)"
+                />
+              </div>
+            </div>
+            {discountValue > 0 && (
+              <div className="rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-xs space-y-0.5">
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Fee Total</span><span>{formatFeeAmount(studentTotal)}</span>
+                </div>
+                <div className="flex justify-between text-green-700 font-medium">
+                  <span>Discount</span><span>- {formatFeeAmount(discountValue)}</span>
+                </div>
+                <div className="flex justify-between font-bold border-t border-green-200 pt-1">
+                  <span>After Discount</span><span className="text-primary">{formatFeeAmount(netTotal)}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -599,6 +659,8 @@ const Fees = () => {
   const [qAcademicYear, setQAcademicYear] = useState('');
   const [qFeeMonth, setQFeeMonth] = useState('');
   const [qRemarks, setQRemarks] = useState('');
+  const [qDiscountAmount, setQDiscountAmount] = useState('');
+  const [qDiscountNote, setQDiscountNote] = useState('');
 
   // Set defaults when academic years load
   useEffect(() => {
@@ -696,6 +758,13 @@ const Fees = () => {
     }, 0);
   }, [qSelectedFeeIds, qTransportGroups, qFees, qSelectedStudent]);
 
+  const qDiscountValue = useMemo(() => {
+    const parsed = parseFloat(qDiscountAmount);
+    return isNaN(parsed) || parsed < 0 ? 0 : Math.min(parsed, qTotal);
+  }, [qDiscountAmount, qTotal]);
+
+  const qNetTotal = useMemo(() => roundCurrency(Math.max(0, qTotal - qDiscountValue)), [qTotal, qDiscountValue]);
+
   const createPaymentMutation = useCreateFeePayment();
   const createBulkPaymentMutation = useCreateBulkFeePayment();
   const updatePaymentMutation = useUpdateFeePayment();
@@ -759,6 +828,8 @@ const Fees = () => {
         remarks: qRemarks.trim() || undefined,
         academicYear: qAcademicYear || undefined,
         feeMonth: qFeeMonth || undefined,
+        discountAmount: qDiscountValue > 0 ? qDiscountValue : undefined,
+        discountNote: qDiscountNote.trim() || undefined,
       });
       rememberRecentStudents([qSelectedStudent]);
       prepareNextQuickCollection();
@@ -779,6 +850,8 @@ const Fees = () => {
     setQSelectedFeeIds([]);
     setQTransportGroups({});
     setQRemarks('');
+    setQDiscountAmount('');
+    setQDiscountNote('');
     setQPaymentDate(new Date().toISOString().split('T')[0]);
     setQStudentSearch('');
     setQClassId('all');
@@ -792,6 +865,8 @@ const Fees = () => {
     setQSelectedFeeIds([]);
     setQTransportGroups({});
     setQRemarks('');
+    setQDiscountAmount('');
+    setQDiscountNote('');
     setQPaymentDate(new Date().toISOString().split('T')[0]);
     setQStudentSearch('');
   };
@@ -843,6 +918,8 @@ const Fees = () => {
   const [bAcademicYear, setBAcademicYear] = useState('');
   const [bFeeMonth, setBFeeMonth] = useState('');
   const [bRemarks, setBRemarks] = useState('');
+  // Per-student discount state: studentId -> { amount: string, note: string }
+  const [bDiscounts, setBDiscounts] = useState<Record<string, { amount: string; note: string }>>({});
 
   interface BulkStudentEntry {
     student: StudentOption;
@@ -937,7 +1014,7 @@ const Fees = () => {
 
   const bGrandTotal = bSelections.reduce((sum, sel) => {
     const fees = sel.student.classId ? (bFeeCache[sel.student.classId] || []) : [];
-    return sum + sel.selectedFeeIds.reduce((s, feeId) => {
+    const subtotal = sel.selectedFeeIds.reduce((s, feeId) => {
       const fee = fees.find((f) => f._id === feeId);
       if (!fee) return s;
       if (isTransportFee(fee)) {
@@ -947,6 +1024,9 @@ const Fees = () => {
       }
       return s + getDiscountedFeeAmount(fee, sel.student.isStaffChild);
     }, 0);
+    const disc = bDiscounts[sel.student._id];
+    const discVal = disc ? Math.min(Math.max(0, parseFloat(disc.amount) || 0), subtotal) : 0;
+    return sum + Math.max(0, subtotal - discVal);
   }, 0);
 
   const bConfiguredCount = bSelections.filter((s) => s.selectedFeeIds.length > 0).length;
@@ -969,7 +1049,15 @@ const Fees = () => {
         toast({ title: 'Error', description: `${sel.student.name}: ${error}`, variant: 'destructive' });
         return;
       }
-      paymentEntries.push({ studentId: sel.student._id, feeItems: items });
+      const disc = bDiscounts[sel.student._id];
+      const subtotal = items.reduce((s, i) => s + i.amount, 0);
+      const discVal = disc ? Math.min(Math.max(0, parseFloat(disc.amount) || 0), subtotal) : 0;
+      paymentEntries.push({
+        studentId: sel.student._id,
+        feeItems: items,
+        discountAmount: discVal > 0 ? discVal : undefined,
+        discountNote: disc?.note?.trim() || undefined,
+      });
     }
     try {
       if (paymentEntries.length === 1) {
@@ -994,6 +1082,7 @@ const Fees = () => {
       rememberRecentStudents(bSelections.map((entry) => entry.student));
       setBSelections([]);
       setBFeeCache({});
+      setBDiscounts({});
       setBRemarks('');
       setBPaymentDate(new Date().toISOString().split('T')[0]);
       setBPreset('all');
@@ -1006,6 +1095,7 @@ const Fees = () => {
   useEffect(() => {
     setBSelections([]);
     setBFeeCache({});
+    setBDiscounts({});
     setBClassId('all');
   }, [selectedBranchId]);
 
@@ -1024,6 +1114,8 @@ const Fees = () => {
   const [historyEditAcademicYear, setHistoryEditAcademicYear] = useState('');
   const [historyEditFeeMonth, setHistoryEditFeeMonth] = useState('');
   const [historyEditRemarks, setHistoryEditRemarks] = useState('');
+  const [historyEditDiscountAmount, setHistoryEditDiscountAmount] = useState('');
+  const [historyEditDiscountNote, setHistoryEditDiscountNote] = useState('');
   const [historyEditReason, setHistoryEditReason] = useState('');
   const [historyCancelReason, setHistoryCancelReason] = useState('');
 
@@ -1048,6 +1140,23 @@ const Fees = () => {
 
   const pagination = paymentsResponse?.pagination;
   const stats = statsResponse?.data;
+
+  const fetchAllPaymentsForExport = async (): Promise<HistoryPayment[]> => {
+    const res = await feeService.getFeePayments({
+      page: 1,
+      limit: 10000,
+      search: searchTerm || undefined,
+      branchId: effectiveBranchId,
+      feeType: filterValues.feeType || undefined,
+      paymentMethod: filterValues.paymentMethod || undefined,
+      status: filterValues.status || undefined,
+      startDate: filterValues.paymentDate_from || undefined,
+      endDate: filterValues.paymentDate_to || undefined,
+      academicYear: filterValues.academicYear || undefined,
+      feeMonth: filterValues.feeMonth || undefined,
+    });
+    return (res?.data || []) as HistoryPayment[];
+  };
 
   const handleDownloadReceipt = async (payment: HistoryPayment) => {
     try {
@@ -1076,6 +1185,8 @@ const Fees = () => {
     setHistoryEditAcademicYear('');
     setHistoryEditFeeMonth('');
     setHistoryEditRemarks('');
+    setHistoryEditDiscountAmount('');
+    setHistoryEditDiscountNote('');
     setHistoryEditReason('');
   };
 
@@ -1086,6 +1197,8 @@ const Fees = () => {
     setHistoryEditAcademicYear(payment.academicYear || '');
     setHistoryEditFeeMonth(payment.feeMonth || '');
     setHistoryEditRemarks(payment.remarks || '');
+    setHistoryEditDiscountAmount(payment.discountAmount != null && payment.discountAmount > 0 ? String(payment.discountAmount) : '');
+    setHistoryEditDiscountNote(payment.discountNote || '');
     setHistoryEditReason('');
   };
 
@@ -1116,6 +1229,8 @@ const Fees = () => {
           academicYear: historyEditAcademicYear || undefined,
           feeMonth: historyEditFeeMonth || undefined,
           remarks: historyEditRemarks.trim() || undefined,
+          discountAmount: historyEditDiscountAmount !== '' ? parseFloat(historyEditDiscountAmount) || 0 : undefined,
+          discountNote: historyEditDiscountNote.trim() || undefined,
           reason: historyEditReason.trim(),
         },
       });
@@ -1212,7 +1327,8 @@ const Fees = () => {
           ? row.feeItems.map((i: any) => `${i.title}: ${formatFeeAmount(i.amount)}`).join(', ')
           : `${formatters.capitalize(row.feeType)}: ${formatFeeAmount(row.amount)}`,
     },
-    { key: 'totalAmount', label: 'Total Amount', formatter: (_: any, row: any) => formatFeeAmount(row.totalAmount || row.amount) },
+    { key: 'discountAmount', label: 'Discount', formatter: (_: any, row: any) => row.discountAmount ? formatFeeAmount(row.discountAmount) : '-' },
+    { key: 'totalAmount', label: 'Amount After Discount', formatter: (_: any, row: any) => formatFeeAmount(row.totalAmount || row.amount) },
     { key: 'status', label: 'Status', formatter: formatters.capitalize },
     { key: 'paymentMethod', label: 'Payment Method', formatter: formatters.capitalize },
     { key: 'paymentDate', label: 'Payment Date', formatter: formatters.date },
@@ -1689,8 +1805,18 @@ const Fees = () => {
                               <p className="text-sm text-muted-foreground">{getStudentClassLabel(qSelectedStudent)}</p>
                             </div>
                             <div className="rounded-lg border bg-background px-4 py-3 text-right">
-                              <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Grand total</p>
-                              <p className="mt-1 text-2xl font-bold text-primary">{formatFeeAmount(qTotal)}</p>
+                              {qDiscountValue > 0 ? (
+                                <>
+                                  <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Amount after discount</p>
+                                  <p className="mt-1 text-2xl font-bold text-primary">{formatFeeAmount(qNetTotal)}</p>
+                                  <p className="text-xs text-muted-foreground line-through">{formatFeeAmount(qTotal)}</p>
+                                </>
+                              ) : (
+                                <>
+                                  <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Grand total</p>
+                                  <p className="mt-1 text-2xl font-bold text-primary">{formatFeeAmount(qTotal)}</p>
+                                </>
+                              )}
                             </div>
                           </CardContent>
                         </Card>
@@ -1701,6 +1827,51 @@ const Fees = () => {
                           </CardHeader>
                           <CardContent className="space-y-4">
                             {renderPaymentFields(qAcademicYear, setQAcademicYear, qFeeMonth, setQFeeMonth, qPaymentMethod, setQPaymentMethod, qRemarks, setQRemarks, qPaymentDate, setQPaymentDate)}
+                          </CardContent>
+                        </Card>
+
+                        <Card>
+                          <CardHeader className="pb-3">
+                            <CardTitle className="text-base">Discount (Optional)</CardTitle>
+                          </CardHeader>
+                          <CardContent className="space-y-3">
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <div className="space-y-1.5">
+                                <Label className="text-xs font-medium">Discount Amount</Label>
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  step="0.001"
+                                  value={qDiscountAmount}
+                                  onChange={(e) => setQDiscountAmount(e.target.value)}
+                                  placeholder="0.000"
+                                />
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label className="text-xs font-medium">Discount Reason</Label>
+                                <Input
+                                  value={qDiscountNote}
+                                  onChange={(e) => setQDiscountNote(e.target.value)}
+                                  placeholder="e.g. Sibling discount, scholarship"
+                                />
+                              </div>
+                            </div>
+                            {qDiscountValue > 0 && (
+                              <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm space-y-1">
+                                <div className="flex justify-between text-muted-foreground">
+                                  <span>Fee Total</span>
+                                  <span>{formatFeeAmount(qTotal)}</span>
+                                </div>
+                                <div className="flex justify-between text-green-700 font-medium">
+                                  <span>Discount</span>
+                                  <span>- {formatFeeAmount(qDiscountValue)}</span>
+                                </div>
+                                <div className="flex justify-between font-bold border-t border-green-200 pt-1">
+                                  <span>Amount After Discount</span>
+                                  <span className="text-primary">{formatFeeAmount(qNetTotal)}</span>
+                                </div>
+                              </div>
+                            )}
                           </CardContent>
                         </Card>
 
@@ -1730,6 +1901,22 @@ const Fees = () => {
                                 </div>
                               );
                             })}
+                            <div className="flex items-center justify-between gap-3 rounded-lg border-t pt-2 font-semibold">
+                              <span>Fee Total</span>
+                              <span>{formatFeeAmount(qTotal)}</span>
+                            </div>
+                            {qDiscountValue > 0 && (
+                              <>
+                                <div className="flex items-center justify-between gap-3 text-green-700">
+                                  <span>Discount{qDiscountNote ? ` (${qDiscountNote})` : ''}</span>
+                                  <span>- {formatFeeAmount(qDiscountValue)}</span>
+                                </div>
+                                <div className="flex items-center justify-between gap-3 rounded-lg bg-primary/5 border px-3 py-2 font-bold text-primary">
+                                  <span>Amount After Discount</span>
+                                  <span>{formatFeeAmount(qNetTotal)}</span>
+                                </div>
+                              </>
+                            )}
                           </CardContent>
                         </Card>
                       </div>
@@ -2039,6 +2226,10 @@ const Fees = () => {
                         formatFeeAmount={formatFeeAmount}
                         academicYear={bAcademicYear || defaultAcademicYear}
                         feeMonth={bFeeMonth || defaultMonth}
+                        discount={bDiscounts[sel.student._id] || { amount: '', note: '' }}
+                        onDiscountChange={(amount, note) => {
+                          setBDiscounts((prev) => ({ ...prev, [sel.student._id]: { amount, note } }));
+                        }}
                         onToggleFee={(feeId) => {
                           setBSelections((p) => p.map((x) =>
                             x.student._id !== sel.student._id ? x : {
@@ -2092,7 +2283,7 @@ const Fees = () => {
               filterValues={filterValues}
               onFilterChange={(v: any) => { setFilterValues(v); setCurrentPage(1); }}
               onFilterReset={() => { setFilterValues({}); setCurrentPage(1); }}
-              exportConfig={{ filename: 'fee_payments', columns: exportColumns }}
+              exportConfig={{ filename: 'fee_payments', columns: exportColumns, fetchAllData: fetchAllPaymentsForExport }}
               pagination={{
                 currentPage,
                 totalPages: pagination?.pages || 1,
@@ -2176,10 +2367,26 @@ const Fees = () => {
                               <span className="text-muted-foreground">Class:</span>
                               <span className="ml-1 font-medium">{payment.className || payment.class}</span>
                             </div>
-                            <div>
-                              <span className="text-muted-foreground">Total:</span>
-                              <span className="ml-1 font-semibold text-primary">{formatFeeAmount(payment.totalAmount || payment.amount)}</span>
-                            </div>
+                            {(payment as any).discountAmount > 0 ? (
+                              <>
+                                <div>
+                                  <span className="text-muted-foreground">Discount:</span>
+                                  <span className="ml-1 font-medium text-green-700">- {formatFeeAmount((payment as any).discountAmount)}</span>
+                                  {(payment as any).discountNote && (
+                                    <span className="ml-1 text-xs text-muted-foreground">({(payment as any).discountNote})</span>
+                                  )}
+                                </div>
+                                <div>
+                                  <span className="text-muted-foreground">After Discount:</span>
+                                  <span className="ml-1 font-semibold text-primary">{formatFeeAmount(payment.totalAmount || payment.amount)}</span>
+                                </div>
+                              </>
+                            ) : (
+                              <div>
+                                <span className="text-muted-foreground">Total:</span>
+                                <span className="ml-1 font-semibold text-primary">{formatFeeAmount(payment.totalAmount || payment.amount)}</span>
+                              </div>
+                            )}
                             <div>
                               <span className="text-muted-foreground">Method:</span>
                               <span className="ml-1 font-medium capitalize">{payment.paymentMethod}</span>
@@ -2376,7 +2583,7 @@ const Fees = () => {
             resetHistoryEditDialog();
           }
         }}>
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <form onSubmit={handleHistoryEditSubmit} className="space-y-5">
               <DialogHeader>
                 <DialogTitle>Edit Payment</DialogTitle>
@@ -2385,26 +2592,58 @@ const Fees = () => {
                 </DialogDescription>
               </DialogHeader>
 
+              {/* Student Info (read-only) */}
+              {historyEditPayment && (
+                <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-base">{historyEditPayment.studentName}</p>
+                      <p className="text-sm text-muted-foreground">{historyEditPayment.className}</p>
+                    </div>
+                    <span className="text-xs text-muted-foreground font-mono">{historyEditPayment.receiptNo}</span>
+                  </div>
+
+                  {historyEditPayment.feeItems && historyEditPayment.feeItems.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Fee Items</p>
+                      {historyEditPayment.feeItems.map((item, idx) => (
+                        <div key={idx} className="flex justify-between items-center text-sm border-l-2 border-primary/30 pl-3">
+                          <span>{item.title}</span>
+                          <span className="font-medium">{formatFeeAmount(item.amount)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="border-t pt-3 space-y-1 text-sm">
+                    {(() => {
+                      const feeItemsTotal = (historyEditPayment.feeItems || []).reduce((s, i) => s + (i.amount || 0), 0);
+                      const editDiscount = historyEditDiscountAmount !== '' ? Math.max(0, parseFloat(historyEditDiscountAmount) || 0) : (historyEditPayment.discountAmount || 0);
+                      const net = Math.max(0, feeItemsTotal - editDiscount);
+                      return (
+                        <>
+                          <div className="flex justify-between text-muted-foreground">
+                            <span>Fee Total</span>
+                            <span>{formatFeeAmount(feeItemsTotal)}</span>
+                          </div>
+                          {editDiscount > 0 && (
+                            <div className="flex justify-between text-green-700">
+                              <span>Discount{historyEditDiscountNote ? ` (${historyEditDiscountNote})` : ''}</span>
+                              <span>- {formatFeeAmount(editDiscount)}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between font-semibold text-primary">
+                            <span>Amount After Discount</span>
+                            <span>{formatFeeAmount(net)}</span>
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                </div>
+              )}
+
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>Payment Method</Label>
-                  <Select value={historyEditPaymentMethod} onValueChange={(value: PaymentMethod) => setHistoryEditPaymentMethod(value)}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="cash">Cash</SelectItem>
-                      <SelectItem value="bank">Bank Transfer</SelectItem>
-                      <SelectItem value="online">Online Payment</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label>Payment Date</Label>
-                  <Input type="date" value={historyEditPaymentDate} onChange={(e) => setHistoryEditPaymentDate(e.target.value)} />
-                </div>
-
                 <div className="space-y-1.5">
                   <Label>Academic Year</Label>
                   <Select value={historyEditAcademicYear || 'none'} onValueChange={(value) => setHistoryEditAcademicYear(value === 'none' ? '' : value)}>
@@ -2434,11 +2673,55 @@ const Fees = () => {
                     </SelectContent>
                   </Select>
                 </div>
+
+                <div className="space-y-1.5">
+                  <Label>Payment Method</Label>
+                  <Select value={historyEditPaymentMethod} onValueChange={(value: PaymentMethod) => setHistoryEditPaymentMethod(value)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="cash">Cash</SelectItem>
+                      <SelectItem value="bank">Bank Transfer</SelectItem>
+                      <SelectItem value="online">Online Payment</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>Payment Date</Label>
+                  <Input type="date" value={historyEditPaymentDate} onChange={(e) => setHistoryEditPaymentDate(e.target.value)} />
+                </div>
               </div>
 
               <div className="space-y-1.5">
                 <Label>Remarks</Label>
-                <Textarea rows={3} value={historyEditRemarks} onChange={(e) => setHistoryEditRemarks(e.target.value)} placeholder="Optional note" />
+                <Textarea rows={2} value={historyEditRemarks} onChange={(e) => setHistoryEditRemarks(e.target.value)} placeholder="Optional note" />
+              </div>
+
+              <div className="rounded-lg border p-4 space-y-3">
+                <p className="text-sm font-medium">Discount (Optional)</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label>Discount Amount</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.001"
+                      value={historyEditDiscountAmount}
+                      onChange={(e) => setHistoryEditDiscountAmount(e.target.value)}
+                      placeholder="0.000"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Discount Reason</Label>
+                    <Input
+                      value={historyEditDiscountNote}
+                      onChange={(e) => setHistoryEditDiscountNote(e.target.value)}
+                      placeholder="e.g. Sibling discount, scholarship"
+                    />
+                  </div>
+                </div>
               </div>
 
               <div className="space-y-1.5">
