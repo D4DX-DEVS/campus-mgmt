@@ -48,6 +48,14 @@ const FeePaymentChangeSnapshotSchema = new Schema({
   feeMonth: {
     type: String,
     trim: true
+  },
+  discountAmount: {
+    type: Number,
+    min: 0
+  },
+  discountNote: {
+    type: String,
+    trim: true
   }
 }, { _id: false });
 
@@ -145,6 +153,15 @@ const FeePaymentSchema = new Schema<IFeePayment>({
     type: Number,
     required: true,
     min: 0
+  },
+  discountAmount: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  discountNote: {
+    type: String,
+    trim: true
   },
   paymentDate: {
     type: Date,

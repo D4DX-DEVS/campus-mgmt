@@ -6,6 +6,7 @@ import {
   FeeDetailsQueryParams,
   BalanceSheetQueryParams,
   AnnualReportQueryParams,
+  AccountTransactionsQueryParams,
 } from '@/services/accountingService';
 
 // Hook for fetching day book entries
@@ -50,5 +51,15 @@ export const useAnnualReport = (params?: AnnualReportQueryParams) => {
     queryKey: ['annualReport', params],
     queryFn: () => accountingService.getAnnualReport(params),
     staleTime: 300000, // 5 minutes
+  });
+};
+
+// Hook for fetching transactions for a specific ledger account
+export const useAccountTransactions = (params: AccountTransactionsQueryParams | null) => {
+  return useQuery({
+    queryKey: ['accountTransactions', params],
+    queryFn: () => accountingService.getAccountTransactions(params!),
+    enabled: !!params?.accountName,
+    staleTime: 30000,
   });
 };

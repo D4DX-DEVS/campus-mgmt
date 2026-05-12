@@ -125,6 +125,7 @@ export const updateStudentSchema = Joi.object({
     .optional(),
   section: Joi.string()
     .optional()
+    .allow('')
     .trim(),
   dateOfBirth: Joi.date()
     .optional(),

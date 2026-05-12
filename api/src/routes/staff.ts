@@ -34,6 +34,7 @@ const createStaffSchema = Joi.object({
     'any.required': 'Designation is required.',
     'string.empty': 'Designation cannot be empty.'
   }),
+  branchId: Joi.string().optional().allow('').trim(),
   department: Joi.string().required().trim().messages({
     'any.required': 'Department is required.',
     'string.empty': 'Department cannot be empty.'
@@ -164,6 +165,45 @@ router.get('/', checkPermission('staff', 'read'), validateQuery(queryStaffSchema
     const response: ApiResponse = {
       success: false,
       message: 'Something went wrong while loading staff members. Please try again.'
+    };
+    res.status(500).json(response);
+  }
+});
+
+// @desc    Get next auto-generated employee ID
+// @route   GET /api/staff/next-employee-id
+// @access  Private
+router.get('/next-employee-id', checkPermission('staff', 'read'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const year = new Date().getFullYear().toString();
+    const prefix = `EMP${year}`;
+
+    // Find highest existing sequence for this year
+    const existing = await Staff.find(
+      { employeeId: { $regex: `^${prefix}\\d+$` } },
+      { employeeId: 1 }
+    ).lean();
+
+    let maxSeq = 0;
+    for (const s of existing) {
+      const numPart = s.employeeId.slice(prefix.length);
+      const num = parseInt(numPart, 10);
+      if (!isNaN(num) && num > maxSeq) maxSeq = num;
+    }
+
+    const nextId = `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Next employee ID generated',
+      data: { employeeId: nextId }
+    };
+    res.json(response);
+  } catch (error) {
+    console.error('Next employee ID error:', error);
+    const response: ApiResponse = {
+      success: false,
+      message: 'Something went wrong while generating the employee ID. Please try again.'
     };
     res.status(500).json(response);
   }

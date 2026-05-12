@@ -7,6 +7,12 @@ import { Label } from '@/components/ui/label';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Badge } from '@/components/ui/badge';
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -26,6 +32,7 @@ import { useDayBook } from '@/hooks/useAccounting';
 import { Download, Printer, TrendingUp, TrendingDown, DollarSign } from 'lucide-react';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
 import { format } from 'date-fns';
+import type { Transaction } from '@/services/accountingService';
 
 export const DayBook = () => {
   const [startDate, setStartDate] = useState(() => {
@@ -37,6 +44,7 @@ export const DayBook = () => {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
+  const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
   const { currencyCode, formatCurrency } = useCurrency();
 
   const { data: response, isLoading, error } = useDayBook({
@@ -419,7 +427,11 @@ export const DayBook = () => {
                     </TableHeader>
                     <TableBody>
                       {transactions.map((transaction) => (
-                        <TableRow key={transaction._id}>
+                        <TableRow
+                          key={transaction._id}
+                          className="cursor-pointer hover:bg-muted/60"
+                          onClick={() => setSelectedTransaction(transaction)}
+                        >
                           <TableCell>{format(new Date(transaction.date), 'dd MMM yyyy')}</TableCell>
                           <TableCell>
                             <Badge
@@ -493,6 +505,78 @@ export const DayBook = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Transaction Detail Dialog */}
+      <Dialog open={!!selectedTransaction} onOpenChange={(open) => !open && setSelectedTransaction(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              Transaction Details
+              {selectedTransaction && (
+                <Badge variant={selectedTransaction.type === 'income' ? 'default' : 'destructive'}>
+                  {selectedTransaction.type}
+                </Badge>
+              )}
+            </DialogTitle>
+          </DialogHeader>
+          {selectedTransaction && (
+            <div className="space-y-3 text-sm">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+                <div>
+                  <p className="text-muted-foreground">Date</p>
+                  <p className="font-medium">{format(new Date(selectedTransaction.date), 'dd MMM yyyy')}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Amount</p>
+                  <p className={`font-bold text-base ${selectedTransaction.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
+                    {formatCurrency(selectedTransaction.amount)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Category</p>
+                  <p className="font-medium">{selectedTransaction.category}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Payment Method</p>
+                  <p className="font-medium capitalize">{selectedTransaction.paymentMethod}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-muted-foreground">Description</p>
+                  <p className="font-medium">{selectedTransaction.description}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-muted-foreground">Reference Number</p>
+                  <p className="font-medium font-mono text-xs">{selectedTransaction.referenceNumber}</p>
+                </div>
+                {selectedTransaction.studentName && (
+                  <div>
+                    <p className="text-muted-foreground">Student</p>
+                    <p className="font-medium">{selectedTransaction.studentName}</p>
+                  </div>
+                )}
+                {selectedTransaction.className && (
+                  <div>
+                    <p className="text-muted-foreground">Class</p>
+                    <p className="font-medium">{selectedTransaction.className}</p>
+                  </div>
+                )}
+                {selectedTransaction.branchName && (
+                  <div>
+                    <p className="text-muted-foreground">Branch</p>
+                    <p className="font-medium">{selectedTransaction.branchName}</p>
+                  </div>
+                )}
+                {selectedTransaction.status && (
+                  <div>
+                    <p className="text-muted-foreground">Status</p>
+                    <p className="font-medium capitalize">{selectedTransaction.status}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   );
 };

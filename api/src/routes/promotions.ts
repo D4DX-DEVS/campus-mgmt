@@ -186,12 +186,20 @@ router.post('/revert/:studentId', checkPermission('students', 'update'), async (
     }
 
     const history: any[] = (student as any).promotionHistory || [];
-    // Find the last 'promoted' entry
-    const lastPromotion = [...history].reverse().find((h: any) => h.status === 'promoted');
+    // Find the index of the last 'promoted' entry (search from end)
+    let lastPromotionIdx = -1;
+    for (let i = history.length - 1; i >= 0; i--) {
+      if (history[i].status === 'promoted') {
+        lastPromotionIdx = i;
+        break;
+      }
+    }
 
-    if (!lastPromotion) {
+    if (lastPromotionIdx === -1) {
       return res.status(400).json({ success: false, message: 'No promotion history found to revert.' });
     }
+
+    const lastPromotion = history[lastPromotionIdx];
 
     // Restore the previous class/section
     const fromClassName = lastPromotion.fromClass;
@@ -202,25 +210,26 @@ router.post('/revert/:studentId', checkPermission('students', 'update'), async (
     Object.assign(classFilter, getOrgBranchFilter(req));
     const fromClassDoc = await Class.findOne(classFilter) || await Class.findOne({ name: fromClassName, status: 'active' });
 
-    const revertUpdate: any = {
+    // Remove only the specific promoted entry (not just the last element)
+    const newHistory = history.filter((_: any, i: number) => i !== lastPromotionIdx);
+
+    // Find the last remaining promoted entry for tracking
+    const lastRemaining = [...newHistory].reverse().find((h: any) => h.status === 'promoted');
+
+    const revertSetFields: any = {
       class: fromClassName,
       section: fromSection,
-      // Pop the last promoted history entry
-      $pop: { promotionHistory: 1 }
+      promotionHistory: newHistory,
+      lastPromotedAt: lastRemaining?.promotedAt || null,
+      lastPromotedYear: lastRemaining?.toAcademicYear || null,
     };
 
     if (fromClassDoc) {
-      revertUpdate.classId = fromClassDoc._id;
-      if (fromClassDoc.branchId) revertUpdate.branchId = fromClassDoc.branchId;
+      revertSetFields.classId = fromClassDoc._id;
+      if (fromClassDoc.branchId) revertSetFields.branchId = fromClassDoc.branchId;
     }
 
-    // Recalculate lastPromotedYear from remaining history after pop
-    const remainingHistory = history.slice(0, -history.slice().reverse().findIndex((h: any) => h.status === 'promoted') - 1);
-    const lastRemaining = [...remainingHistory].reverse().find((h: any) => h.status === 'promoted');
-    revertUpdate.lastPromotedAt = lastRemaining?.promotedAt || null;
-    revertUpdate.lastPromotedYear = lastRemaining?.toAcademicYear || null;
-
-    await Student.findByIdAndUpdate(studentId, revertUpdate);
+    await Student.findByIdAndUpdate(studentId, { $set: revertSetFields });
 
     await ActivityLog.create({
       userId: req.user!._id,

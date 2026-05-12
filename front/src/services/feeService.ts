@@ -48,6 +48,8 @@ export interface CreateFeePaymentData {
   remarks?: string;
   academicYear?: string;
   feeMonth?: string;
+  discountAmount?: number;
+  discountNote?: string;
 }
 
 export interface CreateBulkFeePaymentData {
@@ -55,6 +57,8 @@ export interface CreateBulkFeePaymentData {
     studentId: string;
     feeItems: FeeItemData[];
     remarks?: string;
+    discountAmount?: number;
+    discountNote?: string;
   }>;
   paymentMethod: 'cash' | 'bank' | 'online';
   paymentDate?: string;
@@ -75,6 +79,8 @@ export interface UpdateFeePaymentData {
   remarks?: string;
   academicYear?: string;
   feeMonth?: string;
+  discountAmount?: number;
+  discountNote?: string;
   reason: string;
 }
 

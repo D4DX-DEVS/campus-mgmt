@@ -1,4 +1,5 @@
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
+import { setLastErrorStatus } from './errorStatus';
 
 // API Response interface
 export interface ApiResponse<T = any> {
@@ -55,6 +56,8 @@ api.interceptors.response.use(
       localStorage.removeItem('auth_user');
       window.location.href = '/login';
     }
+    // Store the HTTP status so the toast interceptor can pick it up
+    setLastErrorStatus(error.response?.status);
     return Promise.reject(error);
   }
 );

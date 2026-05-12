@@ -196,6 +196,53 @@ export interface AnnualReportResponse {
   };
 }
 
+export interface AccountTransactionsQueryParams {
+  accountName: string;
+  startDate?: string;
+  endDate?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface AccountTransaction {
+  _id: string;
+  date: string;
+  type: 'income' | 'expense';
+  category: string;
+  description: string;
+  amount: number;
+  paymentMethod: string;
+  referenceNumber: string;
+  // Fee income specific
+  studentName?: string;
+  admissionNo?: string;
+  phoneNumber?: string;
+  className?: string;
+  branchName?: string;
+  status?: string;
+  remarks?: string;
+  // Payroll specific
+  staffName?: string;
+  employeeId?: string;
+  basicSalary?: number;
+  allowances?: number;
+  deductions?: number;
+  month?: string;
+  year?: number;
+  // Expense specific
+  approvedBy?: string;
+}
+
+export interface AccountTransactionsResponse {
+  transactions: AccountTransaction[];
+  pagination: {
+    currentPage: number;
+    totalPages: number;
+    totalItems: number;
+    itemsPerPage: number;
+  };
+}
+
 export const accountingService = {
   // Get day book entries
   getDayBook: async (params?: DayBookQueryParams) => {
@@ -224,6 +271,12 @@ export const accountingService = {
   // Get annual report
   getAnnualReport: async (params?: AnnualReportQueryParams) => {
     const response = await apiClient.get<AnnualReportResponse>('/accounting/annual-report', params);
+    return response.data;
+  },
+
+  // Get transactions for a specific ledger account
+  getAccountTransactions: async (params: AccountTransactionsQueryParams) => {
+    const response = await apiClient.get<AccountTransactionsResponse>('/accounting/account-transactions', params);
     return response.data;
   },
 };
