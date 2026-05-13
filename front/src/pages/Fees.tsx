@@ -13,9 +13,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/ui/data-table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ArrowLeft, ArrowRight, CircleOff, Clock3, Download, FileSpreadsheet, Loader2, MoreHorizontal, Pencil, Plus, Receipt, Search, User, Users, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, CircleOff, Clock3, Download, FileSpreadsheet, Loader2, MoreHorizontal, Pencil, Plus, Receipt, Search, User, Users, Zap } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { useCancelFeePayment, useCreateBulkFeePayment, useCreateFeePayment, useFeePayments, useFeeStats, usePaidFeeStructureIds, usePaidStudentIds, useUpdateFeePayment, usePreviousYearDueStudents } from '@/hooks/useFees';
+import { useCancelFeePayment, useCreateBulkFeePayment, useCreateFeePayment, useFeePayments, useFeeStats, usePaidFeeStructureIds, usePaidStudentIds, useUpdateFeePayment, usePreviousYearDueStudents, useMonthlyDueStudents } from '@/hooks/useFees';
 import { useStudents } from '@/hooks/useStudents';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranchContext } from '@/contexts/BranchContext';
@@ -595,6 +595,84 @@ const Fees = () => {
       s.admissionNo?.toLowerCase().includes(q)
     );
   }, [prevDuesStudents, prevDuesSearch]);
+
+  // Monthly dues tab state
+  const [monthlyDuesMonth, setMonthlyDuesMonth] = useState(defaultMonth);
+  const [monthlyDuesAcademicYear, setMonthlyDuesAcademicYear] = useState('');
+  const [monthlyDuesClassId, setMonthlyDuesClassId] = useState('all');
+  const [monthlyDuesSearch, setMonthlyDuesSearch] = useState('');
+  const [monthlyDuesView, setMonthlyDuesView] = useState<'pending' | 'paid'>('pending');
+
+  useEffect(() => {
+    if (defaultAcademicYear && !monthlyDuesAcademicYear) {
+      setMonthlyDuesAcademicYear(defaultAcademicYear);
+    }
+  }, [defaultAcademicYear]);
+
+  const monthlyDuesClassIdParam = monthlyDuesClassId !== 'all' ? monthlyDuesClassId : undefined;
+  const { data: monthlyDuesResponse, isLoading: monthlyDuesLoading } = useMonthlyDueStudents({
+    feeMonth: monthlyDuesMonth,
+    classId: monthlyDuesClassIdParam,
+    branchId: effectiveBranchId || undefined,
+    academicYear: monthlyDuesAcademicYear || undefined,
+  });
+  const monthlyDuesMeta = monthlyDuesResponse?.data;
+  const monthlyPending = monthlyDuesMeta?.pending || [];
+  const monthlyPaid = monthlyDuesMeta?.paid || [];
+
+  const filteredMonthlyStudents = useMemo(() => {
+    const list = monthlyDuesView === 'pending' ? monthlyPending : monthlyPaid;
+    if (!monthlyDuesSearch.trim()) return list;
+    const q = monthlyDuesSearch.toLowerCase();
+    return list.filter((s: any) =>
+      s.studentName?.toLowerCase().includes(q) ||
+      s.admissionNo?.toLowerCase().includes(q)
+    );
+  }, [monthlyPending, monthlyPaid, monthlyDuesView, monthlyDuesSearch]);
+
+  const handleExportMonthlyDues = () => {
+    const list = filteredMonthlyStudents;
+    if (list.length === 0) return;
+    const isPending = monthlyDuesView === 'pending';
+    exportToExcel({
+      filename: `monthly_${isPending ? 'dues' : 'paid'}_${monthlyDuesMonth}_${monthlyDuesMeta?.academicYear || 'unknown'}`,
+      sheetName: isPending ? 'Monthly Dues' : 'Monthly Paid',
+      data: list,
+      columns: [
+        { key: 'admissionNo', label: 'Admission No' },
+        { key: 'studentName', label: 'Student Name' },
+        { key: 'class', label: 'Class' },
+        { key: 'section', label: 'Section' },
+        { key: 'guardianName', label: 'Guardian Name' },
+        { key: 'guardianPhone', label: 'Guardian Phone' },
+        ...(isPending ? [
+          {
+            key: 'unpaidFees',
+            label: 'Unpaid Fees',
+            formatter: (fees: any[]) =>
+              (fees || []).map((f: any) => `${f.title}: ${feeCurrencySymbol} ${Number(f.discountedAmount || f.amount).toFixed(3)}`).join(', '),
+          },
+          {
+            key: 'totalDueAmount',
+            label: 'Total Due',
+            formatter: (v: number) => `${feeCurrencySymbol} ${Number(v || 0).toFixed(3)}`,
+          },
+        ] : [
+          {
+            key: 'paidFees',
+            label: 'Paid Fees',
+            formatter: (fees: any[]) =>
+              (fees || []).map((f: any) => `${f.title}: ${feeCurrencySymbol} ${Number(f.amount).toFixed(3)}`).join(', '),
+          },
+          {
+            key: 'totalPaid',
+            label: 'Total Paid',
+            formatter: (v: number) => `${feeCurrencySymbol} ${Number(v || 0).toFixed(3)}`,
+          },
+        ]),
+      ],
+    });
+  };
 
   const handleExportPrevDues = () => {
     if (filteredPrevDuesStudents.length === 0) return;
@@ -1590,7 +1668,7 @@ const Fees = () => {
 
         {/* Main content with tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid h-11 w-full max-w-2xl grid-cols-4 rounded-xl">
+          <TabsList className="grid h-11 w-full max-w-3xl grid-cols-5 rounded-xl">
             <TabsTrigger value="quick" className="gap-2">
               <Zap className="h-4 w-4" />
               Quick Collect
@@ -1602,6 +1680,10 @@ const Fees = () => {
             <TabsTrigger value="history" className="gap-2">
               <Receipt className="h-4 w-4" />
               History
+            </TabsTrigger>
+            <TabsTrigger value="monthly-dues" className="gap-2">
+              <CalendarDays className="h-4 w-4" />
+              Monthly Dues
             </TabsTrigger>
             <TabsTrigger value="prev-dues" className="gap-2">
               <FileSpreadsheet className="h-4 w-4" />
@@ -2459,6 +2541,260 @@ const Fees = () => {
             </DataTable>
           </TabsContent>
 
+          {/* Monthly Dues Tab */}
+          <TabsContent value="monthly-dues" className="mt-6">
+            <div className="space-y-4">
+              {/* Header row */}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold">Monthly Fee Status</h2>
+                  {monthlyDuesMeta?.summary && (
+                    <p className="text-sm text-muted-foreground">
+                      {monthlyDuesMonth} {monthlyDuesMeta.academicYear}
+                      {' · '}
+                      <span className="font-medium">{monthlyDuesMeta.summary.pendingCount}</span> pending
+                      {' · '}
+                      <span className="font-medium">{monthlyDuesMeta.summary.paidCount}</span> paid
+                      {' · '}
+                      Due: <span className="font-medium text-destructive">{formatFeeAmount(monthlyDuesMeta.summary.totalDueAmount)}</span>
+                    </p>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="gap-2"
+                  disabled={filteredMonthlyStudents.length === 0}
+                  onClick={handleExportMonthlyDues}
+                >
+                  <Download className="h-4 w-4" />
+                  Export Excel
+                </Button>
+              </div>
+
+              {/* Filters */}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center flex-wrap">
+                <Select value={monthlyDuesMonth} onValueChange={setMonthlyDuesMonth}>
+                  <SelectTrigger className="sm:w-[160px]">
+                    <SelectValue placeholder="Select month" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MONTHS.map((m) => (
+                      <SelectItem key={m} value={m}>{m}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select value={monthlyDuesAcademicYear} onValueChange={setMonthlyDuesAcademicYear}>
+                  <SelectTrigger className="sm:w-[160px]">
+                    <SelectValue placeholder="Academic year" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {academicYears.map((y) => (
+                      <SelectItem key={y._id} value={y.name}>{y.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select value={monthlyDuesClassId} onValueChange={setMonthlyDuesClassId}>
+                  <SelectTrigger className="sm:w-[180px]">
+                    <SelectValue placeholder="All classes" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All classes</SelectItem>
+                    {classes.map((c: any) => (
+                      <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <div className="relative flex-1 sm:max-w-xs">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={monthlyDuesSearch}
+                    onChange={(e) => setMonthlyDuesSearch(e.target.value)}
+                    className="pl-9"
+                    placeholder="Search by name or admission no"
+                  />
+                </div>
+              </div>
+
+              {/* Status banners for special cases */}
+              {!monthlyDuesLoading && monthlyDuesMeta?.status === 'not_started' && (
+                <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50">
+                  <CalendarDays className="h-8 w-8 text-amber-500" />
+                  <p className="text-sm font-medium text-amber-700">{monthlyDuesMeta.message}</p>
+                  <p className="text-xs text-amber-600">Dues will appear from the following month onwards.</p>
+                </div>
+              )}
+
+              {!monthlyDuesLoading && monthlyDuesMeta?.status === 'not_applicable' && (
+                <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50">
+                  <CircleOff className="h-8 w-8 text-muted-foreground" />
+                  <p className="text-sm font-medium text-muted-foreground">{monthlyDuesMeta.message}</p>
+                  <p className="text-xs text-muted-foreground">Select a month within the {monthlyDuesMeta.academicYear} academic year.</p>
+                </div>
+              )}
+
+              {!monthlyDuesLoading && monthlyDuesMeta?.status === 'no_academic_year' && (
+                <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50">
+                  <CircleOff className="h-8 w-8 text-muted-foreground" />
+                  <p className="text-sm text-muted-foreground">No academic year found. Please configure an academic year first.</p>
+                </div>
+              )}
+
+              {/* Summary cards — only show when status is ok */}
+              {monthlyDuesMeta?.status === 'ok' && monthlyDuesMeta?.summary && (
+                <div className="grid gap-4 grid-cols-2 sm:grid-cols-4">
+                  <Card>
+                    <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total Students</CardTitle></CardHeader>
+                    <CardContent><div className="text-2xl font-bold">{monthlyDuesMeta.summary.totalStudents}</div></CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Pending</CardTitle></CardHeader>
+                    <CardContent><div className="text-2xl font-bold text-destructive">{monthlyDuesMeta.summary.pendingCount}</div></CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Paid</CardTitle></CardHeader>
+                    <CardContent><div className="text-2xl font-bold text-green-600">{monthlyDuesMeta.summary.paidCount}</div></CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total Due</CardTitle></CardHeader>
+                    <CardContent><div className="text-2xl font-bold text-destructive">{formatFeeAmount(monthlyDuesMeta.summary.totalDueAmount)}</div></CardContent>
+                  </Card>
+                </div>
+              )}
+
+              {/* Pending / Paid toggle — only show when status is ok */}
+              {monthlyDuesMeta?.status === 'ok' && (
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant={monthlyDuesView === 'pending' ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setMonthlyDuesView('pending')}
+                >
+                  Pending ({monthlyDuesMeta?.summary?.pendingCount || 0})
+                </Button>
+                <Button
+                  type="button"
+                  variant={monthlyDuesView === 'paid' ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setMonthlyDuesView('paid')}
+                >
+                  Paid ({monthlyDuesMeta?.summary?.paidCount || 0})
+                </Button>
+              </div>
+              )}
+
+              {/* Table — only show when status is ok */}
+              {monthlyDuesLoading ? (
+                <div className="flex h-40 items-center justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : monthlyDuesMeta?.status === 'ok' && filteredMonthlyStudents.length === 0 ? (
+                <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border bg-muted/20">
+                  <Users className="h-8 w-8 text-muted-foreground" />
+                  <p className="text-sm text-muted-foreground">
+                    No {monthlyDuesView === 'pending' ? 'pending' : 'paid'} students for {monthlyDuesMonth}
+                  </p>
+                </div>
+              ) : monthlyDuesMeta?.status === 'ok' && monthlyDuesView === 'pending' ? (
+                <div className="rounded-xl border overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b bg-muted/40">
+                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Student</th>
+                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Class</th>
+                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Guardian</th>
+                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Unpaid Fees</th>
+                          <th className="px-4 py-3 text-right font-medium text-muted-foreground">Total Due</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {filteredMonthlyStudents.map((student: any) => (
+                          <tr key={student.studentId} className="hover:bg-muted/20 transition-colors">
+                            <td className="px-4 py-3">
+                              <p className="font-medium">{student.studentName}</p>
+                              <p className="text-xs text-muted-foreground">{student.admissionNo}</p>
+                            </td>
+                            <td className="px-4 py-3">
+                              <p>{student.class}</p>
+                              {student.section && <p className="text-xs text-muted-foreground">{student.section}</p>}
+                            </td>
+                            <td className="px-4 py-3">
+                              {student.guardianName && <p className="text-xs">{student.guardianName}</p>}
+                              {student.guardianPhone && <p className="text-xs text-muted-foreground">{student.guardianPhone}</p>}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex flex-wrap gap-1">
+                                {student.unpaidFees.map((fee: any) => (
+                                  <Badge key={fee.feeStructureId} variant="secondary" className="text-xs">
+                                    {fee.title}: {formatFeeAmount(fee.discountedAmount)}
+                                  </Badge>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-right font-semibold text-destructive">
+                              {formatFeeAmount(student.totalDueAmount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : monthlyDuesMeta?.status === 'ok' && monthlyDuesView === 'paid' ? (
+                <div className="rounded-xl border overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b bg-muted/40">
+                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Student</th>
+                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Class</th>
+                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Guardian</th>
+                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Paid Fees</th>
+                          <th className="px-4 py-3 text-right font-medium text-muted-foreground">Total Paid</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {filteredMonthlyStudents.map((student: any) => (
+                          <tr key={student.studentId} className="hover:bg-muted/20 transition-colors">
+                            <td className="px-4 py-3">
+                              <p className="font-medium">{student.studentName}</p>
+                              <p className="text-xs text-muted-foreground">{student.admissionNo}</p>
+                            </td>
+                            <td className="px-4 py-3">
+                              <p>{student.class}</p>
+                              {student.section && <p className="text-xs text-muted-foreground">{student.section}</p>}
+                            </td>
+                            <td className="px-4 py-3">
+                              {student.guardianName && <p className="text-xs">{student.guardianName}</p>}
+                              {student.guardianPhone && <p className="text-xs text-muted-foreground">{student.guardianPhone}</p>}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex flex-wrap gap-1">
+                                {student.paidFees.map((fee: any) => (
+                                  <Badge key={fee.feeStructureId} variant="outline" className="text-xs border-green-200 bg-green-50 text-green-700">
+                                    {fee.title}: {formatFeeAmount(fee.amount)}
+                                  </Badge>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-right font-semibold text-green-600">
+                              {formatFeeAmount(student.totalPaid)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </TabsContent>
+
           {/* Previous Year Due Students Tab */}
           <TabsContent value="prev-dues" className="mt-6">
             <div className="space-y-4">
@@ -2468,7 +2804,10 @@ const Fees = () => {
                   <h2 className="text-lg font-semibold">Previous Year Due Students</h2>
                   {prevDuesMeta?.previousAcademicYear && (
                     <p className="text-sm text-muted-foreground">
-                      Academic Year: <span className="font-medium">{prevDuesMeta.previousAcademicYear}</span>
+                      Previous Year: <span className="font-medium">{prevDuesMeta.previousAcademicYear}</span>
+                      {prevDuesMeta.currentAcademicYear && (
+                        <> {' · '} Current Year: <span className="font-medium">{prevDuesMeta.currentAcademicYear}</span></>
+                      )}
                       {' · '}
                       <span className="font-medium">{prevDuesMeta.totalStudents}</span> student{prevDuesMeta.totalStudents !== 1 ? 's' : ''} with outstanding fees
                       {' · '}

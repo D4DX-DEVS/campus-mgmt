@@ -11,6 +11,7 @@ export const feeKeys = {
   paidFeeStructures: (params: { studentId: string; academicYear?: string; feeMonth?: string }) => [...feeKeys.all, 'paid-fee-structures', params] as const,
   stats: () => [...feeKeys.all, 'stats'] as const,
   previousYearDues: (params: { classId?: string; branchId?: string }) => [...feeKeys.all, 'previous-year-dues', params] as const,
+  monthlyDues: (params: { feeMonth: string; classId?: string; branchId?: string; academicYear?: string }) => [...feeKeys.all, 'monthly-dues', params] as const,
 };
 
 // Get fee payments with pagination and filters
@@ -146,6 +147,15 @@ export const usePreviousYearDueStudents = (params?: { classId?: string; branchId
   return useQuery({
     queryKey: feeKeys.previousYearDues(params || {}),
     queryFn: () => feeService.getPreviousYearDueStudents(params),
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+export const useMonthlyDueStudents = (params: { feeMonth: string; classId?: string; branchId?: string; academicYear?: string }) => {
+  return useQuery({
+    queryKey: feeKeys.monthlyDues(params),
+    queryFn: () => feeService.getMonthlyDueStudents(params),
+    enabled: !!params.feeMonth,
     staleTime: 5 * 60 * 1000,
   });
 };

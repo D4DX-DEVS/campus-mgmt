@@ -111,8 +111,60 @@ export interface PreviousYearDueStudent {
 export interface PreviousYearDueStudentsResponse {
   students: PreviousYearDueStudent[];
   previousAcademicYear: string | null;
+  currentAcademicYear: string | null;
   totalStudents: number;
   totalDueAmount: number;
+}
+
+export interface MonthlyDuePendingStudent {
+  studentId: string;
+  studentName: string;
+  admissionNo: string;
+  class: string;
+  section: string;
+  guardianName?: string;
+  guardianPhone?: string;
+  unpaidFees: Array<{
+    feeStructureId: string;
+    title: string;
+    feeType: string;
+    amount: number;
+    discountedAmount: number;
+  }>;
+  totalDueAmount: number;
+}
+
+export interface MonthlyDuePaidStudent {
+  studentId: string;
+  studentName: string;
+  admissionNo: string;
+  class: string;
+  section: string;
+  guardianName?: string;
+  guardianPhone?: string;
+  paidFees: Array<{
+    feeStructureId: string;
+    title: string;
+    feeType: string;
+    amount: number;
+  }>;
+  totalPaid: number;
+}
+
+export interface MonthlyDueStudentsResponse {
+  month: string;
+  academicYear: string | null;
+  status?: 'ok' | 'not_started' | 'not_applicable' | 'no_academic_year';
+  message?: string;
+  pending: MonthlyDuePendingStudent[];
+  paid: MonthlyDuePaidStudent[];
+  summary: {
+    totalStudents: number;
+    pendingCount: number;
+    paidCount: number;
+    totalDueAmount: number;
+    totalPaidAmount: number;
+  };
 }
 
 export const feeService = {
@@ -161,6 +213,11 @@ export const feeService = {
 
   getPreviousYearDueStudents: async (params?: { classId?: string; branchId?: string }) => {
     const response = await apiClient.get<PreviousYearDueStudentsResponse>('/fees/previous-year-due-students', params);
+    return response.data;
+  },
+
+  getMonthlyDueStudents: async (params: { feeMonth: string; classId?: string; branchId?: string; academicYear?: string }) => {
+    const response = await apiClient.get<MonthlyDueStudentsResponse>('/fees/monthly-due-students', params);
     return response.data;
   }
 };
