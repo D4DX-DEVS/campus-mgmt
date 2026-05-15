@@ -507,11 +507,11 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
       >
         <div className="flex flex-col h-full">
           {/* Logo */}
-          <div className="px-4 py-4 border-b border-sidebar-border flex items-center justify-center">
+          <div className="border-b border-sidebar-border overflow-hidden h-20 flex items-center justify-center">
             {displayLogo ? (
-              <img src={displayLogo} alt={displayName} className="h-14 w-full max-w-[240px] object-contain object-center" />
+              <img src={displayLogo} alt={displayName} className="w-full h-full object-contain block" />
             ) : (
-              <img src="/logoo.png" alt={displayName} className="h-14 w-full max-w-[240px] object-contain object-center" />
+              <img src="/logoo.png" alt={displayName} className="w-full h-full object-contain block" />
             )}
           </div>
 

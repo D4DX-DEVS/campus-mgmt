@@ -17,49 +17,64 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
   container.style.width = '800px';
   container.style.backgroundColor = 'white';
   
+  const origin = window.location.origin;
+  const academyLogoSrc = `${origin}/bill.png`;
+  const saveTreeLogoSrc = `${origin}/tree.png`;
+
   // Create the receipt HTML
   container.innerHTML = `
-    <div style="max-width: 800px; margin: 0 auto; background: white; padding: 40px; font-family: Arial, sans-serif;">
-      <!-- Header -->
-      <div style="text-align: center; border-bottom: 2px solid #333; padding-bottom: 24px; margin-bottom: 24px;">
-        ${receiptData.config.logo ? `<img src="${receiptData.config.logo}" alt="School Logo" style="height: 64px; width: 64px; margin: 0 auto 16px; object-fit: contain;">` : ''}
-        <h1 style="font-size: 24px; font-weight: bold; color: #333; margin: 0 0 8px 0;">${receiptData.config.schoolName}</h1>
-        <p style="color: #666; font-size: 14px; line-height: 1.5; margin: 0;">${receiptData.config.address}</p>
-        <div style="margin-top: 8px; font-size: 14px; color: #666;">
-          <span>Phone: ${receiptData.config.phone}</span> | <span>Email: ${receiptData.config.email}</span>
+    <div style="max-width: 800px; margin: 0 auto; background: white; padding: 36px 40px 40px; font-family: Arial, sans-serif;">
+      <!-- Header: 3-column layout with logos on sides -->
+      <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #1a3a6e; padding-bottom: 20px; margin-bottom: 8px;">
+        <!-- Left logo: Friends Academy -->
+        <div style="width: 110px; flex-shrink: 0;">
+          <img src="${academyLogoSrc}" alt="Friends Academy" style="width: 110px; height: 88px; object-fit: contain; display: block;">
         </div>
-        ${receiptData.config.website ? `<p style="font-size: 14px; color: #666; margin: 4px 0 0 0;">Website: ${receiptData.config.website}</p>` : ''}
+        <!-- Center: School Info -->
+        <div style="text-align: center; flex: 1; padding: 0 20px;">
+          ${receiptData.config.logo ? `<img src="${receiptData.config.logo}" alt="School Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
+          <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${receiptData.config.schoolName}</h1>
+          <p style="color: #555; font-size: 13px; line-height: 1.5; margin: 0 0 4px 0;">${receiptData.config.address}</p>
+          <div style="font-size: 13px; color: #555;">
+            <span>Phone: ${receiptData.config.phone}</span> &nbsp;|&nbsp; <span>Email: ${receiptData.config.email}</span>
+          </div>
+          ${receiptData.config.website ? `<p style="font-size: 13px; color: #555; margin: 3px 0 0 0;">Website: ${receiptData.config.website}</p>` : ''}
+        </div>
+        <!-- Right logo: Save Trees -->
+        <div style="width: 110px; flex-shrink: 0; display: flex; justify-content: flex-end;">
+          <img src="${saveTreeLogoSrc}" alt="Save Trees Protect Nature" style="width: 96px; height: 96px; object-fit: contain; display: block;">
+        </div>
       </div>
 
-      <!-- Receipt Title -->
-      <div style="text-align: center; margin-bottom: 24px;">
-        <h2 style="font-size: 20px; font-weight: 600; color: #333; margin: 0 0 8px 0;">FEE RECEIPT</h2>
-        <div style="display: flex; justify-content: space-between; font-size: 14px; color: #666;">
+      <!-- Receipt Title Bar -->
+      <div style="background: #1a3a6e; color: white; text-align: center; padding: 10px 16px; border-radius: 4px; margin-bottom: 20px;">
+        <h2 style="font-size: 18px; font-weight: 700; margin: 0 0 6px 0; letter-spacing: 1px;">FEE RECEIPT</h2>
+        <div style="display: flex; justify-content: space-between; font-size: 13px; opacity: 0.95;">
           <span>Receipt No: <strong>${receiptData.receiptNo}</strong></span>
-          <span>Date: <strong>${new Date(receiptData.paymentDate).toLocaleDateString()}</strong></span>
+          <span>Date: <strong>${new Date(receiptData.paymentDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong></span>
         </div>
       </div>
 
       ${receiptData.status === 'cancelled' ? `
-      <div style="margin-bottom: 24px; padding: 14px 16px; border: 1px solid #dc2626; background: #fef2f2; border-radius: 8px; color: #991b1b;">
-        <div style="font-size: 16px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;">Cancelled Receipt</div>
-        <div style="font-size: 13px; margin-top: 6px;">This payment was cancelled${receiptData.cancelledAt ? ` on ${new Date(receiptData.cancelledAt).toLocaleDateString()}` : ''}${receiptData.cancellationReason ? `: ${receiptData.cancellationReason}` : '.'}</div>
+      <div style="margin-bottom: 20px; padding: 12px 16px; border: 1px solid #dc2626; background: #fef2f2; border-radius: 6px; color: #991b1b;">
+        <div style="font-size: 15px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;">&#9888; Cancelled Receipt</div>
+        <div style="font-size: 13px; margin-top: 5px;">This payment was cancelled${receiptData.cancelledAt ? ` on ${new Date(receiptData.cancelledAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}` : ''}${receiptData.cancellationReason ? `: ${receiptData.cancellationReason}` : '.'}</div>
       </div>
       ` : ''}
 
-      <!-- Student Details -->
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; padding: 16px; background: #f9f9f9; border-radius: 8px;">
-        <div>
-          <h3 style="font-weight: 600; color: #333; margin: 0 0 12px 0;">Student Details</h3>
-          <div style="font-size: 14px; line-height: 1.6;">
+      <!-- Student & Payment Details -->
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+        <div style="padding: 16px; background: #f0f4fb; border-radius: 8px; border-left: 4px solid #1a3a6e;">
+          <h3 style="font-weight: 700; color: #1a3a6e; margin: 0 0 12px 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">Student Details</h3>
+          <div style="font-size: 14px; line-height: 1.8;">
             <div><span style="color: #666;">Name:</span> <strong>${receiptData.studentName}</strong></div>
             <div><span style="color: #666;">Class:</span> <strong>${receiptData.class}</strong></div>
             <div><span style="color: #666;">Admission No:</span> <strong>${receiptData.admissionNo}</strong></div>
           </div>
         </div>
-        <div>
-          <h3 style="font-weight: 600; color: #333; margin: 0 0 12px 0;">Payment Details</h3>
-          <div style="font-size: 14px; line-height: 1.6;">
+        <div style="padding: 16px; background: #f0f4fb; border-radius: 8px; border-left: 4px solid #1a3a6e;">
+          <h3 style="font-weight: 700; color: #1a3a6e; margin: 0 0 12px 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">Payment Details</h3>
+          <div style="font-size: 14px; line-height: 1.8;">
             <div><span style="color: #666;">Fee Type:</span> <strong style="text-transform: capitalize;">${receiptData.feeType || 'Fee Payment'}</strong></div>
             <div><span style="color: #666;">Payment Method:</span> <strong style="text-transform: capitalize;">${receiptData.paymentMethod}</strong></div>
             <div><span style="color: #666;">Amount:</span> <strong style="color: #16a34a;">${currencyLabel} ${(discountAmount > 0 ? Math.max(0, subtotal - discountAmount) : effectiveAmount).toFixed(3)}</strong></div>
@@ -69,80 +84,76 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
       </div>
 
       ${lineItems.length > 0 ? `
-      <div style="margin-bottom: 24px; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;">
-        <div style="display: grid; grid-template-columns: 1fr 120px; background: #f3f4f6; padding: 12px 16px; font-size: 13px; font-weight: 600; color: #374151;">
+      <div style="margin-bottom: 20px; border: 1px solid #d1d9ea; border-radius: 8px; overflow: hidden;">
+        <div style="display: grid; grid-template-columns: 1fr 130px; background: #1a3a6e; padding: 11px 16px; font-size: 13px; font-weight: 700; color: #ffffff; letter-spacing: 0.3px;">
           <div>Fee Item</div>
           <div style="text-align: right;">Amount</div>
         </div>
-        ${lineItems.map((item) => `
-          <div style="display: grid; grid-template-columns: 1fr 120px; padding: 12px 16px; font-size: 14px; border-top: 1px solid #f3f4f6;">
-            <div>${item.title}${item.transportDistanceGroup ? ` <span style=\"color: #6b7280;\">(${item.transportDistanceGroup})</span>` : ''}</div>
+        ${lineItems.map((item, idx) => `
+          <div style="display: grid; grid-template-columns: 1fr 130px; padding: 11px 16px; font-size: 14px; border-top: 1px solid #e8eef7; background: ${idx % 2 === 0 ? '#ffffff' : '#f7f9fd'};">
+            <div>${item.title}${item.transportDistanceGroup ? ` <span style=\"color: #6b7280; font-size: 12px;\">(${item.transportDistanceGroup})</span>` : ''}</div>
             <div style="text-align: right; font-weight: 600;">${currencyLabel} ${item.amount.toFixed(3)}</div>
           </div>
         `).join('')}
         ${discountAmount > 0 ? `
-        <div style="display: grid; grid-template-columns: 1fr 120px; padding: 10px 16px; font-size: 14px; border-top: 1px solid #f3f4f6; color: #6b7280;">
+        <div style="display: grid; grid-template-columns: 1fr 130px; padding: 10px 16px; font-size: 14px; border-top: 1px solid #e8eef7; color: #4b5563; background: #f7f9fd;">
           <div>Subtotal</div>
           <div style="text-align: right;">${currencyLabel} ${subtotal.toFixed(3)}</div>
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 120px; padding: 10px 16px; font-size: 14px; border-top: 1px solid #f3f4f6; color: #16a34a;">
+        <div style="display: grid; grid-template-columns: 1fr 130px; padding: 10px 16px; font-size: 14px; border-top: 1px solid #e8eef7; color: #16a34a; background: #f0faf4;">
           <div>Discount${receiptData.discountNote ? ` (${receiptData.discountNote})` : ''}</div>
           <div style="text-align: right;">- ${currencyLabel} ${discountAmount.toFixed(3)}</div>
         </div>
         ` : ''}
-        <div style="display: grid; grid-template-columns: 1fr 120px; padding: 12px 16px; background: #f9fafb; font-size: 14px; font-weight: 700; border-top: 1px solid #e5e7eb;">
-          <div>Total</div>
+        <div style="display: grid; grid-template-columns: 1fr 130px; padding: 13px 16px; background: #1a3a6e; font-size: 15px; font-weight: 700; color: white; border-top: 2px solid #12296b;">
+          <div>TOTAL</div>
           <div style="text-align: right;">${currencyLabel} ${(discountAmount > 0 ? Math.max(0, subtotal - discountAmount) : effectiveAmount).toFixed(3)}</div>
         </div>
       </div>
       ` : ''}
 
       <!-- Amount in Words -->
-      <div style="margin-bottom: 24px; padding: 16px; border: 1px solid #ccc; border-radius: 8px;">
-        <div style="font-size: 14px;">
-          <span style="color: #666;">Amount in Words:</span>
-          <div style="margin-top: 4px; font-weight: 500; color: #333;">
-            ${currencyLabel} ${(discountAmount > 0 ? Math.max(0, subtotal - discountAmount) : effectiveAmount).toLocaleString()} Only
-          </div>
+      <div style="margin-bottom: 20px; padding: 13px 16px; border: 1px solid #d1d9ea; border-radius: 8px; background: #f7f9fd;">
+        <div style="font-size: 13px; color: #555; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; margin-bottom: 4px;">Amount in Words</div>
+        <div style="font-size: 14px; font-weight: 600; color: #1a3a6e;">
+          ${currencyLabel} ${(discountAmount > 0 ? Math.max(0, subtotal - discountAmount) : effectiveAmount).toLocaleString(undefined, { minimumFractionDigits: 3 })} Only
         </div>
       </div>
 
       ${receiptData.remarks ? `
       <!-- Remarks -->
-      <div style="margin-bottom: 24px;">
-        <div style="font-size: 14px;">
-          <span style="color: #666;">Remarks:</span>
-          <div style="margin-top: 4px; color: #333;">${receiptData.remarks}</div>
-        </div>
+      <div style="margin-bottom: 20px; padding: 12px 16px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px;">
+        <div style="font-size: 13px; color: #92400e; font-weight: 600; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.4px;">Remarks</div>
+        <div style="font-size: 14px; color: #333;">${receiptData.remarks}</div>
       </div>
       ` : ''}
 
       ${receiptData.config.taxNumber ? `
       <!-- Tax Information -->
-      <div style="margin-bottom: 24px; font-size: 14px; color: #666;">
-        <div>Tax Number: ${receiptData.config.taxNumber}</div>
-        ${receiptData.config.registrationNumber ? `<div>Registration Number: ${receiptData.config.registrationNumber}</div>` : ''}
+      <div style="margin-bottom: 20px; font-size: 13px; color: #555; padding: 10px 16px; border: 1px solid #e5e7eb; border-radius: 6px;">
+        <div>Tax Number: <strong>${receiptData.config.taxNumber}</strong></div>
+        ${receiptData.config.registrationNumber ? `<div style="margin-top: 3px;">Registration Number: <strong>${receiptData.config.registrationNumber}</strong></div>` : ''}
       </div>
       ` : ''}
 
       <!-- Signature Section -->
-      <div style="display: flex; justify-content: space-between; align-items: end; margin: 48px 0 24px 0;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-end; margin: 40px 0 20px 0;">
         <div style="text-align: center;">
-          <div style="border-top: 1px solid #666; width: 128px; margin-bottom: 8px;"></div>
-          <span style="font-size: 14px; color: #666;">Student Signature</span>
+          <div style="border-top: 1px solid #666; width: 140px; margin-bottom: 8px;"></div>
+          <span style="font-size: 13px; color: #666;">Student / Parent Signature</span>
         </div>
         <div style="text-align: center;">
-          <div style="border-top: 1px solid #666; width: 128px; margin-bottom: 8px;"></div>
-          <span style="font-size: 14px; color: #666;">Authorized Signature</span>
+          <div style="border-top: 1px solid #666; width: 140px; margin-bottom: 8px;"></div>
+          <span style="font-size: 13px; color: #666;">Authorized Signature</span>
         </div>
       </div>
 
       <!-- Footer -->
-      <div style="text-align: center; border-top: 1px solid #ccc; padding-top: 16px;">
-        ${receiptData.config.principalName ? `<p style="font-size: 14px; color: #666; margin: 0 0 8px 0;">Principal: ${receiptData.config.principalName}</p>` : ''}
-        ${receiptData.config.footerText ? `<p style="font-size: 14px; color: #666; font-style: italic; margin: 0 0 8px 0;">${receiptData.config.footerText}</p>` : ''}
-        <p style="font-size: 12px; color: #999; margin: 0;">
-          This is a computer generated receipt and does not require signature.
+      <div style="text-align: center; border-top: 2px solid #1a3a6e; padding-top: 14px; margin-top: 4px;">
+        ${receiptData.config.principalName ? `<p style="font-size: 13px; color: #444; margin: 0 0 6px 0; font-weight: 600;">Principal: ${receiptData.config.principalName}</p>` : ''}
+        ${receiptData.config.footerText ? `<p style="font-size: 13px; color: #555; font-style: italic; margin: 0 0 6px 0;">${receiptData.config.footerText}</p>` : ''}
+        <p style="font-size: 11px; color: #999; margin: 0;">
+          This is a computer generated receipt and does not require a physical signature.
         </p>
       </div>
     </div>
