@@ -925,6 +925,246 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
   }
 });
 
+// @desc    Get students with pending/paid status for a specific month
+// @route   GET /api/fees/monthly-due-students
+// @access  Private
+router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { feeMonth, classId, academicYear } = req.query;
+    const orgBranchFilter = getOrgBranchFilter(req);
+
+    if (!feeMonth || typeof feeMonth !== 'string') {
+      return res.status(400).json({ success: false, message: 'feeMonth is required' });
+    }
+
+    const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    if (!MONTH_NAMES.includes(feeMonth)) {
+      return res.status(400).json({ success: false, message: 'Invalid feeMonth value' });
+    }
+
+    const emptySummary = { totalStudents: 0, pendingCount: 0, paidCount: 0, totalDueAmount: 0, totalPaidAmount: 0 };
+
+    // Fetch academic year document (for start/end date context)
+    let academicYearDoc: any = null;
+    if (academicYear) {
+      academicYearDoc = await AcademicYear.findOne({ ...orgBranchFilter, name: academicYear }).lean();
+    } else {
+      academicYearDoc = await AcademicYear.findOne({ ...orgBranchFilter, isCurrent: true }).lean();
+    }
+
+    if (!academicYearDoc) {
+      return res.json({
+        success: true,
+        message: 'No academic year found',
+        data: { month: feeMonth, academicYear: null, status: 'no_academic_year', message: 'No academic year configured. Please set up an academic year first.', pending: [], paid: [], summary: emptySummary }
+      });
+    }
+
+    const targetAcademicYear: string = academicYearDoc.name;
+
+    // Determine months within this academic year (start month → end month)
+    const startMonthIdx = new Date(academicYearDoc.startDate).getMonth(); // 0-based
+    const endMonthIdx = new Date(academicYearDoc.endDate).getMonth();     // 0-based
+
+    const academicYearMonthIndices: number[] = [];
+    let cursor = startMonthIdx;
+    for (let i = 0; i <= 12; i++) {
+      academicYearMonthIndices.push(cursor);
+      if (cursor === endMonthIdx) break;
+      cursor = (cursor + 1) % 12;
+    }
+
+    const selectedMonthIdx = MONTH_NAMES.indexOf(feeMonth);
+    const positionInYear = academicYearMonthIndices.indexOf(selectedMonthIdx);
+
+    // Month is not part of this academic year
+    if (positionInYear === -1) {
+      return res.json({
+        success: true,
+        message: 'Month is outside this academic year',
+        data: {
+          month: feeMonth,
+          academicYear: targetAcademicYear,
+          status: 'not_applicable',
+          message: `${feeMonth} is not part of the ${targetAcademicYear} academic year.`,
+          pending: [], paid: [], summary: emptySummary
+        }
+      });
+    }
+
+    // First month of academic year — no dues expected yet
+    if (positionInYear === 0) {
+      return res.json({
+        success: true,
+        message: 'First month of academic year',
+        data: {
+          month: feeMonth,
+          academicYear: targetAcademicYear,
+          status: 'not_started',
+          message: `${feeMonth} is the first month of the ${targetAcademicYear} academic year. No dues are expected yet.`,
+          pending: [], paid: [], summary: emptySummary
+        }
+      });
+    }
+
+    // Get active students
+    const studentFilter: any = { ...orgBranchFilter, status: 'active' };
+    if (classId) studentFilter.classId = classId;
+
+    const students = await Student.find(studentFilter)
+      .select('_id name admissionNo classId class section branchId guardianPhone guardianEmail guardianName isStaffChild')
+      .lean();
+
+    if (students.length === 0) {
+      return res.json({
+        success: true,
+        message: 'Monthly due students retrieved successfully',
+        data: { month: feeMonth, academicYear: targetAcademicYear, status: 'ok', pending: [], paid: [], summary: emptySummary }
+      });
+    }
+
+    // Get fee structures for this academic year
+    const uniqueClassIds = [...new Set(students.map((s: any) => s.classId?.toString()).filter(Boolean))];
+    const feeStructures = await FeeStructure.find({
+      ...orgBranchFilter,
+      academicYear: targetAcademicYear,
+      isActive: true,
+      $or: [
+        { classId: { $in: uniqueClassIds } },
+        { isCommon: true }
+      ]
+    }).lean();
+
+    if (feeStructures.length === 0) {
+      return res.json({
+        success: true,
+        message: 'No fee structures found for this academic year',
+        data: { month: feeMonth, academicYear: targetAcademicYear, status: 'ok', pending: [], paid: [], summary: emptySummary }
+      });
+    }
+
+    // Get all payments for this month and academic year
+    const studentIds = students.map((s: any) => s._id);
+    const payments = await FeePayment.find({
+      ...orgBranchFilter,
+      studentId: { $in: studentIds },
+      academicYear: targetAcademicYear,
+      feeMonth: feeMonth,
+      status: { $ne: 'cancelled' }
+    }).select('studentId feeItems totalAmount').lean();
+
+    // Build map: studentId -> Set of paid feeStructureIds + total paid
+    const paidFeeMap = new Map<string, Set<string>>();
+    const paidAmountMap = new Map<string, number>();
+    for (const payment of payments as any[]) {
+      const sid = payment.studentId.toString();
+      if (!paidFeeMap.has(sid)) paidFeeMap.set(sid, new Set());
+      if (!paidAmountMap.has(sid)) paidAmountMap.set(sid, 0);
+      paidAmountMap.set(sid, paidAmountMap.get(sid)! + (payment.totalAmount || 0));
+      for (const item of (payment.feeItems || [])) {
+        if (item.feeStructureId) {
+          paidFeeMap.get(sid)!.add(item.feeStructureId.toString());
+        }
+      }
+    }
+
+    // Split students into pending and paid
+    const pendingStudents: any[] = [];
+    const paidStudents: any[] = [];
+
+    for (const student of students as any[]) {
+      const classIdStr = student.classId?.toString();
+      const applicableFees = feeStructures.filter((f: any) => {
+        if (f.isCommon) return true;
+        return f.classId?.toString() === classIdStr;
+      });
+
+      if (applicableFees.length === 0) continue;
+
+      const paidIds = paidFeeMap.get(student._id.toString()) || new Set<string>();
+      const unpaidFees = applicableFees.filter((f: any) => !paidIds.has(f._id.toString()));
+      const paidFees = applicableFees.filter((f: any) => paidIds.has(f._id.toString()));
+
+      const studentBase = {
+        studentId: student._id,
+        studentName: student.name,
+        admissionNo: student.admissionNo,
+        class: student.class,
+        section: student.section,
+        guardianName: student.guardianName,
+        guardianPhone: student.guardianPhone,
+      };
+
+      if (unpaidFees.length > 0) {
+        const totalDueAmount = unpaidFees.reduce((sum: number, f: any) => {
+          let amount = f.amount || 0;
+          if (student.isStaffChild && f.staffDiscountPercent) {
+            amount = amount * (1 - f.staffDiscountPercent / 100);
+          }
+          return sum + amount;
+        }, 0);
+
+        pendingStudents.push({
+          ...studentBase,
+          unpaidFees: unpaidFees.map((f: any) => ({
+            feeStructureId: f._id,
+            title: f.title,
+            feeType: f.feeTypeName || f.feeType,
+            amount: f.amount,
+            discountedAmount: student.isStaffChild && f.staffDiscountPercent
+              ? Number((f.amount * (1 - f.staffDiscountPercent / 100)).toFixed(3))
+              : f.amount
+          })),
+          totalDueAmount: Number(totalDueAmount.toFixed(3))
+        });
+      } else {
+        const totalPaid = paidAmountMap.get(student._id.toString()) || 0;
+        paidStudents.push({
+          ...studentBase,
+          paidFees: paidFees.map((f: any) => ({
+            feeStructureId: f._id,
+            title: f.title,
+            feeType: f.feeTypeName || f.feeType,
+            amount: f.amount,
+          })),
+          totalPaid: Number(totalPaid.toFixed(3))
+        });
+      }
+    }
+
+    const totalDueAmount = pendingStudents.reduce((sum, s) => sum + s.totalDueAmount, 0);
+    const totalPaidAmount = paidStudents.reduce((sum, s) => sum + s.totalPaid, 0);
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Monthly due students retrieved successfully',
+      data: {
+        month: feeMonth,
+        academicYear: targetAcademicYear,
+        status: 'ok',
+        pending: pendingStudents,
+        paid: paidStudents,
+        summary: {
+          totalStudents: pendingStudents.length + paidStudents.length,
+          pendingCount: pendingStudents.length,
+          paidCount: paidStudents.length,
+          totalDueAmount: Number(totalDueAmount.toFixed(3)),
+          totalPaidAmount: Number(totalPaidAmount.toFixed(3))
+        }
+      }
+    };
+
+    res.json(response);
+  } catch (error) {
+    console.error('Monthly due students error:', error);
+    const response: ApiResponse = {
+      success: false,
+      message: 'Failed to fetch monthly due students'
+    };
+    res.status(500).json(response);
+  }
+});
+
 // @desc    Get students with unpaid dues from the previous academic year
 // @route   GET /api/fees/previous-year-due-students
 // @access  Private
@@ -1084,6 +1324,7 @@ router.get('/previous-year-due-students', checkPermission('fees', 'read'), async
       data: {
         students: dueStudents,
         previousAcademicYear: previousYearName,
+        currentAcademicYear: currentYear?.name || allAcademicYears[0]?.name || null,
         totalStudents: dueStudents.length,
         totalDueAmount: Number(totalDueAmount.toFixed(3))
       }
