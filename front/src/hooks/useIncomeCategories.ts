@@ -37,12 +37,10 @@ export const useCreateIncomeCategory = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while creating the income category. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },
@@ -65,12 +63,10 @@ export const useUpdateIncomeCategory = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while updating the income category. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },
@@ -92,12 +88,10 @@ export const useDeleteIncomeCategory = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while deleting the income category. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },

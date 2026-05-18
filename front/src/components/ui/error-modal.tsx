@@ -19,39 +19,39 @@ type ErrorInfo = {
 
 const HTTP_ERROR_INFO: Record<number, ErrorInfo> = {
   400: {
-    label: "Bad Request",
+    label: "Something's Not Right",
     description:
-      "The request contained invalid or missing information. Please check your input and try again.",
+      "The information you entered doesn't look right. Please check your input and try again.",
     Icon: AlertCircle,
     iconClass: "text-orange-500",
     badgeClass: "bg-orange-100 text-orange-700 border-orange-200",
   },
   401: {
-    label: "Unauthorized",
+    label: "Please Log In Again",
     description:
-      "Your session has expired or you are not logged in. Please log in again to continue.",
+      "Your session has expired or you are not logged in. Please sign in again to continue.",
     Icon: ShieldOff,
     iconClass: "text-red-500",
     badgeClass: "bg-red-100 text-red-700 border-red-200",
   },
   403: {
-    label: "Forbidden",
+    label: "Access Denied",
     description:
-      "You don't have permission to perform this action. Contact your administrator if you believe this is an error.",
+      "You don't have permission to do this. Contact your administrator if you think this is a mistake.",
     Icon: ShieldOff,
     iconClass: "text-red-500",
     badgeClass: "bg-red-100 text-red-700 border-red-200",
   },
   404: {
-    label: "Not Found",
+    label: "Item Not Found",
     description:
-      "The requested item could not be found. It may have been deleted or the link may be incorrect.",
+      "We couldn't find what you're looking for. It may have been deleted or moved.",
     Icon: AlertTriangle,
     iconClass: "text-yellow-500",
     badgeClass: "bg-yellow-100 text-yellow-700 border-yellow-200",
   },
   409: {
-    label: "Conflict",
+    label: "Already Exists",
     description:
       "This record already exists. Please use a different value to avoid duplicates.",
     Icon: AlertCircle,
@@ -59,41 +59,41 @@ const HTTP_ERROR_INFO: Record<number, ErrorInfo> = {
     badgeClass: "bg-orange-100 text-orange-700 border-orange-200",
   },
   422: {
-    label: "Validation Error",
+    label: "Check Your Details",
     description:
-      "The data you provided is invalid. Please review the highlighted fields and correct any errors.",
+      "Some information you entered is incorrect. Please review and fix the highlighted fields.",
     Icon: AlertCircle,
     iconClass: "text-orange-500",
     badgeClass: "bg-orange-100 text-orange-700 border-orange-200",
   },
   429: {
-    label: "Too Many Requests",
+    label: "Too Many Attempts",
     description:
-      "You've made too many requests in a short time. Please wait a moment and try again.",
+      "You've tried too many times too quickly. Please wait a moment and try again.",
     Icon: AlertCircle,
     iconClass: "text-orange-500",
     badgeClass: "bg-orange-100 text-orange-700 border-orange-200",
   },
   500: {
-    label: "Server Error",
+    label: "Something Went Wrong",
     description:
-      "Something went wrong on our end. Our team has been notified. Please try again later or contact support.",
+      "There was a problem on our end. Please try again, or contact support if this keeps happening.",
     Icon: ServerCrash,
     iconClass: "text-red-500",
     badgeClass: "bg-red-100 text-red-700 border-red-200",
   },
   502: {
-    label: "Bad Gateway",
+    label: "Connection Problem",
     description:
-      "The server received an invalid response from an upstream service. Please try again in a moment.",
+      "We're having trouble connecting to our servers. Please try again in a moment.",
     Icon: ServerCrash,
     iconClass: "text-red-500",
     badgeClass: "bg-red-100 text-red-700 border-red-200",
   },
   503: {
-    label: "Service Unavailable",
+    label: "Service Down",
     description:
-      "The service is temporarily unavailable due to maintenance or high load. Please try again later.",
+      "This service is temporarily down for maintenance or high traffic. Please try again later.",
     Icon: ServerCrash,
     iconClass: "text-red-500",
     badgeClass: "bg-red-100 text-red-700 border-red-200",
@@ -108,7 +108,7 @@ export function ErrorModal() {
   const iconClass = errorInfo?.iconClass ?? "text-red-500";
 
   const displayTitle = statusCode
-    ? `${statusCode} — ${errorInfo?.label ?? "Error"}`
+    ? (errorInfo?.label ?? "Error")
     : title ?? "Error";
 
   const displayMessage =

@@ -37,12 +37,10 @@ export const useCreateDesignation = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while creating the designation. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },
@@ -65,12 +63,10 @@ export const useUpdateDesignation = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while updating the designation. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },
@@ -92,12 +88,10 @@ export const useDeleteDesignation = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while deleting the designation. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },

@@ -46,12 +46,10 @@ export const useCreateDivision = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while creating the division. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },
@@ -74,12 +72,10 @@ export const useUpdateDivision = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while updating the division. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },
@@ -101,12 +97,10 @@ export const useDeleteDivision = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while deleting the division. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },

@@ -37,12 +37,10 @@ export const useCreateDepartment = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while creating the department. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },
@@ -65,12 +63,10 @@ export const useUpdateDepartment = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while updating the department. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },
@@ -92,12 +88,10 @@ export const useDeleteDepartment = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while deleting the department. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },
