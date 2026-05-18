@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
-import { Plus, Search, Receipt, Loader2, User, Briefcase, Building2, CreditCard } from 'lucide-react';
+import { Plus, Receipt, Loader2, User, Briefcase, Building2, CreditCard, Download } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { usePayrollEntries, useCreatePayrollEntry, usePayrollStats } from '@/hooks/usePayroll';
@@ -15,6 +15,9 @@ import { useStaff } from '@/hooks/useStaff';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
+import { receiptService } from '@/services/receiptService';
+import { downloadPayrollReceipt } from '@/utils/receiptGenerator';
+import { branchesApi } from '@/services/branches';
 
 
 const PayrollContent = () => {
@@ -35,8 +38,74 @@ const PayrollContent = () => {
   const { data: staffResponse } = useStaff({ limit: 100 }); // Get staff for dropdown
   const { data: statsResponse } = usePayrollStats();
   const createPayrollMutation = useCreatePayrollEntry();
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
-
+  const handleDownloadReceipt = async (entry: any) => {
+    setDownloadingId(entry._id);
+    try {
+      // Try receipt config for this entry's branch first, then fall back to branch info
+      let config: any = {};
+      const entryBranchId = entry.branchId?._id || entry.branchId;
+      try {
+        const configRes = entryBranchId
+          ? await receiptService.getReceiptConfigByBranch(entryBranchId)
+          : await receiptService.getCurrentReceiptConfig();
+        config = configRes.data;
+      } catch {
+        // No receipt config — build from branch details
+        try {
+          const branchId =
+            entryBranchId ||
+            JSON.parse(localStorage.getItem('auth_user') || '{}').branchId;
+          if (branchId) {
+            const branchRes = await branchesApi.getBranch(branchId);
+            const branch = branchRes.data;
+            config = {
+              schoolName: branch.name,
+              address: branch.address || '',
+              phone: branch.phone || '',
+              email: branch.email || '',
+              currency: branch.currency || 'BHD',
+              currencySymbol: branch.currencySymbol || 'BHD',
+            };
+          }
+        } catch {
+          config = { schoolName: 'School', address: '', phone: '', email: '' };
+        }
+      }
+      await downloadPayrollReceipt({
+        receiptNo: `PAY-${entry._id.slice(-8).toUpperCase()}`,
+        staffName: entry.staffId?.name || entry.staffName,
+        employeeId: entry.staffId?.employeeId,
+        designation: entry.staffId?.designation,
+        department: entry.staffId?.department,
+        month: entry.month,
+        year: entry.year,
+        basicSalary: entry.basicSalary || 0,
+        allowances: entry.allowances || 0,
+        deductions: entry.deductions || 0,
+        netSalary: entry.netSalary || 0,
+        paymentMethod: entry.paymentMethod,
+        paymentDate: entry.paymentDate || new Date().toISOString(),
+        status: entry.status,
+        config: {
+          schoolName: config.schoolName || 'School',
+          address: config.address || '',
+          phone: config.phone || '',
+          email: config.email || '',
+          currency: config.currency,
+          currencySymbol: config.currencySymbol,
+          website: config.website,
+          logo: config.logo,
+          footerText: config.footerText,
+        },
+      });
+    } catch (error) {
+      toast({ title: 'Error', description: 'Failed to generate salary slip.', variant: 'destructive' });
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   // Early return if there's a critical error
   if (error && (error as any).response?.status === 401) {
@@ -374,6 +443,18 @@ const PayrollContent = () => {
                           <CreditCard className="w-3 h-3" />
                           {entry.paymentMethod === 'bank' ? 'Bank Transfer' : 'Cash'}
                         </Badge>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1 h-7 text-xs"
+                          onClick={() => handleDownloadReceipt(entry)}
+                          disabled={downloadingId === entry._id}
+                        >
+                          {downloadingId === entry._id
+                            ? <Loader2 className="w-3 h-3 animate-spin" />
+                            : <Download className="w-3 h-3" />}
+                          Salary Slip
+                        </Button>
                       </div>
                     </div>
 

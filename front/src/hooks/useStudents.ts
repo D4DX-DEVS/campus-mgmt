@@ -55,12 +55,10 @@ export const useCreateStudent = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while creating the student. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },
@@ -85,12 +83,10 @@ export const useUpdateStudent = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while updating the student. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },
@@ -113,12 +109,10 @@ export const useDeleteStudent = () => {
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || 'Something went wrong while deleting the student. Please try again.';
-      const errorDetails = error.response?.data?.error;
-      const fullMessage = errorDetails ? `${errorMessage}: ${errorDetails}` : errorMessage;
       
       toast({
         title: 'Error',
-        description: fullMessage,
+        description: errorMessage,
         variant: 'destructive',
       });
     },
