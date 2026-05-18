@@ -31,6 +31,20 @@ export interface PayrollReceiptData {
   config: ReceiptConfig;
 }
 
+export interface ExpenseVoucherData {
+  voucherNo: string;
+  date: string;
+  month?: string;
+  year?: number;
+  category: string;
+  description: string;
+  amount: number;
+  paymentMethod: string;
+  approvedBy: string;
+  remarks?: string;
+  config: ReceiptConfig;
+}
+
 export interface ReceiptData {
   receiptNo: string;
   transactionId?: string;

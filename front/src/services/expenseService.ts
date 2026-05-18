@@ -47,6 +47,8 @@ export interface ExpenseStats {
 
 export interface CreateExpenseData {
   date: string;
+  month?: string;
+  year?: number;
   category: string; // Dynamic categories from database
   description: string;
   amount: number;
