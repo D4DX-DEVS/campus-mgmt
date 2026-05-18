@@ -13,6 +13,24 @@ export interface ReceiptConfig {
   footerText?: string;
 }
 
+export interface PayrollReceiptData {
+  receiptNo: string;
+  staffName: string;
+  employeeId?: string;
+  designation?: string;
+  department?: string;
+  month: string;
+  year: number;
+  basicSalary: number;
+  allowances: number;
+  deductions: number;
+  netSalary: number;
+  paymentMethod: string;
+  paymentDate: string;
+  status: string;
+  config: ReceiptConfig;
+}
+
 export interface ReceiptData {
   receiptNo: string;
   transactionId?: string;

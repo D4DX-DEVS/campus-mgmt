@@ -1,6 +1,6 @@
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
-import { ReceiptData } from '@/types/receipt';
+import { ReceiptData, PayrollReceiptData } from '@/types/receipt';
 
 export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob> => {
   const lineItems = receiptData.feeItems || [];
@@ -27,23 +27,17 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
       <!-- Header: 3-column layout with logos on sides -->
       <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #1a3a6e; padding-bottom: 20px; margin-bottom: 8px;">
         <!-- Left logo: Friends Academy -->
-        <div style="width: 110px; flex-shrink: 0;">
-          <img src="${academyLogoSrc}" alt="Friends Academy" style="width: 110px; height: 88px; object-fit: contain; display: block;">
+        <div style="flex-shrink: 0;">
+          <img src="${academyLogoSrc}" alt="Friends Academy" style="height: 90px; width: auto; display: block;">
         </div>
         <!-- Center: School Info -->
         <div style="text-align: center; flex: 1; padding: 0 20px;">
           ${receiptData.config.logo ? `<img src="${receiptData.config.logo}" alt="School Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
           <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${receiptData.config.schoolName}</h1>
           <p style="color: #555; font-size: 13px; line-height: 1.5; margin: 0 0 4px 0;">${receiptData.config.address}</p>
-          <div style="font-size: 13px; color: #555;">
-            <span>Phone: ${receiptData.config.phone}</span> &nbsp;|&nbsp; <span>Email: ${receiptData.config.email}</span>
-          </div>
           ${receiptData.config.website ? `<p style="font-size: 13px; color: #555; margin: 3px 0 0 0;">Website: ${receiptData.config.website}</p>` : ''}
         </div>
-        <!-- Right logo: Save Trees -->
-        <div style="width: 110px; flex-shrink: 0; display: flex; justify-content: flex-end;">
-          <img src="${saveTreeLogoSrc}" alt="Save Trees Protect Nature" style="width: 96px; height: 96px; object-fit: contain; display: block;">
-        </div>
+
       </div>
 
       <!-- Receipt Title Bar -->
@@ -63,22 +57,13 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
       ` : ''}
 
       <!-- Student & Payment Details -->
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+      <div style="margin-bottom: 20px;">
         <div style="padding: 16px; background: #f0f4fb; border-radius: 8px; border-left: 4px solid #1a3a6e;">
           <h3 style="font-weight: 700; color: #1a3a6e; margin: 0 0 12px 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">Student Details</h3>
           <div style="font-size: 14px; line-height: 1.8;">
             <div><span style="color: #666;">Name:</span> <strong>${receiptData.studentName}</strong></div>
             <div><span style="color: #666;">Class:</span> <strong>${receiptData.class}</strong></div>
             <div><span style="color: #666;">Admission No:</span> <strong>${receiptData.admissionNo}</strong></div>
-          </div>
-        </div>
-        <div style="padding: 16px; background: #f0f4fb; border-radius: 8px; border-left: 4px solid #1a3a6e;">
-          <h3 style="font-weight: 700; color: #1a3a6e; margin: 0 0 12px 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">Payment Details</h3>
-          <div style="font-size: 14px; line-height: 1.8;">
-            <div><span style="color: #666;">Fee Type:</span> <strong style="text-transform: capitalize;">${receiptData.feeType || 'Fee Payment'}</strong></div>
-            <div><span style="color: #666;">Payment Method:</span> <strong style="text-transform: capitalize;">${receiptData.paymentMethod}</strong></div>
-            <div><span style="color: #666;">Amount:</span> <strong style="color: #16a34a;">${currencyLabel} ${(discountAmount > 0 ? Math.max(0, subtotal - discountAmount) : effectiveAmount).toFixed(3)}</strong></div>
-            ${discountAmount > 0 ? `<div style="color: #16a34a; font-size: 12px;">Discount applied: ${currencyLabel} ${discountAmount.toFixed(3)}${receiptData.discountNote ? ` (${receiptData.discountNote})` : ''}</div>` : ''}
           </div>
         </div>
       </div>
@@ -137,11 +122,7 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
       ` : ''}
 
       <!-- Signature Section -->
-      <div style="display: flex; justify-content: space-between; align-items: flex-end; margin: 40px 0 20px 0;">
-        <div style="text-align: center;">
-          <div style="border-top: 1px solid #666; width: 140px; margin-bottom: 8px;"></div>
-          <span style="font-size: 13px; color: #666;">Student / Parent Signature</span>
-        </div>
+      <div style="display: flex; justify-content: flex-end; align-items: flex-end; margin: 40px 0 20px 0;">
         <div style="text-align: center;">
           <div style="border-top: 1px solid #666; width: 140px; margin-bottom: 8px;"></div>
           <span style="font-size: 13px; color: #666;">Authorized Signature</span>
@@ -150,11 +131,15 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
 
       <!-- Footer -->
       <div style="text-align: center; border-top: 2px solid #1a3a6e; padding-top: 14px; margin-top: 4px;">
-        ${receiptData.config.principalName ? `<p style="font-size: 13px; color: #444; margin: 0 0 6px 0; font-weight: 600;">Principal: ${receiptData.config.principalName}</p>` : ''}
         ${receiptData.config.footerText ? `<p style="font-size: 13px; color: #555; font-style: italic; margin: 0 0 6px 0;">${receiptData.config.footerText}</p>` : ''}
         <p style="font-size: 11px; color: #999; margin: 0;">
           This is a computer generated receipt and does not require a physical signature.
         </p>
+      </div>
+
+      <!-- Bottom right: Save Trees logo -->
+      <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
+        <img src="${saveTreeLogoSrc}" alt="Save Trees Protect Nature" style="width: 44px; height: 44px; object-fit: contain; display: block; opacity: 0.85;">
       </div>
     </div>
   `;
@@ -191,11 +176,18 @@ export const downloadReceipt = async (receiptData: ReceiptData) => {
   try {
     const pdfBlob = await generateReceiptPDF(receiptData);
     
+    // Build a human-readable filename: StudentName_AdmissionNo_MonYear.pdf
+    const studentSlug = receiptData.studentName.trim().replace(/\s+/g, '_');
+    const admissionSlug = receiptData.admissionNo.trim();
+    const paymentDate = new Date(receiptData.paymentDate);
+    const monthYear = paymentDate.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }).replace(' ', '_');
+    const fileName = `${studentSlug}_${admissionSlug}_${monthYear}.pdf`;
+
     // Create download link
     const url = URL.createObjectURL(pdfBlob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `receipt-${receiptData.receiptNo}.pdf`;
+    link.download = fileName;
     
     // Trigger download
     document.body.appendChild(link);
@@ -207,5 +199,161 @@ export const downloadReceipt = async (receiptData: ReceiptData) => {
   } catch (error) {
     console.error('Error generating receipt:', error);
     throw new Error('Something went wrong while generating the receipt.');
+  }
+};
+
+export const generatePayrollReceiptPDF = async (data: PayrollReceiptData): Promise<Blob> => {
+  const currency = data.config.currencySymbol || data.config.currency || 'BHD';
+  const netSalary = data.netSalary;
+
+  const container = document.createElement('div');
+  container.style.position = 'absolute';
+  container.style.left = '-9999px';
+  container.style.top = '-9999px';
+  container.style.width = '800px';
+  container.style.backgroundColor = 'white';
+
+  const origin = window.location.origin;
+  const academyLogoSrc = `${origin}/bill.png`;
+  const saveTreeLogoSrc = `${origin}/tree.png`;
+
+  const payDateFormatted = data.paymentDate
+    ? new Date(data.paymentDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    : '—';
+
+  const salaryRows = [
+    { label: 'Basic Salary', amount: data.basicSalary, color: '#111827' },
+    { label: 'Allowances', amount: data.allowances, color: '#15803d' },
+    { label: 'Deductions', amount: -data.deductions, color: '#dc2626' },
+  ];
+
+  container.innerHTML = `
+    <div style="max-width: 800px; margin: 0 auto; background: white; padding: 36px 40px 40px; font-family: Arial, sans-serif;">
+
+      <!-- Header -->
+      <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #1a3a6e; padding-bottom: 20px; margin-bottom: 8px;">
+        <div style="flex-shrink: 0;">
+          <img src="${academyLogoSrc}" alt="Logo" style="height: 90px; width: auto; display: block;">
+        </div>
+        <div style="text-align: center; flex: 1; padding: 0 20px;">
+          ${data.config.logo ? `<img src="${data.config.logo}" alt="School Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
+          <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${data.config.schoolName}</h1>
+          <p style="color: #555; font-size: 13px; line-height: 1.5; margin: 0 0 4px 0;">${data.config.address}</p>
+          ${data.config.website ? `<p style="font-size: 13px; color: #555; margin: 3px 0 0 0;">Website: ${data.config.website}</p>` : ''}
+        </div>
+      </div>
+
+      <!-- Title Bar -->
+      <div style="background: #1a3a6e; color: white; text-align: center; padding: 10px 16px; border-radius: 4px; margin-bottom: 20px;">
+        <h2 style="font-size: 18px; font-weight: 700; margin: 0 0 6px 0; letter-spacing: 1px;">SALARY SLIP</h2>
+        <div style="display: flex; justify-content: space-between; font-size: 13px; opacity: 0.95;">
+          <span>Ref No: <strong>${data.receiptNo}</strong></span>
+          <span>Period: <strong>${data.month} ${data.year}</strong></span>
+          <span>Payment Date: <strong>${payDateFormatted}</strong></span>
+        </div>
+      </div>
+
+      <!-- Employee Details -->
+      <div style="margin-bottom: 20px;">
+        <div style="padding: 16px; background: #f0f4fb; border-radius: 8px; border-left: 4px solid #1a3a6e;">
+          <h3 style="font-weight: 700; color: #1a3a6e; margin: 0 0 12px 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">Employee Details</h3>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 14px; line-height: 1.8;">
+            <div><span style="color: #666;">Name:</span> <strong>${data.staffName}</strong></div>
+            ${data.employeeId ? `<div><span style="color: #666;">Employee ID:</span> <strong>${data.employeeId}</strong></div>` : '<div></div>'}
+            ${data.designation ? `<div><span style="color: #666;">Designation:</span> <strong>${data.designation}</strong></div>` : ''}
+            ${data.department ? `<div><span style="color: #666;">Department:</span> <strong>${data.department}</strong></div>` : ''}
+            <div><span style="color: #666;">Payment Method:</span> <strong>${data.paymentMethod === 'bank' ? 'Bank Transfer' : 'Cash'}</strong></div>
+            <div><span style="color: #666;">Status:</span> <strong style="text-transform: capitalize;">${data.status}</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Salary Breakdown -->
+      <div style="margin-bottom: 20px; border: 1px solid #d1d9ea; border-radius: 8px; overflow: hidden;">
+        <div style="display: grid; grid-template-columns: 1fr 160px; background: #1a3a6e; padding: 11px 16px; font-size: 13px; font-weight: 700; color: #ffffff; letter-spacing: 0.3px;">
+          <div>Earnings / Deductions</div>
+          <div style="text-align: right;">Amount (${currency})</div>
+        </div>
+        ${salaryRows.map((row, idx) => `
+          <div style="display: grid; grid-template-columns: 1fr 160px; padding: 11px 16px; font-size: 14px; border-top: 1px solid #e8eef7; background: ${idx % 2 === 0 ? '#ffffff' : '#f7f9fd'};">
+            <div>${row.label}</div>
+            <div style="text-align: right; font-weight: 600; color: ${row.color};">${row.amount < 0 ? `- ${currency} ${Math.abs(row.amount).toFixed(3)}` : `${currency} ${row.amount.toFixed(3)}`}</div>
+          </div>
+        `).join('')}
+        <div style="display: grid; grid-template-columns: 1fr 160px; padding: 13px 16px; background: #1a3a6e; font-size: 15px; font-weight: 700; color: white; border-top: 2px solid #12296b;">
+          <div>NET SALARY</div>
+          <div style="text-align: right;">${currency} ${netSalary.toFixed(3)}</div>
+        </div>
+      </div>
+
+      <!-- Amount in Words -->
+      <div style="margin-bottom: 20px; padding: 13px 16px; border: 1px solid #d1d9ea; border-radius: 8px; background: #f7f9fd;">
+        <div style="font-size: 13px; color: #555; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; margin-bottom: 4px;">Net Salary in Words</div>
+        <div style="font-size: 14px; font-weight: 600; color: #1a3a6e;">${currency} ${netSalary.toLocaleString(undefined, { minimumFractionDigits: 3 })} Only</div>
+      </div>
+
+      <!-- Signature -->
+      <div style="display: flex; justify-content: space-between; align-items: flex-end; margin: 40px 0 20px 0;">
+        <div style="text-align: center;">
+          <div style="border-top: 1px solid #666; width: 140px; margin-bottom: 8px;"></div>
+          <span style="font-size: 13px; color: #666;">Employee Signature</span>
+        </div>
+        <div style="text-align: center;">
+          <div style="border-top: 1px solid #666; width: 140px; margin-bottom: 8px;"></div>
+          <span style="font-size: 13px; color: #666;">Authorized Signature</span>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div style="text-align: center; border-top: 2px solid #1a3a6e; padding-top: 14px; margin-top: 4px;">
+        ${data.config.footerText ? `<p style="font-size: 13px; color: #555; font-style: italic; margin: 0 0 6px 0;">${data.config.footerText}</p>` : ''}
+        <p style="font-size: 11px; color: #999; margin: 0;">This is a computer generated salary slip and does not require a physical signature.</p>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
+        <img src="${saveTreeLogoSrc}" alt="Save Trees" style="width: 44px; height: 44px; object-fit: contain; display: block; opacity: 0.85;">
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(container);
+
+  try {
+    const canvas = await html2canvas(container, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: '#ffffff'
+    });
+
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const imgData = canvas.toDataURL('image/png');
+    const pdfWidth = pdf.internal.pageSize.getWidth();
+    const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+    pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+
+    return pdf.output('blob');
+  } finally {
+    document.body.removeChild(container);
+  }
+};
+
+export const downloadPayrollReceipt = async (data: PayrollReceiptData) => {
+  try {
+    const pdfBlob = await generatePayrollReceiptPDF(data);
+    const staffSlug = data.staffName.trim().replace(/\s+/g, '_');
+    const fileName = `SalarySlip_${staffSlug}_${data.month}_${data.year}.pdf`;
+
+    const url = URL.createObjectURL(pdfBlob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    console.error('Error generating payroll receipt:', error);
+    throw new Error('Something went wrong while generating the salary slip.');
   }
 };
