@@ -351,6 +351,8 @@ export interface IExpense {
   _id: string;
   voucherNo: string;
   date: Date;
+  month?: string;
+  year?: number;
   category: string;
   description: string;
   amount: number;

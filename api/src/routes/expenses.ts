@@ -47,6 +47,8 @@ const createExpenseSchema = Joi.object({
     'any.required': 'Approved by is required',
     'string.empty': 'Approved by cannot be empty'
   }),
+  month: Joi.string().optional().allow('').trim(),
+  year: Joi.number().integer().min(2000).max(2100).optional(),
   remarks: Joi.string().optional().allow('').trim()
 });
 
@@ -76,6 +78,8 @@ const updateExpenseSchema = Joi.object({
     'string.base': 'Approved by must be a string',
     'string.empty': 'Approved by cannot be empty'
   }),
+  month: Joi.string().optional().allow('').trim(),
+  year: Joi.number().integer().min(2000).max(2100).optional(),
   remarks: Joi.string().optional().allow('').trim()
 });
 

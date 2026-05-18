@@ -12,6 +12,13 @@ const ExpenseSchema = new Schema<IExpense>({
     type: Date,
     required: true
   },
+  month: {
+    type: String,
+    trim: true
+  },
+  year: {
+    type: Number
+  },
   category: {
     type: String,
     required: true,

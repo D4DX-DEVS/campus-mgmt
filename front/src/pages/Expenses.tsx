@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,17 +8,17 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Search, FileText, Trash2, Loader2, Printer } from 'lucide-react';
+import { Plus, FileText, Trash2, Loader2, Printer, Pencil } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
-import { useExpenses, useCreateExpense, useDeleteExpense, useExpenseStats } from '@/hooks/useExpenses';
+import { useExpenses, useCreateExpense, useDeleteExpense, useUpdateExpense, useExpenseStats } from '@/hooks/useExpenses';
 import { useExpenseCategories } from '@/hooks/useExpenseCategories';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useCurrency } from '@/hooks/useCurrency';
 import { formatters } from '@/utils/exportUtils';
-import { ExpenseVoucher } from '@/components/receipt/ExpenseVoucher';
-import html2canvas from 'html2canvas';
-import jsPDF from 'jspdf';
+import { downloadExpenseVoucher } from '@/utils/receiptGenerator';
+import { receiptService } from '@/services/receiptService';
+import { branchesApi } from '@/services/branches';
 
 
 const ExpensesContent = () => {
@@ -28,9 +28,19 @@ const ExpensesContent = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [filterValues, setFilterValues] = useState({});
-  const [selectedExpense, setSelectedExpense] = useState<any>(null);
-  const [showVoucher, setShowVoucher] = useState(false);
-  const voucherRef = useRef<HTMLDivElement>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<any>(null);
+  const [editFormData, setEditFormData] = useState({
+    date: '',
+    month: '',
+    year: '',
+    category: '',
+    description: '',
+    amount: '',
+    paymentMethod: 'bank' as 'cash' | 'bank',
+    remarks: '',
+  });
   const { toast } = useToast();
   const { user } = useAuth();
   const { confirm, ConfirmationComponent } = useConfirmation();
@@ -62,6 +72,7 @@ const ExpensesContent = () => {
   const { data: categoriesResponse } = useExpenseCategories({ status: 'active', limit: 100 });
   const createExpenseMutation = useCreateExpense();
   const deleteExpenseMutation = useDeleteExpense();
+  const updateExpenseMutation = useUpdateExpense();
 
 
 
@@ -78,6 +89,8 @@ const ExpensesContent = () => {
 
   const [formData, setFormData] = useState({
     date: new Date().toISOString().split('T')[0],
+    month: new Date().toLocaleString('en-US', { month: 'long' }),
+    year: new Date().getFullYear().toString(),
     category: '',
     description: '',
     amount: '',
@@ -88,6 +101,8 @@ const ExpensesContent = () => {
   const resetForm = () => {
     setFormData({
       date: new Date().toISOString().split('T')[0],
+      month: new Date().toLocaleString('en-US', { month: 'long' }),
+      year: new Date().getFullYear().toString(),
       category: '',
       description: '',
       amount: '',
@@ -130,6 +145,8 @@ const ExpensesContent = () => {
     try {
       await createExpenseMutation.mutateAsync({
         date: formData.date,
+        month: formData.month,
+        year: Number(formData.year),
         category: formData.category,
         description: formData.description,
         amount: Number(formData.amount),
@@ -164,45 +181,119 @@ const ExpensesContent = () => {
     );
   };
 
+  const handleEdit = (expense: any) => {
+    setEditingExpense(expense);
+    setEditFormData({
+      date: expense.date ? new Date(expense.date).toISOString().split('T')[0] : '',
+      month: expense.month || '',
+      year: expense.year ? String(expense.year) : '',
+      category: expense.category || '',
+      description: expense.description || '',
+      amount: expense.amount ? String(expense.amount) : '',
+      paymentMethod: expense.paymentMethod || 'bank',
+      remarks: expense.remarks || '',
+    });
+    setIsEditDialogOpen(true);
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingExpense) return;
+
+    if (!editFormData.category) {
+      toast({ title: 'Validation Error', description: 'Please select a category', variant: 'destructive' });
+      return;
+    }
+    if (!editFormData.description.trim()) {
+      toast({ title: 'Validation Error', description: 'Please enter a description', variant: 'destructive' });
+      return;
+    }
+    if (!editFormData.amount || Number(editFormData.amount) <= 0) {
+      toast({ title: 'Validation Error', description: 'Please enter a valid amount', variant: 'destructive' });
+      return;
+    }
+
+    try {
+      await updateExpenseMutation.mutateAsync({
+        id: editingExpense._id,
+        data: {
+          date: editFormData.date,
+          month: editFormData.month,
+          year: Number(editFormData.year),
+          category: editFormData.category,
+          description: editFormData.description,
+          amount: Number(editFormData.amount),
+          paymentMethod: editFormData.paymentMethod,
+          remarks: editFormData.remarks,
+        },
+      });
+      setIsEditDialogOpen(false);
+      setEditingExpense(null);
+    } catch (error) {
+      // Error handling is done in the mutation hook
+    }
+  };
+
   const handlePrintVoucher = async (expense: any) => {
-    setSelectedExpense(expense);
-    setShowVoucher(true);
-    
-    // Wait for voucher to render
-    setTimeout(async () => {
-      if (voucherRef.current) {
+    setDownloadingId(expense._id);
+    try {
+      let config: any = {};
+      const expenseBranchId = expense.branchId?._id || expense.branchId;
+      try {
+        const configRes = expenseBranchId
+          ? await receiptService.getReceiptConfigByBranch(expenseBranchId)
+          : await receiptService.getCurrentReceiptConfig();
+        config = configRes.data;
+      } catch {
         try {
-          const canvas = await html2canvas(voucherRef.current, {
-            scale: 2,
-            logging: false,
-            useCORS: true
-          });
-          
-          const imgData = canvas.toDataURL('image/png');
-          const pdf = new jsPDF('p', 'mm', 'a4');
-          const imgWidth = 210; // A4 width in mm
-          const imgHeight = (canvas.height * imgWidth) / canvas.width;
-          
-          pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight);
-          pdf.save(`Voucher-${expense.voucherNo}.pdf`);
-          
-          toast({
-            title: 'Success',
-            description: 'Voucher downloaded successfully',
-          });
-          
-          setShowVoucher(false);
-          setSelectedExpense(null);
-        } catch (error) {
-          console.error('PDF generation error:', error);
-          toast({
-            title: 'Error',
-            description: 'Something went wrong while generating. Please try again voucher PDF',
-            variant: 'destructive'
-          });
+          const branchId =
+            expenseBranchId ||
+            JSON.parse(localStorage.getItem('auth_user') || '{}').branchId;
+          if (branchId) {
+            const branchRes = await branchesApi.getBranch(branchId);
+            const branch = branchRes.data;
+            config = {
+              schoolName: branch.name,
+              address: branch.address || '',
+              phone: branch.phone || '',
+              email: branch.email || '',
+              currency: branch.currency || 'BHD',
+              currencySymbol: branch.currencySymbol || 'BHD',
+            };
+          }
+        } catch {
+          config = { schoolName: 'School', address: '', phone: '', email: '' };
         }
       }
-    }, 500);
+      await downloadExpenseVoucher({
+        voucherNo: expense.voucherNo,
+        date: expense.date,
+        month: expense.month,
+        year: expense.year,
+        category: expense.category,
+        description: expense.description,
+        amount: expense.amount,
+        paymentMethod: expense.paymentMethod,
+        approvedBy: expense.approvedBy,
+        remarks: expense.remarks,
+        config: {
+          schoolName: config.schoolName || 'School',
+          address: config.address || '',
+          phone: config.phone || '',
+          email: config.email || '',
+          currency: config.currency,
+          currencySymbol: config.currencySymbol,
+          website: config.website,
+          logo: config.logo,
+          footerText: config.footerText,
+        },
+      });
+      toast({ title: 'Success', description: 'Voucher downloaded successfully' });
+    } catch (error) {
+      toast({ title: 'Error', description: 'Something went wrong while generating the voucher. Please try again.', variant: 'destructive' });
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
   // Get data from API (server-side filtered and paginated)
@@ -283,6 +374,8 @@ const ExpensesContent = () => {
     setCurrentPage(1);
   };
 
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
   return (
     <div className="space-y-6">
         <div className="flex justify-between items-center">
@@ -317,6 +410,35 @@ const ExpensesContent = () => {
                     onChange={e => setFormData({ ...formData, date: e.target.value })}
                     required
                   />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="month">Month *</Label>
+                    <Select
+                      value={formData.month}
+                      onValueChange={(value) => setFormData({ ...formData, month: value })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select month" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {months.map(month => (
+                          <SelectItem key={month} value={month}>{month}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="year">Year *</Label>
+                    <Input
+                      id="year"
+                      type="number"
+                      value={formData.year}
+                      onChange={e => setFormData({ ...formData, year: e.target.value })}
+                      required
+                    />
+                  </div>
                 </div>
                 
                 <div className="space-y-2">
@@ -506,6 +628,12 @@ const ExpensesContent = () => {
                           <span className="text-muted-foreground">Date:</span>
                           <span className="ml-2 font-medium">{expense.date ? new Date(expense.date).toLocaleDateString() : 'N/A'}</span>
                         </div>
+                        {(expense.month || expense.year) && (
+                          <div>
+                            <span className="text-muted-foreground">Period:</span>
+                            <span className="ml-2 font-medium">{[expense.month, expense.year].filter(Boolean).join(' ')}</span>
+                          </div>
+                        )}
                         <div>
                           <span className="text-muted-foreground">Approved by:</span>
                           <span className="ml-2 font-medium">{expense.approvedBy || 'N/A'}</span>
@@ -518,8 +646,21 @@ const ExpensesContent = () => {
                         variant="outline" 
                         onClick={() => handlePrintVoucher(expense)}
                         title="Print Voucher"
+                        disabled={downloadingId === expense._id}
                       >
-                        <Printer className="w-4 h-4" />
+                        {downloadingId === expense._id ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Printer className="w-4 h-4" />
+                        )}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleEdit(expense)}
+                        title="Edit Expense"
+                      >
+                        <Pencil className="w-4 h-4" />
                       </Button>
                       <Button 
                         size="sm" 
@@ -541,25 +682,143 @@ const ExpensesContent = () => {
           </div>
         </DataTable>
       <ConfirmationComponent />
-      
-      {/* Hidden Voucher for Printing */}
-      {showVoucher && selectedExpense && (
-        <div className="fixed -left-[9999px] top-0">
-          <ExpenseVoucher
-            ref={voucherRef}
-            voucherNo={selectedExpense.voucherNo}
-            date={selectedExpense.date}
-            category={selectedExpense.category}
-            description={selectedExpense.description}
-            amount={selectedExpense.amount}
-            paymentMethod={selectedExpense.paymentMethod}
-            approvedBy={selectedExpense.approvedBy}
-            remarks={selectedExpense.remarks}
-            currency={currencyCode}
-            currencySymbol={currencySymbol}
-          />
-        </div>
-      )}
+
+      {/* Edit Expense Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={(open) => { setIsEditDialogOpen(open); if (!open) setEditingExpense(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Expense</DialogTitle>
+            <DialogDescription>Update the expense details below.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleEditSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-date">Date *</Label>
+              <Input
+                id="edit-date"
+                type="date"
+                value={editFormData.date}
+                onChange={e => setEditFormData({ ...editFormData, date: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-month">Month *</Label>
+                <Select
+                  value={editFormData.month}
+                  onValueChange={(value) => setEditFormData({ ...editFormData, month: value })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select month" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {['January','February','March','April','May','June','July','August','September','October','November','December'].map(m => (
+                      <SelectItem key={m} value={m}>{m}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-year">Year *</Label>
+                <Input
+                  id="edit-year"
+                  type="number"
+                  value={editFormData.year}
+                  onChange={e => setEditFormData({ ...editFormData, year: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-category">Category *</Label>
+              <Select
+                value={editFormData.category}
+                onValueChange={(value) => setEditFormData({ ...editFormData, category: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.length > 0 ? (
+                    categories.map((category) => (
+                      <SelectItem key={category._id} value={category.name}>
+                        {category.name}
+                      </SelectItem>
+                    ))
+                  ) : (
+                    <>
+                      <SelectItem value="salary">Salary</SelectItem>
+                      <SelectItem value="maintenance">Maintenance</SelectItem>
+                      <SelectItem value="utilities">Utilities</SelectItem>
+                      <SelectItem value="supplies">Supplies</SelectItem>
+                      <SelectItem value="transport">Transport</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                    </>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-description">Description *</Label>
+              <Input
+                id="edit-description"
+                value={editFormData.description}
+                onChange={e => setEditFormData({ ...editFormData, description: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-amount">Amount ({currencyCode}) *</Label>
+              <Input
+                id="edit-amount"
+                type="number"
+                value={editFormData.amount}
+                onChange={e => setEditFormData({ ...editFormData, amount: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-paymentMethod">Payment Method *</Label>
+              <Select
+                value={editFormData.paymentMethod}
+                onValueChange={(value: any) => setEditFormData({ ...editFormData, paymentMethod: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="cash">Cash</SelectItem>
+                  <SelectItem value="bank">Bank Transfer</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-remarks">Remarks</Label>
+              <Input
+                id="edit-remarks"
+                value={editFormData.remarks}
+                onChange={e => setEditFormData({ ...editFormData, remarks: e.target.value })}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsEditDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={updateExpenseMutation.isPending}>
+                {updateExpenseMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                Save Changes
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
