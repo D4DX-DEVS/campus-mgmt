@@ -6,6 +6,74 @@ import { ActivityLog } from '../models/ActivityLog';
 
 const router = express.Router();
 
+// PUBLIC: Get organization branding by code (no auth required)
+router.get('/by-code/:code/branding', async (req: any, res: Response) => {
+  try {
+    const organization = await Organization.findOne({
+      code: req.params.code.toUpperCase(),
+      status: 'active'
+    }).select('name code logo favicon pageTitle tagline sidebarLogo primaryColor website');
+
+    if (!organization) {
+      res.json({
+        success: true,
+        data: {
+          resolved: false,
+          organizationId: null,
+          organizationName: 'CampusWise',
+          organizationLogo: null,
+          organizationCode: null,
+          tagline: 'Institution Management System',
+          favicon: null,
+          pageTitle: null,
+          sidebarLogo: null,
+          primaryColor: null
+        }
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      data: {
+        resolved: true,
+        organizationId: organization._id,
+        organizationName: organization.name,
+        organizationLogo: (organization as any).logo || null,
+        organizationCode: organization.code,
+        tagline: (organization as any).tagline || (organization as any).website || 'Institution Management System',
+        favicon: (organization as any).favicon || null,
+        pageTitle: (organization as any).pageTitle || null,
+        sidebarLogo: (organization as any).sidebarLogo || null,
+        primaryColor: (organization as any).primaryColor || null
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to resolve organization' });
+  }
+});
+
+// PUBLIC: List all active organizations (minimal info for org selector)
+router.get('/public/list', async (req: any, res: Response) => {
+  try {
+    const organizations = await Organization.find({ status: 'active' })
+      .select('name code logo')
+      .sort({ name: 1 });
+
+    res.json({
+      success: true,
+      data: organizations.map(org => ({
+        id: org._id,
+        name: org.name,
+        code: org.code,
+        logo: (org as any).logo || null
+      }))
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to fetch organizations' });
+  }
+});
+
 // Get all organizations (platform_admin only)
 router.get('/', authenticate, authorize('platform_admin'), async (req: AuthenticatedRequest, res: Response) => {
   const { page = 1, limit = 10, search, status } = req.query;
@@ -146,7 +214,8 @@ router.put('/:id', authenticate, authorize('platform_admin', 'org_admin'), async
 
   const { name, code, address, phone, email, website, logo, status, subscriptionPlan, maxBranches,
     taxId, taxLabel, currency, currencySymbol, country, state, city, pincode,
-    registrationNumber, footerText } = req.body;
+    registrationNumber, footerText,
+    favicon, pageTitle, tagline, sidebarLogo, receiptLogo, primaryColor } = req.body;
 
   // Check for duplicate code or email (exclude current)
   if (code || email) {
@@ -172,7 +241,8 @@ router.put('/:id', authenticate, authorize('platform_admin', 'org_admin'), async
   // org_admin cannot change status or subscription
   const updateData: any = { name, code, address, phone, email, website, logo,
     taxId, taxLabel, currency, currencySymbol, country, state, city, pincode,
-    registrationNumber, footerText };
+    registrationNumber, footerText,
+    favicon, pageTitle, tagline, sidebarLogo, receiptLogo, primaryColor };
   if (req.user!.role === 'platform_admin') {
     updateData.status = status;
     updateData.subscriptionPlan = subscriptionPlan;

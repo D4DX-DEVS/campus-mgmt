@@ -10,6 +10,7 @@ import { PermissionAction, userHasAccess } from "@/utils/accessControl";
 import { UserRole } from "@/types";
 import Index from "./pages/Index";
 import Login from "./pages/Login";
+import AdminLogin from "./pages/AdminLogin";
 import Dashboard from "./pages/Dashboard";
 import Students from "./pages/Students";
 import Staff from "./pages/Staff";
@@ -143,6 +144,8 @@ const App = () => (
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/login" element={<Login />} />
+            <Route path="/admin/login" element={<AdminLogin />} />
+            <Route path="/org/:orgSlug/login" element={<Login />} />
             <Route
               path="/dashboard"
               element={

@@ -16,7 +16,7 @@ const PLATFORM_ADMIN = {
   name: 'Shameer Babu VP',
   email: 'shameerbabuvpz@gmail.com',
   mobile: '0000000000',           // placeholder — update later
-  pin: 'Admin@123',
+  pin: '123456',
   role: 'platform_admin' as const,
   permissions: [
     { module: 'students', actions: ['create', 'read', 'update', 'delete'] },

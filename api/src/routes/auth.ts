@@ -4,7 +4,7 @@ import { User } from '../models/User';
 import { ActivityLog } from '../models/ActivityLog';
 import { validate } from '../middleware/validation';
 import { authenticate, authorize } from '../middleware/auth';
-import { loginSchema, registerSchema, changePasswordSchema } from '../validations/auth';
+import { loginSchema, adminLoginSchema, registerSchema, changePasswordSchema } from '../validations/auth';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 
 const router = express.Router();
@@ -113,6 +113,106 @@ router.post('/login', validate(loginSchema), async (req, res) => {
     res.json(response);
   } catch (error) {
     console.error('Login error:', error);
+    const response: ApiResponse = {
+      success: false,
+      message: 'Something went wrong during login. Please try again.'
+    };
+    res.status(500).json(response);
+  }
+});
+
+// @desc    Platform admin login
+// @route   POST /api/auth/admin-login
+// @access  Public (but rejects non-platform_admin users)
+router.post('/admin-login', validate(adminLoginSchema), async (req, res) => {
+  try {
+    const { mobile, pin } = req.body;
+
+    let user = await User.findOne({ mobile }).select('+pin');
+    if (!user) {
+      user = await User.findOne({ mobile: { $regex: new RegExp(mobile + '$') } }).select('+pin');
+    }
+    if (!user) {
+      const response: ApiResponse = {
+        success: false,
+        message: 'Incorrect credentials or insufficient access.'
+      };
+      return res.status(401).json(response);
+    }
+
+    // Only allow platform_admin role
+    if (user.role !== 'platform_admin') {
+      const response: ApiResponse = {
+        success: false,
+        message: 'Access denied. This login is reserved for platform administrators only.'
+      };
+      return res.status(403).json(response);
+    }
+
+    if (user.status !== 'active') {
+      const response: ApiResponse = {
+        success: false,
+        message: 'Account is inactive. Please contact support.'
+      };
+      return res.status(401).json(response);
+    }
+
+    const isMatch = await user.comparePin(pin);
+    if (!isMatch) {
+      const response: ApiResponse = {
+        success: false,
+        message: 'Incorrect credentials or insufficient access.'
+      };
+      return res.status(401).json(response);
+    }
+
+    user.lastLogin = new Date();
+    await user.save();
+
+    const jwtSecret = process.env.JWT_SECRET;
+    if (!jwtSecret) {
+      throw new Error('JWT_SECRET is not defined');
+    }
+
+    const token = jwt.sign(
+      { userId: user._id },
+      jwtSecret,
+      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' } as any
+    );
+
+    await ActivityLog.create({
+      userId: user._id,
+      userName: user.name,
+      userRole: user.role,
+      action: 'LOGIN',
+      module: 'Authentication',
+      details: 'Platform admin logged in',
+      ipAddress: req.ip
+    });
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Login successful',
+      data: {
+        token,
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          mobile: user.mobile,
+          role: user.role,
+          organizationId: user.organizationId,
+          branchId: user.branchId,
+          permissions: user.permissions,
+          status: user.status,
+          lastLogin: user.lastLogin
+        }
+      }
+    };
+
+    res.json(response);
+  } catch (error) {
+    console.error('Admin login error:', error);
     const response: ApiResponse = {
       success: false,
       message: 'Something went wrong during login. Please try again.'

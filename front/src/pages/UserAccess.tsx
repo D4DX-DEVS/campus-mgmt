@@ -10,6 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { DataTable } from '@/components/ui/data-table';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useBranches } from '@/hooks/useBranches';
+import { useOrganizations } from '@/hooks/useOrganizations';
 import { useUsers, useCreateUser, useUpdateUser, useDeleteUser, useResetPin, useApproveUser, useRejectUser } from '@/hooks/useUsers';
 import { User, UserRole, Permission } from '@/types';
 import { Plus, Edit, Trash2, Users, Shield, Smartphone, Eye, EyeOff, Loader2, KeyRound, CheckCircle, XCircle, Clock } from 'lucide-react';
@@ -47,6 +48,12 @@ const UserAccess = () => {
     (currentUser?.role === 'platform_admin' || currentUser?.role === 'org_admin')
   );
   
+  // Get organizations for platform_admin
+  const { data: organizationsResponse } = useOrganizations(
+    currentUser?.role === 'platform_admin'
+  );
+  const organizations = organizationsResponse?.data || [];
+
   const createUserMutation = useCreateUser();
   const updateUserMutation = useUpdateUser();
   const deleteUserMutation = useDeleteUser();
@@ -65,6 +72,7 @@ const UserAccess = () => {
     pin: '',
     role: 'staff' as UserRole,
     branchId: '', // Will be handled by backend for non-super admins
+    organizationId: '',
     status: 'active' as 'active' | 'inactive',
     permissions: [] as Permission[],
   });
@@ -93,7 +101,8 @@ const UserAccess = () => {
       mobile: '',
       pin: '',
       role: 'staff',
-      branchId: (currentUser?.role === 'platform_admin' || currentUser?.role === 'org_admin') ? '' : '', // Backend will handle branch assignment
+      branchId: '',
+      organizationId: '',
       status: 'active',
       permissions: [],
     });
@@ -187,12 +196,23 @@ const UserAccess = () => {
         return;
       }
 
+      // Validate that platform_admin selects an organization for non-platform roles
+      if (currentUser?.role === 'platform_admin' && formData.role !== 'platform_admin' && !formData.organizationId) {
+        toast({
+          title: 'Validation Error',
+          description: 'Please select an organization for this user.',
+          variant: 'destructive'
+        });
+        return;
+      }
+
       // Prepare user data - for non-super admins, don't include branchId (backend will handle it)
       const userData: any = {
         name: formData.name,
         email: formData.email,
         mobile: formData.mobile,
         role: formData.role,
+        ...(currentUser?.role === 'platform_admin' && formData.role !== 'platform_admin' && formData.organizationId && { organizationId: formData.organizationId }),
         ...((currentUser?.role === 'platform_admin' || currentUser?.role === 'org_admin') && (formData.role !== 'platform_admin' && formData.role !== 'org_admin') && formData.branchId && { branchId: formData.branchId }),
         permissions: formData.permissions.map((permission) => ({
           ...permission,
@@ -243,6 +263,7 @@ const UserAccess = () => {
       pin: '',
       role: user.role,
       branchId: branchIdValue,
+      organizationId: (user as any).organizationId?._id || (user as any).organizationId || '',
       status: user.status,
       permissions: (user.permissions || []).map((permission) => ({
         ...permission,
@@ -559,6 +580,27 @@ const UserAccess = () => {
                       </SelectContent>
                     </Select>
                   </div>
+                  {currentUser?.role === 'platform_admin' && formData.role !== 'platform_admin' && (
+                    <div className="space-y-2">
+                      <Label htmlFor="organizationId">Organization *</Label>
+                      <Select
+                        value={formData.organizationId}
+                        onValueChange={(value) => setFormData({ ...formData, organizationId: value })}
+                        required
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select an organization" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {organizations.map((org: any) => (
+                            <SelectItem key={org._id || org.id} value={org._id || org.id}>
+                              {org.name} ({org.code})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                   {(formData.role !== 'platform_admin' && formData.role !== 'org_admin') && (currentUser?.role === 'platform_admin' || currentUser?.role === 'org_admin') && (
                     <div className="space-y-2">
                       <Label htmlFor="branchId">Branch *</Label>

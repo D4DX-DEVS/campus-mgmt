@@ -21,6 +21,10 @@ export interface DomainBranding {
   organizationLogo: string | null;
   organizationCode?: string;
   tagline: string;
+  favicon?: string | null;
+  pageTitle?: string | null;
+  sidebarLogo?: string | null;
+  primaryColor?: string | null;
 }
 
 export const domainService = {

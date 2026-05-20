@@ -2,6 +2,7 @@ import express from 'express';
 import { Types } from 'mongoose';
 import { ReceiptConfig } from '../models/ReceiptConfig';
 import { Branch } from '../models/Branch';
+import { Organization } from '../models/Organization';
 import { authenticate, authorize } from '../middleware/auth';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 
@@ -138,10 +139,19 @@ router.get('/branch/:branchId', async (req: AuthenticatedRequest, res) => {
       return res.status(404).json(response);
     }
 
+    // Fallback: if no logo in receipt config, use org-level receiptLogo or main logo
+    const configData = config.toObject();
+    if (!configData.logo && configData.organizationId) {
+      const org = await Organization.findById(configData.organizationId).select('receiptLogo logo');
+      if (org) {
+        configData.logo = (org as any).receiptLogo || (org as any).logo || '';
+      }
+    }
+
     const response: ApiResponse = {
       success: true,
       message: 'Receipt configuration retrieved successfully',
-      data: config
+      data: configData
     };
 
     res.json(response);

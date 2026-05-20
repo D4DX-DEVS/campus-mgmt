@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOrgBranding } from '@/contexts/OrgBrandingContext';
 import { Button } from '@/components/ui/button';
@@ -13,8 +13,15 @@ const Login = () => {
   const [pin, setPin] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
-  const { branding } = useOrgBranding();
+  const { branding, resolveBySlug } = useOrgBranding();
   const navigate = useNavigate();
+  const { orgSlug } = useParams<{ orgSlug?: string }>();
+
+  useEffect(() => {
+    if (orgSlug) {
+      resolveBySlug(orgSlug);
+    }
+  }, [orgSlug]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,7 +29,18 @@ const Login = () => {
     
     const success = await login({ mobile, pin });
     if (success) {
-      navigate('/dashboard');
+      // Redirect platform_admin to organization management
+      const storedUser = localStorage.getItem('auth_user');
+      if (storedUser) {
+        const userData = JSON.parse(storedUser);
+        if (userData.role === 'platform_admin') {
+          navigate('/organization-management');
+        } else {
+          navigate('/dashboard');
+        }
+      } else {
+        navigate('/dashboard');
+      }
     }
     
     setIsLoading(false);

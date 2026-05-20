@@ -11,6 +11,13 @@ export interface IOrganization extends Document {
   status: 'active' | 'inactive';
   subscriptionPlan?: string;
   maxBranches?: number;
+  // Branding settings
+  favicon?: string;
+  pageTitle?: string;
+  tagline?: string;
+  sidebarLogo?: string;
+  receiptLogo?: string;
+  primaryColor?: string;
   // Business settings (defaults for all branches)
   taxId?: string;          // GST / Tax Registration Number
   taxLabel?: string;       // Label for the tax field (e.g. "GST", "VAT", "TRN")
@@ -64,6 +71,30 @@ const OrganizationSchema = new Schema<IOrganization>(
       trim: true
     },
     logo: {
+      type: String,
+      trim: true
+    },
+    favicon: {
+      type: String,
+      trim: true
+    },
+    pageTitle: {
+      type: String,
+      trim: true
+    },
+    tagline: {
+      type: String,
+      trim: true
+    },
+    sidebarLogo: {
+      type: String,
+      trim: true
+    },
+    receiptLogo: {
+      type: String,
+      trim: true
+    },
+    primaryColor: {
       type: String,
       trim: true
     },

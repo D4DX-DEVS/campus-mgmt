@@ -38,7 +38,6 @@ router.get('/resolve', async (req: express.Request, res: Response) => {
   });
 
   if (!mapping) {
-    // Return default/platform branding
     res.json({
       success: true,
       data: {
@@ -47,13 +46,17 @@ router.get('/resolve', async (req: express.Request, res: Response) => {
         organizationName: 'CampusWise',
         organizationLogo: null,
         tagline: 'Institution Management System',
+        favicon: null,
+        pageTitle: null,
+        sidebarLogo: null,
+        primaryColor: null,
       },
     });
     return;
   }
 
   const org = await Organization.findById(mapping.organizationId).select(
-    'name logo code address phone email website'
+    'name logo code address phone email website favicon pageTitle tagline sidebarLogo primaryColor'
   );
 
   if (!org || org.status === 'inactive') {
@@ -65,6 +68,10 @@ router.get('/resolve', async (req: express.Request, res: Response) => {
         organizationName: 'CampusWise',
         organizationLogo: null,
         tagline: 'Institution Management System',
+        favicon: null,
+        pageTitle: null,
+        sidebarLogo: null,
+        primaryColor: null,
       },
     });
     return;
@@ -78,7 +85,11 @@ router.get('/resolve', async (req: express.Request, res: Response) => {
       organizationName: org.name,
       organizationLogo: org.logo || null,
       organizationCode: org.code,
-      tagline: org.website || '',
+      tagline: (org as any).tagline || org.website || '',
+      favicon: (org as any).favicon || null,
+      pageTitle: (org as any).pageTitle || null,
+      sidebarLogo: (org as any).sidebarLogo || null,
+      primaryColor: (org as any).primaryColor || null,
     },
   });
 });
