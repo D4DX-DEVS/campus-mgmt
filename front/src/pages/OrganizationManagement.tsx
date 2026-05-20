@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useOrganizations, useCreateOrganization, useUpdateOrganization, useDeleteOrganization } from '@/hooks/useOrganizations';
-import { Plus, Search, Edit, Trash2, Building, Phone, Mail, Globe, Loader2, Settings2, Save, RefreshCw, Star, CheckCircle, AlertCircle, Clock, GitBranch, MapPin, Calendar } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Building, Phone, Mail, Globe, Loader2, Settings2, Save, RefreshCw, Star, CheckCircle, AlertCircle, Clock, GitBranch, MapPin, Calendar, Palette } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { Badge } from '@/components/ui/badge';
@@ -21,6 +21,7 @@ import { featureService } from '@/services/featureService';
 import { FeatureKey, FeatureRegistryItem, ALL_FEATURE_KEYS } from '@/types';
 import { domainService, DomainMapping } from '@/services/domainService';
 import { apiClient } from '@/lib/api';
+import { BrandingDialog } from '@/components/admin/BrandingDialog';
 
 const OrganizationManagement = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -79,6 +80,15 @@ const OrganizationManagement = () => {
     } finally {
       setFeatureSaving(false);
     }
+  };
+
+  // ── Branding Dialog State ──
+  const [brandingDialogOpen, setBrandingDialogOpen] = useState(false);
+  const [brandingOrg, setBrandingOrg] = useState<any>(null);
+
+  const openBrandingDialog = (org: any) => {
+    setBrandingOrg(org);
+    setBrandingDialogOpen(true);
   };
 
   // ── Domain Management Dialog State ──
@@ -893,6 +903,9 @@ const OrganizationManagement = () => {
                           </td>
                           <td className="p-4">
                             <div className="flex gap-1 justify-end">
+                              <Button size="sm" variant="outline" title="Branding" onClick={() => openBrandingDialog(org)}>
+                                <Palette className="w-4 h-4" />
+                              </Button>
                               <Button size="sm" variant="outline" title="Branches" onClick={() => openBranchDialog(org)}>
                                 <GitBranch className="w-4 h-4" />
                               </Button>
@@ -921,6 +934,14 @@ const OrganizationManagement = () => {
         </Card>
       </div>
       <ConfirmationComponent />
+
+      {/* Branding Dialog */}
+      <BrandingDialog
+        open={brandingDialogOpen}
+        onOpenChange={setBrandingDialogOpen}
+        organization={brandingOrg}
+        onSaved={() => {}}
+      />
 
       {/* Feature Settings Dialog */}
       <Dialog open={featureDialogOpen} onOpenChange={setFeatureDialogOpen}>

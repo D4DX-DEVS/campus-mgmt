@@ -282,7 +282,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   }, [user?.organizationId]);
 
   // Determine which logo/name to show: 1) domain branding, 2) user's org, 3) default
-  const displayLogo = branding.organizationLogo || orgLogo || null;
+  const displayLogo = branding.sidebarLogo || branding.organizationLogo || orgLogo || null;
   const displayName = branding.resolved ? branding.organizationName : (orgName || 'CampusWise');
 
   // Cmd+K keyboard shortcut
