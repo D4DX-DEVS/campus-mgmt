@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useOrganizations, useCreateOrganization, useUpdateOrganization, useDeleteOrganization } from '@/hooks/useOrganizations';
-import { Plus, Search, Edit, Trash2, Building, Phone, Mail, Globe, Loader2, Settings2, Save, RefreshCw, Star, CheckCircle, AlertCircle, Clock, GitBranch, MapPin, Calendar, Palette } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Building, Phone, Mail, Globe, Loader2, Settings2, Save, RefreshCw, Star, CheckCircle, AlertCircle, Clock, GitBranch, MapPin, Calendar, Palette, Copy, Link } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { Badge } from '@/components/ui/badge';
@@ -856,6 +856,7 @@ const OrganizationManagement = () => {
                       <tr className="border-b bg-muted/50">
                         <th className="text-left p-4 font-semibold">Organization</th>
                         <th className="text-left p-4 font-semibold">Code</th>
+                        <th className="text-left p-4 font-semibold">Login URL</th>
                         <th className="text-left p-4 font-semibold">Contact</th>
                         <th className="text-left p-4 font-semibold">Plan</th>
                         <th className="text-left p-4 font-semibold">Currency</th>
@@ -870,6 +871,24 @@ const OrganizationManagement = () => {
                           <td className="p-4 font-medium">{org.name}</td>
                           <td className="p-4">
                             <Badge variant="outline" className="font-mono">{org.code}</Badge>
+                          </td>
+                          <td className="p-4">
+                            <div className="flex items-center gap-1">
+                              <code className="text-xs bg-muted px-1.5 py-0.5 rounded text-muted-foreground">/org/{org.code.toLowerCase()}/login</code>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-6 w-6 p-0"
+                                title="Copy login URL"
+                                onClick={() => {
+                                  const url = `${window.location.origin}/org/${org.code.toLowerCase()}/login`;
+                                  navigator.clipboard.writeText(url);
+                                  toast({ title: 'Copied!', description: `Login URL for ${org.name} copied to clipboard` });
+                                }}
+                              >
+                                <Copy className="w-3 h-3" />
+                              </Button>
+                            </div>
                           </td>
                           <td className="p-4 text-sm">
                             <div className="space-y-1">

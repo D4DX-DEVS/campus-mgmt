@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useBranches, useCreateBranch, useUpdateBranch, useDeleteBranch } from '@/hooks/useBranches';
+import { useOrganizations } from '@/hooks/useOrganizations';
 import { useUsers } from '@/hooks/useUsers';
 import { Branch, FeatureKey, FeatureRegistryItem } from '@/types';
 import { Plus, Search, Edit, Trash2, Building, MapPin, Phone, Mail, User as UserIcon, Calendar, Loader2, Settings2, Save, Lock } from 'lucide-react';
@@ -97,6 +98,8 @@ const BranchManagement = () => {
   // API hooks
   const { data: branchesResponse, isLoading } = useBranches();
   const { data: usersResponse } = useUsers({ limit: 0 });
+  const { data: organizationsResponse } = useOrganizations(user?.role === 'platform_admin');
+  const organizations = organizationsResponse?.data || [];
   const createBranchMutation = useCreateBranch();
   const updateBranchMutation = useUpdateBranch();
   const deleteBranchMutation = useDeleteBranch();
@@ -113,6 +116,7 @@ const BranchManagement = () => {
     email: '',
     principalName: '',
     establishedDate: '',
+    organizationId: '',
     status: 'active' as 'active' | 'inactive',
     // Override fields (empty = inherit from organization)
     taxId: '',
@@ -137,6 +141,7 @@ const BranchManagement = () => {
       email: '',
       principalName: '',
       establishedDate: '',
+      organizationId: '',
       status: 'active',
       taxId: '',
       taxLabel: '',
@@ -172,6 +177,14 @@ const BranchManagement = () => {
     e.preventDefault();
     
     try {
+      if (user?.role === 'platform_admin' && !formData.organizationId) {
+        toast({
+          title: 'Validation Error',
+          description: 'Please select an organization for this branch.',
+          variant: 'destructive'
+        });
+        return;
+      }
       if (editingBranch) {
         await updateBranchMutation.mutateAsync({
           id: editingBranch._id,
@@ -204,6 +217,7 @@ const BranchManagement = () => {
       email: branch.email,
       principalName: branch.principalName || '',
       establishedDate: branch.establishedDate,
+      organizationId: branch.organizationId?._id || branch.organizationId?.id || branch.organizationId || '',
       status: branch.status,
       taxId: branch.taxId || '',
       taxLabel: branch.taxLabel || '',
@@ -329,8 +343,27 @@ const BranchManagement = () => {
                   {editingBranch ? 'Update branch information below.' : 'Fill in the details to create a new branch.'}
                 </p>
               </DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
+              <form onSubmit={handleSubmit} className="space-y-4">                {user?.role === 'platform_admin' && (
+                  <div className="space-y-2">
+                    <Label htmlFor="organizationId">Organization *</Label>
+                    <Select
+                      value={formData.organizationId}
+                      onValueChange={(value) => setFormData({ ...formData, organizationId: value })}
+                      required
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select an organization" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {organizations.map((org: any) => (
+                          <SelectItem key={org._id || org.id} value={org._id || org.id}>
+                            {org.name} ({org.code})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}                <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="name">Branch Name *</Label>
                     <Input

@@ -319,6 +319,35 @@ const UserAccess = () => {
     setFormData({ ...formData, permissions: updatedPermissions });
   };
 
+  const handleSelectAllPermissions = () => {
+    const allPermissions = availableModules.map(module => ({
+      module: normalizeModule(module.value),
+      actions: [...availableActions] as any[],
+    }));
+    setFormData({ ...formData, permissions: allPermissions });
+  };
+
+  const handleClearAllPermissions = () => {
+    setFormData({ ...formData, permissions: [] });
+  };
+
+  const handleSelectAllModulePermissions = (moduleValue: string) => {
+    const normalizedModule = normalizeModule(moduleValue);
+    const updatedPermissions = formData.permissions.filter(
+      p => normalizeModule(p.module) !== normalizedModule
+    );
+    updatedPermissions.push({ module: normalizedModule, actions: [...availableActions] as any[] });
+    setFormData({ ...formData, permissions: updatedPermissions });
+  };
+
+  const isModuleFullySelected = (moduleValue: string) => {
+    const normalizedModule = normalizeModule(moduleValue);
+    const modulePermission = formData.permissions.find(p => normalizeModule(p.module) === normalizedModule);
+    return modulePermission?.actions.length === availableActions.length;
+  };
+
+  const isAllSelected = availableModules.every(m => isModuleFullySelected(m.value));
+
   const hasPermission = (module: string, action: string) => {
     const normalizedModule = normalizeModule(module);
     const modulePermission = formData.permissions.find(p => normalizeModule(p.module) === normalizedModule);
@@ -585,7 +614,7 @@ const UserAccess = () => {
                       <Label htmlFor="organizationId">Organization *</Label>
                       <Select
                         value={formData.organizationId}
-                        onValueChange={(value) => setFormData({ ...formData, organizationId: value })}
+                        onValueChange={(value) => setFormData({ ...formData, organizationId: value, branchId: '' })}
                         required
                       >
                         <SelectTrigger>
@@ -617,16 +646,22 @@ const UserAccess = () => {
                             <SelectItem value="error" disabled>
                               Error loading branches
                             </SelectItem>
-                          ) : branches.filter(b => b.status === 'active').length === 0 ? (
+                          ) : branches
+                              .filter(b => b.status === 'active')
+                              .filter(b => !formData.organizationId || (b.organizationId === formData.organizationId || (b as any).organizationId?._id === formData.organizationId || (b as any).organizationId?.id === formData.organizationId))
+                              .length === 0 ? (
                             <SelectItem value="no-branches" disabled>
-                              {branchesLoading ? 'Loading branches...' : 'No active branches available'}
+                              {branchesLoading ? 'Loading branches...' : formData.organizationId ? 'No active branches for selected organization' : 'No active branches available'}
                             </SelectItem>
                           ) : (
-                            branches.filter(b => b.status === 'active').map(branch => (
-                              <SelectItem key={branch.id || branch._id} value={branch.id || branch._id}>
-                                {branch.name} ({branch.code})
-                              </SelectItem>
-                            ))
+                            branches
+                              .filter(b => b.status === 'active')
+                              .filter(b => !formData.organizationId || (b.organizationId === formData.organizationId || (b as any).organizationId?._id === formData.organizationId || (b as any).organizationId?.id === formData.organizationId))
+                              .map(branch => (
+                                <SelectItem key={branch.id || branch._id} value={branch.id || branch._id}>
+                                  {branch.name} ({branch.code})
+                                </SelectItem>
+                              ))
                           )}
                         </SelectContent>
                       </Select>
@@ -659,15 +694,39 @@ const UserAccess = () => {
 
                 {/* Permissions Section */}
                 <div className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <Shield className="w-5 h-5" />
-                    <Label className="text-base font-semibold">Module Permissions</Label>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Shield className="w-5 h-5" />
+                      <Label className="text-base font-semibold">Module Permissions</Label>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant={isAllSelected ? 'default' : 'outline'}
+                        size="sm"
+                        onClick={isAllSelected ? handleClearAllPermissions : handleSelectAllPermissions}
+                      >
+                        {isAllSelected ? 'Clear All' : 'Select All'}
+                      </Button>
+                    </div>
                   </div>
                   <div className="grid gap-4">
                     {availableModules.map((module) => (
                       <Card key={module.value} className="p-4">
                         <div className="flex items-center justify-between mb-3">
                           <h4 className="font-medium">{module.label}</h4>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 text-xs px-2"
+                            onClick={() => isModuleFullySelected(module.value)
+                              ? setFormData({ ...formData, permissions: formData.permissions.filter(p => normalizeModule(p.module) !== normalizeModule(module.value)) })
+                              : handleSelectAllModulePermissions(module.value)
+                            }
+                          >
+                            {isModuleFullySelected(module.value) ? 'Clear' : 'Select All'}
+                          </Button>
                         </div>
                         <div className="grid grid-cols-4 gap-4">
                           {availableActions.map(action => (
