@@ -25,11 +25,32 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Plus, Globe, Trash2, CheckCircle, AlertCircle, Clock, Star, RefreshCw, Search } from 'lucide-react';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
+  Plus,
+  Globe,
+  Trash2,
+  CheckCircle,
+  AlertCircle,
+  Clock,
+  Star,
+  RefreshCw,
+  Search,
+  Copy,
+  CheckCheck,
+  Zap,
+  ExternalLink,
+  Info,
+} from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { domainService, DomainMapping } from '@/services/domainService';
+import { domainService, DomainMapping, DomainConfig } from '@/services/domainService';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { ExportButton } from '@/components/ui/export-button';
 import { formatters } from '@/utils/exportUtils';
@@ -40,7 +61,12 @@ const DomainManagement = () => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [form, setForm] = useState({ domain: '', domainType: 'subdomain' as const, isPrimary: false });
+  const [subdomainPrefix, setSubdomainPrefix] = useState('');
+  const [customDomain, setCustomDomain] = useState('');
+  const [domainType, setDomainType] = useState<'subdomain' | 'custom'>('subdomain');
+  const [isPrimary, setIsPrimary] = useState(false);
+  const [copiedTarget, setCopiedTarget] = useState(false);
+  const [checkingStatusId, setCheckingStatusId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [filterType, setFilterType] = useState<string>('');
@@ -54,18 +80,71 @@ const DomainManagement = () => {
     queryFn: () => domainService.getDomains(),
   });
 
+  // Fetch domain config (CNAME target, base domain, auto-config state)
+  const { data: domainConfig } = useQuery<DomainConfig>({
+    queryKey: ['domain-config'],
+    queryFn: () => domainService.getConfig(),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const cnameTarget =
+    domainConfig?.cnameTarget ||
+    (import.meta.env.VITE_NETLIFY_URL || '').replace(/^https?:\/\//, '') ||
+    'campus-management-app.netlify.app';
+
+  const baseDomain = domainConfig?.baseDomain || '';
+  const dnsAutoConfigured = domainConfig?.dnsAutoConfigured ?? false;
+
+  const getFinalDomain = () => {
+    if (domainType === 'subdomain') {
+      const prefix = subdomainPrefix.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+      return baseDomain ? `${prefix}.${baseDomain}` : prefix;
+    }
+    return customDomain.trim().toLowerCase();
+  };
+
+  const handleCopyCname = () => {
+    navigator.clipboard.writeText(cnameTarget).then(() => {
+      setCopiedTarget(true);
+      setTimeout(() => setCopiedTarget(false), 2000);
+    });
+  };
+
   // Create mutation
   const createMutation = useMutation({
     mutationFn: domainService.createDomain,
-    onSuccess: () => {
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['domains'] });
       setDialogOpen(false);
-      setForm({ domain: '', domainType: 'subdomain', isPrimary: false });
-      toast({ title: 'Domain added successfully' });
+      setSubdomainPrefix('');
+      setCustomDomain('');
+      setIsPrimary(false);
+
+      const netlifyOk = result.netlify?.success;
+      const dnsStep = result.steps?.find((s) => s.step === 'dns_record');
+
+      if (!netlifyOk) {
+        toast({
+          title: 'Domain saved — Netlify registration failed',
+          description: result.netlify?.message || 'Could not register domain with Netlify. Use Verify to retry.',
+          variant: 'destructive',
+        });
+      } else if (dnsStep && !dnsStep.success) {
+        toast({
+          title: 'Domain saved — DNS auto-setup failed',
+          description: dnsStep.message || 'Could not create DNS record automatically. You may need to add it manually.',
+          variant: 'destructive',
+        });
+      } else {
+        toast({
+          title: 'Domain added successfully',
+          description: netlifyOk ? 'Registered with Netlify. SSL will be provisioned shortly.' : undefined,
+        });
+      }
     },
     onError: (err: any) => {
       toast({
-        title: 'Something went wrong while adding the domain. Please try again.',
+        title: 'Failed to add domain',
         description: err?.response?.data?.message || err.message,
         variant: 'destructive',
       });
@@ -80,7 +159,11 @@ const DomainManagement = () => {
       toast({ title: 'Domain removed' });
     },
     onError: (err: any) => {
-      toast({ title: 'Something went wrong while deleting. Please try again.', description: err?.response?.data?.message || err.message, variant: 'destructive' });
+      toast({
+        title: 'Failed to delete domain',
+        description: err?.response?.data?.message || err.message,
+        variant: 'destructive',
+      });
     },
   });
 
@@ -89,10 +172,23 @@ const DomainManagement = () => {
     mutationFn: domainService.verifyDomain,
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['domains'] });
+      const details = result.details;
+      const descParts: string[] = [];
+      if (details?.dnsMessage) descParts.push(details.dnsMessage);
+      if (!details?.netlifyRegistered && details?.netlifyMessage) {
+        descParts.push(`Netlify: ${details.netlifyMessage}`);
+      }
       toast({
         title: result.success ? 'Domain verified!' : 'Verification failed',
-        description: result.message,
+        description: descParts.join(' | ') || result.message,
         variant: result.success ? 'default' : 'destructive',
+      });
+    },
+    onError: (err: any) => {
+      toast({
+        title: 'Verification error',
+        description: err?.response?.data?.message || err.message,
+        variant: 'destructive',
       });
     },
   });
@@ -107,13 +203,39 @@ const DomainManagement = () => {
   });
 
   const handleCreate = () => {
-    if (!form.domain.trim()) return;
+    const finalDomain = getFinalDomain();
+    if (!finalDomain) return;
     createMutation.mutate({
-      domain: form.domain.trim(),
-      domainType: form.domainType,
+      domain: finalDomain,
+      domainType,
       organizationId: user?.organizationId,
-      isPrimary: form.isPrimary,
+      isPrimary,
     });
+  };
+
+  const handleCheckStatus = async (d: DomainMapping) => {
+    setCheckingStatusId(d._id);
+    try {
+      const status = await domainService.checkDomainStatus(d._id);
+      queryClient.invalidateQueries({ queryKey: ['domains'] });
+      const parts: string[] = [];
+      parts.push(status.dnsConfigured ? `DNS: ✓ ${status.dnsMessage}` : `DNS: ✗ ${status.dnsMessage}`);
+      parts.push(status.netlifyRegistered ? 'Netlify: registered' : 'Netlify: not registered');
+      parts.push(`SSL: ${status.sslStatus}`);
+      toast({
+        title: `Status: ${status.status}`,
+        description: parts.join(' | '),
+        variant: status.dnsConfigured && status.netlifyRegistered ? 'default' : 'destructive',
+      });
+    } catch (err: any) {
+      toast({
+        title: 'Status check failed',
+        description: err?.response?.data?.message || err.message,
+        variant: 'destructive',
+      });
+    } finally {
+      setCheckingStatusId(null);
+    }
   };
 
   const handleDelete = async (d: DomainMapping) => {
@@ -141,9 +263,9 @@ const DomainManagement = () => {
   };
 
   const getSslBadge = (ssl: string) => {
-    if (ssl === 'active') return <span className="text-xs text-green-600">SSL Active</span>;
-    if (ssl === 'error') return <span className="text-xs text-red-600">SSL Error</span>;
-    return <span className="text-xs text-yellow-600">SSL Pending</span>;
+    if (ssl === 'active') return <span className="text-xs text-green-600 font-medium">SSL ✓</span>;
+    if (ssl === 'error') return <span className="text-xs text-red-600 font-medium">SSL ✗</span>;
+    return <span className="text-xs text-yellow-600 font-medium">SSL ⏳</span>;
   };
 
   const getOrgName = (orgId: DomainMapping['organizationId']) => {
@@ -151,256 +273,379 @@ const DomainManagement = () => {
     return orgId;
   };
 
+  const isSubdomainWithAutoConfig =
+    domainType === 'subdomain' && dnsAutoConfigured && Boolean(baseDomain);
+
   return (
-    <AppLayout>
-      <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold">Domain Management</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Map custom domains or subdomains to {isPlatformAdmin ? 'organizations' : 'your organization'}
-            </p>
-          </div>
-          <Button onClick={() => setDialogOpen(true)}>
-            <Plus className="w-4 h-4 mr-2" />
-            Add Domain
-          </Button>
-        </div>
-
-        {/* Info card */}
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-          <h3 className="font-semibold text-blue-900 flex items-center gap-2">
-            <Globe className="w-4 h-4" />
-            How Domain Mapping Works
-          </h3>
-          <ol className="text-sm text-blue-800 mt-2 space-y-1 list-decimal list-inside">
-            <li><strong>Add</strong> your domain or subdomain here (e.g. <code>school.campuswise.in</code> or <code>myschool.edu</code>)</li>
-            <li>
-              <strong>Point DNS</strong> — In your DNS provider (e.g. Cloudflare), create a <strong>CNAME</strong> record
-              pointing to{' '}
-              <code className="bg-blue-100 px-1 rounded">
-                {import.meta.env.VITE_NETLIFY_URL || 'your-site.netlify.app'}
-              </code>
-              {!import.meta.env.VITE_NETLIFY_URL && (
-                <span className="text-orange-600 ml-1">(set <code>VITE_NETLIFY_URL</code> in env)</span>
-              )}
-            </li>
-            <li><strong>Verify</strong> — Click the <RefreshCw className="w-3 h-3 inline" /> verify button to confirm DNS and register with our hosting. SSL will be provisioned automatically.</li>
-            <li>Once verified, anyone accessing your domain will see your organization's branding and login page.</li>
-          </ol>
-          <p className="text-xs text-blue-600 mt-3">
-            <strong>Note:</strong> DNS changes may take up to 24 hours to propagate. SSL provisioning happens automatically after DNS is verified.
-          </p>
-        </div>
-
-        {/* Search + Filters + Export */}
-        <div className="flex items-center gap-4 flex-wrap">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-            <Input
-              placeholder="Search domains..."
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-          <Select value={filterType || '__all__'} onValueChange={v => setFilterType(v === '__all__' ? '' : v)}>
-            <SelectTrigger className="w-[150px]"><SelectValue placeholder="Type" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">All Types</SelectItem>
-              <SelectItem value="subdomain">Subdomain</SelectItem>
-              <SelectItem value="custom">Custom</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={filterStatus || '__all__'} onValueChange={v => setFilterStatus(v === '__all__' ? '' : v)}>
-            <SelectTrigger className="w-[150px]"><SelectValue placeholder="Status" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">All Status</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="pending_verification">Pending</SelectItem>
-              <SelectItem value="inactive">Inactive</SelectItem>
-            </SelectContent>
-          </Select>
-          <ExportButton
-            data={domains}
-            filename="domains"
-            columns={pageConfigurations.domains.exportColumns.map(col => ({
-              ...col,
-              formatter: col.formatter ? formatters[col.formatter] : undefined
-            }))}
-          />
-        </div>
-
-        {/* Domain table */}
-        {(() => {
-          const filteredDomains = domains.filter(d => {
-            const matchSearch = !searchTerm || d.domain.toLowerCase().includes(searchTerm.toLowerCase());
-            const matchStatus = !filterStatus || d.status === filterStatus;
-            const matchType = !filterType || d.domainType === filterType;
-            return matchSearch && matchStatus && matchType;
-          });
-
-          return (
-        <div className="border rounded-lg overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Domain</TableHead>
-                <TableHead>Type</TableHead>
-                {isPlatformAdmin && <TableHead>Organization</TableHead>}
-                <TableHead>Status</TableHead>
-                <TableHead>SSL</TableHead>
-                <TableHead>Primary</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isLoading ? (
-                <TableRow>
-                  <TableCell colSpan={isPlatformAdmin ? 7 : 6} className="text-center py-8 text-muted-foreground">
-                    Loading...
-                  </TableCell>
-                </TableRow>
-              ) : filteredDomains.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={isPlatformAdmin ? 7 : 6} className="text-center py-8 text-muted-foreground">
-                    No domains found.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filteredDomains.map((d) => (
-                  <TableRow key={d._id}>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Globe className="w-4 h-4 text-muted-foreground" />
-                        <span className="font-medium">{d.domain}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <span className={`text-xs px-2 py-0.5 rounded ${d.domainType === 'subdomain' ? 'bg-purple-50 text-purple-700' : 'bg-indigo-50 text-indigo-700'}`}>
-                        {d.domainType === 'subdomain' ? 'Subdomain' : 'Custom Domain'}
-                      </span>
-                    </TableCell>
-                    {isPlatformAdmin && <TableCell className="text-sm">{getOrgName(d.organizationId)}</TableCell>}
-                    <TableCell>{getStatusBadge(d.status)}</TableCell>
-                    <TableCell>{getSslBadge(d.sslStatus)}</TableCell>
-                    <TableCell>
-                      {d.isPrimary ? (
-                        <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />
-                      ) : (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-xs"
-                          onClick={() => setPrimaryMutation.mutate(d._id)}
-                        >
-                          Set Primary
-                        </Button>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => verifyMutation.mutate(d._id)}
-                          disabled={verifyMutation.isPending}
-                          title="Verify DNS"
-                        >
-                          <RefreshCw className={`w-4 h-4 ${verifyMutation.isPending ? 'animate-spin' : ''}`} />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-red-600 hover:text-red-700"
-                          onClick={() => handleDelete(d)}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
-          );
-        })()}
-      </div>
-
-      {/* Add Domain Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Add Domain Mapping</DialogTitle>
-            <DialogDescription>Map a domain or subdomain to your organization</DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleCreate();
-            }}
-            className="space-y-4"
-          >
-            <div className="space-y-2">
-              <Label>Domain Type</Label>
-              <Select
-                value={form.domainType}
-                onValueChange={(v) => setForm((f) => ({ ...f, domainType: v as 'subdomain' | 'custom' }))}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="subdomain">Subdomain (e.g. school.campuswise.in)</SelectItem>
-                  <SelectItem value="custom">Custom Domain (e.g. myschool.edu)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Domain</Label>
-              <Input
-                value={form.domain}
-                onChange={(e) => setForm((f) => ({ ...f, domain: e.target.value }))}
-                placeholder={
-                  form.domainType === 'subdomain'
-                    ? 'myschool.campuswise.in'
-                    : 'www.myschool.edu'
-                }
-              />
-              <p className="text-xs text-muted-foreground">
-                {form.domainType === 'subdomain'
-                  ? 'Enter the full subdomain (e.g. schoolname.campuswise.in)'
-                  : 'Enter your custom domain (e.g. admin.myschool.edu)'}
+    <TooltipProvider>
+      <AppLayout>
+        <div className="space-y-6">
+          <div className="flex justify-between items-center">
+            <div>
+              <h1 className="text-2xl font-bold">Domain Management</h1>
+              <p className="text-sm text-muted-foreground mt-1">
+                Map custom domains or subdomains to {isPlatformAdmin ? 'organizations' : 'your organization'}
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                id="isPrimary"
-                checked={form.isPrimary}
-                onChange={(e) => setForm((f) => ({ ...f, isPrimary: e.target.checked }))}
-                className="rounded border-gray-300"
-              />
-              <Label htmlFor="isPrimary" className="text-sm font-normal">
-                Set as primary domain
-              </Label>
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={!form.domain.trim() || createMutation.isPending}>
-                {createMutation.isPending ? 'Adding...' : 'Add Domain'}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+            <Button onClick={() => setDialogOpen(true)}>
+              <Plus className="w-4 h-4 mr-2" />
+              Add Domain
+            </Button>
+          </div>
 
-      <ConfirmationComponent />
-    </AppLayout>
+          {/* Info card */}
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 space-y-3">
+            <h3 className="font-semibold text-blue-900 flex items-center gap-2">
+              <Globe className="w-4 h-4" />
+              How Domain Mapping Works
+            </h3>
+
+            {/* Subdomain flow */}
+            <div>
+              <p className="text-sm font-medium text-blue-800 mb-1 flex items-center gap-1 flex-wrap">
+                <Zap className="w-3.5 h-3.5 text-blue-600" />
+                Subdomains under{' '}
+                <code className="bg-blue-100 px-1 rounded text-blue-900">{baseDomain || 'd4dx.co'}</code>
+                {dnsAutoConfigured ? (
+                  <span className="ml-1 text-xs bg-green-100 text-green-700 px-1.5 py-0.5 rounded">Auto-configured</span>
+                ) : (
+                  <span className="ml-1 text-xs bg-yellow-100 text-yellow-700 px-1.5 py-0.5 rounded">DNS Zone setup needed</span>
+                )}
+              </p>
+              <ol className="text-sm text-blue-800 space-y-0.5 list-decimal list-inside ml-1">
+                {dnsAutoConfigured ? (
+                  <>
+                    <li>Enter a prefix (e.g. <code className="bg-blue-100 px-1 rounded">school</code>) — domain becomes <code className="bg-blue-100 px-1 rounded">school.{baseDomain}</code></li>
+                    <li>DNS CNAME and Netlify alias are configured <strong>automatically</strong></li>
+                    <li>Domain goes live within minutes, SSL provisioned by Netlify</li>
+                  </>
+                ) : (
+                  <>
+                    <li>Add your subdomain (e.g. <code className="bg-blue-100 px-1 rounded">school.{baseDomain || 'd4dx.co'}</code>)</li>
+                    <li>Manually create a <strong>CNAME</strong> record pointing to <code className="bg-blue-100 px-1 rounded">{cnameTarget}</code></li>
+                    <li>Click Verify once DNS propagates</li>
+                  </>
+                )}
+              </ol>
+            </div>
+
+            {/* Custom domain flow */}
+            <div>
+              <p className="text-sm font-medium text-blue-800 mb-1 flex items-center gap-1">
+                <ExternalLink className="w-3.5 h-3.5 text-blue-600" />
+                Custom domains (e.g. <code className="bg-blue-100 px-1 rounded">myschool.edu</code>)
+              </p>
+              <ol className="text-sm text-blue-800 space-y-0.5 list-decimal list-inside ml-1">
+                <li>Add the full domain here</li>
+                <li>
+                  At your DNS provider, create a <strong>CNAME</strong> record pointing to{' '}
+                  <span className="inline-flex items-center gap-1">
+                    <code className="bg-blue-100 px-1 rounded text-blue-900">{cnameTarget}</code>
+                    <button
+                      onClick={handleCopyCname}
+                      className="text-blue-600 hover:text-blue-800"
+                      title="Copy CNAME target"
+                      type="button"
+                    >
+                      {copiedTarget ? <CheckCheck className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </span>
+                </li>
+                <li>Click <RefreshCw className="w-3 h-3 inline" /> Verify — DNS is checked and Netlify alias registered</li>
+                <li>SSL is provisioned automatically by Netlify within a few minutes</li>
+              </ol>
+            </div>
+
+            <p className="text-xs text-blue-600 flex items-center gap-1">
+              <Info className="w-3 h-3" />
+              DNS changes may take up to 24 hours to propagate globally.
+            </p>
+          </div>
+
+          {/* Search + Filters + Export */}
+          <div className="flex items-center gap-4 flex-wrap">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
+              <Input
+                placeholder="Search domains..."
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+            <Select value={filterType || '__all__'} onValueChange={v => setFilterType(v === '__all__' ? '' : v)}>
+              <SelectTrigger className="w-[150px]"><SelectValue placeholder="Type" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Types</SelectItem>
+                <SelectItem value="subdomain">Subdomain</SelectItem>
+                <SelectItem value="custom">Custom</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={filterStatus || '__all__'} onValueChange={v => setFilterStatus(v === '__all__' ? '' : v)}>
+              <SelectTrigger className="w-[150px]"><SelectValue placeholder="Status" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Status</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="pending_verification">Pending</SelectItem>
+                <SelectItem value="inactive">Inactive</SelectItem>
+              </SelectContent>
+            </Select>
+            <ExportButton
+              data={domains}
+              filename="domains"
+              columns={pageConfigurations.domains.exportColumns.map(col => ({
+                ...col,
+                formatter: col.formatter ? formatters[col.formatter] : undefined
+              }))}
+            />
+          </div>
+
+          {/* Domain table */}
+          {(() => {
+            const filteredDomains = domains.filter(d => {
+              const matchSearch = !searchTerm || d.domain.toLowerCase().includes(searchTerm.toLowerCase());
+              const matchStatus = !filterStatus || d.status === filterStatus;
+              const matchType = !filterType || d.domainType === filterType;
+              return matchSearch && matchStatus && matchType;
+            });
+
+            return (
+              <div className="border rounded-lg overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Domain</TableHead>
+                      <TableHead>Type</TableHead>
+                      {isPlatformAdmin && <TableHead>Organization</TableHead>}
+                      <TableHead>Status</TableHead>
+                      <TableHead>SSL</TableHead>
+                      <TableHead>Primary</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {isLoading ? (
+                      <TableRow>
+                        <TableCell colSpan={isPlatformAdmin ? 7 : 6} className="text-center py-8 text-muted-foreground">
+                          Loading...
+                        </TableCell>
+                      </TableRow>
+                    ) : filteredDomains.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={isPlatformAdmin ? 7 : 6} className="text-center py-8 text-muted-foreground">
+                          No domains found. Click &quot;Add Domain&quot; to get started.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      filteredDomains.map((d) => (
+                        <TableRow key={d._id}>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Globe className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                              <span className="font-medium">{d.domain}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <span className={`text-xs px-2 py-0.5 rounded ${d.domainType === 'subdomain' ? 'bg-purple-50 text-purple-700' : 'bg-indigo-50 text-indigo-700'}`}>
+                              {d.domainType === 'subdomain' ? 'Subdomain' : 'Custom Domain'}
+                            </span>
+                          </TableCell>
+                          {isPlatformAdmin && (
+                            <TableCell className="text-sm">{getOrgName(d.organizationId)}</TableCell>
+                          )}
+                          <TableCell>{getStatusBadge(d.status)}</TableCell>
+                          <TableCell>{getSslBadge(d.sslStatus)}</TableCell>
+                          <TableCell>
+                            {d.isPrimary ? (
+                              <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-xs"
+                                onClick={() => setPrimaryMutation.mutate(d._id)}
+                              >
+                                Set Primary
+                              </Button>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleCheckStatus(d)}
+                                    disabled={checkingStatusId === d._id}
+                                  >
+                                    <Info className={`w-4 h-4 ${checkingStatusId === d._id ? 'animate-pulse' : ''}`} />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Check DNS + Netlify + SSL status</TooltipContent>
+                              </Tooltip>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => verifyMutation.mutate(d._id)}
+                                    disabled={verifyMutation.isPending}
+                                  >
+                                    <RefreshCw className={`w-4 h-4 ${verifyMutation.isPending ? 'animate-spin' : ''}`} />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Verify DNS + register with Netlify</TooltipContent>
+                              </Tooltip>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-red-600 hover:text-red-700"
+                                onClick={() => handleDelete(d)}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            );
+          })()}
+        </div>
+
+        {/* Add Domain Dialog */}
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Add Domain Mapping</DialogTitle>
+              <DialogDescription>Map a domain or subdomain to your organization</DialogDescription>
+            </DialogHeader>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleCreate();
+              }}
+              className="space-y-4"
+            >
+              <div className="space-y-2">
+                <Label>Domain Type</Label>
+                <Select
+                  value={domainType}
+                  onValueChange={(v) => setDomainType(v as 'subdomain' | 'custom')}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="subdomain">
+                      Subdomain {baseDomain ? `(*.${baseDomain})` : ''}
+                    </SelectItem>
+                    <SelectItem value="custom">Custom Domain (e.g. myschool.edu)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {domainType === 'subdomain' ? (
+                <div className="space-y-2">
+                  <Label>Subdomain Prefix</Label>
+                  {baseDomain ? (
+                    <div className="flex items-center border rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-ring">
+                      <Input
+                        value={subdomainPrefix}
+                        onChange={(e) => setSubdomainPrefix(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                        placeholder="schoolname"
+                        className="border-0 focus-visible:ring-0 rounded-r-none"
+                      />
+                      <span className="bg-muted text-muted-foreground text-sm px-3 py-2 border-l whitespace-nowrap">
+                        .{baseDomain}
+                      </span>
+                    </div>
+                  ) : (
+                    <Input
+                      value={subdomainPrefix}
+                      onChange={(e) => setSubdomainPrefix(e.target.value)}
+                      placeholder="school.yourdomain.com"
+                    />
+                  )}
+                  {isSubdomainWithAutoConfig ? (
+                    <p className="text-xs text-green-700 flex items-center gap-1">
+                      <Zap className="w-3 h-3" />
+                      DNS CNAME will be created automatically — no manual setup needed
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      You will need to manually add a CNAME record at your DNS provider
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <Label>Custom Domain</Label>
+                  <Input
+                    value={customDomain}
+                    onChange={(e) => setCustomDomain(e.target.value)}
+                    placeholder="www.myschool.edu"
+                  />
+                  <div className="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-800 space-y-1.5">
+                    <p className="font-medium">DNS setup required after adding:</p>
+                    <p>Create a <strong>CNAME</strong> record at your DNS provider:</p>
+                    <div className="flex items-center gap-1.5 font-mono bg-amber-100 rounded px-2 py-1 flex-wrap">
+                      <span className="text-amber-900">{customDomain || 'yourdomain.com'}</span>
+                      <span className="text-amber-600">→</span>
+                      <span className="text-amber-900">{cnameTarget}</span>
+                      <button
+                        type="button"
+                        onClick={handleCopyCname}
+                        className="ml-auto text-amber-700 hover:text-amber-900"
+                        title="Copy CNAME target"
+                      >
+                        {copiedTarget ? <CheckCheck className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                    <p className="text-amber-600">Then click Verify in the table to activate.</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="isPrimary"
+                  checked={isPrimary}
+                  onChange={(e) => setIsPrimary(e.target.checked)}
+                  className="rounded border-gray-300"
+                />
+                <Label htmlFor="isPrimary" className="text-sm font-normal">
+                  Set as primary domain
+                </Label>
+              </div>
+
+              {getFinalDomain() && (
+                <p className="text-xs text-muted-foreground">
+                  Domain to be registered:{' '}
+                  <span className="font-mono text-foreground">{getFinalDomain()}</span>
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={!getFinalDomain() || createMutation.isPending}>
+                  {createMutation.isPending ? 'Adding...' : 'Add Domain'}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        <ConfirmationComponent />
+      </AppLayout>
+    </TooltipProvider>
   );
 };
 

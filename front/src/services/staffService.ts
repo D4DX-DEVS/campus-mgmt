@@ -11,6 +11,7 @@ export interface StaffQueryParams {
   status?: 'active' | 'inactive' | 'terminated' | 'resigned';
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
+  branchId?: string;
 }
 
 export interface StaffStats {

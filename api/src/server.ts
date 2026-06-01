@@ -10,6 +10,7 @@ import rateLimit from 'express-rate-limit';
 import 'express-async-errors';
 
 import { connectDB } from './config/database';
+import { netlifyService } from './services/netlifyService';
 import { errorHandler } from './middleware/errorHandler';
 import { notFound } from './middleware/notFound';
 
@@ -67,6 +68,15 @@ const PORT = process.env.PORT || 5001;
 
 // Connect to MongoDB
 connectDB();
+
+// Validate Netlify credentials on startup
+netlifyService.validateCredentials().then((result) => {
+  if (!result.valid) {
+    console.warn(`[Netlify] Configuration warning: ${result.reason}`);
+  } else {
+    console.log('[Netlify] Credentials validated successfully.');
+  }
+}).catch(() => { /* non-fatal */ });
 
 // Security middleware
 app.use(helmet());
