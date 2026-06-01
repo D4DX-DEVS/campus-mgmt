@@ -13,6 +13,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useClasses, useCreateClass, useUpdateClass, useDeleteClass } from '@/hooks/useClasses';
 import { useBranches } from '@/hooks/useBranches';
+import { useAcademicYears } from '@/hooks/useAcademicYears';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
 
@@ -27,8 +28,24 @@ const Classes = () => {
   const { user } = useAuth();
   const { confirm, ConfirmationComponent } = useConfirmation();
 
+  const [formData, setFormData] = useState({
+    name: '',
+    academicYear: '',
+    status: 'active' as 'active' | 'inactive',
+    branchId: '' as string,
+  });
+
   const { data: branchesResponse } = useBranches((user?.role === 'platform_admin' || user?.role === 'org_admin'));
   const branches = branchesResponse?.data || [];
+
+  // Determine which branch to load academic years for in the form
+  const isOrgOrPlatformAdmin = user?.role === 'platform_admin' || user?.role === 'org_admin';
+  const academicYearBranchId = isOrgOrPlatformAdmin ? formData.branchId : user?.branchId;
+  // Pass empty branchId to disable the query when no branch is selected for org/platform admins
+  const { data: academicYearsResponse } = useAcademicYears(
+    { branchId: academicYearBranchId || '', status: 'active' }
+  );
+  const academicYears = academicYearsResponse?.data || [];
   const getBranchName = (branchId: string) => {
     const branch = branches.find((b: any) => (b.id || b._id) === branchId);
     return branch ? branch.name : '';
@@ -58,17 +75,11 @@ const Classes = () => {
   const updateClassMutation = useUpdateClass();
   const deleteClassMutation = useDeleteClass();
 
-  const [formData, setFormData] = useState({
-    name: '',
-    academicYear: new Date().getFullYear().toString(),
-    status: 'active' as 'active' | 'inactive',
-    branchId: '' as string,
-  });
 
   const resetForm = () => {
     setFormData({
       name: '',
-      academicYear: new Date().getFullYear().toString(),
+      academicYear: '',
       status: 'active',
       branchId: '',
     });
@@ -93,6 +104,16 @@ const Classes = () => {
       toast({
         title: 'Error',
         description: 'Please select a branch',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    // Validate academic year
+    if (!formData.academicYear) {
+      toast({
+        title: 'Error',
+        description: 'Please select an academic year',
         variant: 'destructive',
       });
       return;
@@ -207,22 +228,12 @@ const Classes = () => {
                     required
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="academicYear">Academic Year *</Label>
-                  <Input
-                    id="academicYear"
-                    placeholder="e.g., 2024-25"
-                    value={formData.academicYear}
-                    onChange={e => setFormData({ ...formData, academicYear: e.target.value })}
-                    required
-                  />
-                </div>
                 {(user?.role === 'platform_admin' || user?.role === 'org_admin') && (
                   <div className="space-y-2">
                     <Label htmlFor="branchId">Branch {!editingClass && '*'}</Label>
                     <Select
                       value={formData.branchId}
-                      onValueChange={(value) => setFormData({ ...formData, branchId: value })}
+                      onValueChange={(value) => setFormData({ ...formData, branchId: value, academicYear: '' })}
                       required={!editingClass}
                     >
                       <SelectTrigger>
@@ -244,6 +255,39 @@ const Classes = () => {
                     </Select>
                   </div>
                 )}
+                <div className="space-y-2">
+                  <Label htmlFor="academicYear">Academic Year *</Label>
+                  {(isOrgOrPlatformAdmin ? formData.branchId : user?.branchId) ? (
+                    academicYears.length === 0 ? (
+                      <div className="flex items-center gap-2 text-sm text-amber-600 border border-amber-200 bg-amber-50 rounded-md px-3 py-2">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        No academic years added for this branch. Please add academic years first.
+                      </div>
+                    ) : (
+                      <Select
+                        value={formData.academicYear}
+                        onValueChange={(value) => setFormData({ ...formData, academicYear: value })}
+                        required
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select academic year" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {academicYears.map((ay) => (
+                            <SelectItem key={ay._id} value={ay.name}>
+                              {ay.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )
+                  ) : (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground border rounded-md px-3 py-2">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      {isOrgOrPlatformAdmin ? 'Select a branch first' : 'Branch not assigned'}
+                    </div>
+                  )}
+                </div>
                 <div className="space-y-2">
                   <Label htmlFor="status">Status</Label>
                   <Select

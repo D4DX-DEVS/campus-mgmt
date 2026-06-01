@@ -77,8 +77,9 @@ export const BrandingDialog = ({ open, onOpenChange, organization, onSaved }: Br
     formData.append('logo', file);
 
     const token = localStorage.getItem('auth_token');
+    const baseUrl = import.meta.env.VITE_API_URL || '/api';
     try {
-      const response = await fetch('/api/upload/logo', {
+      const response = await fetch(`${baseUrl}/upload/logo`, {
         method: 'POST',
         headers: { 'Authorization': token ? `Bearer ${token}` : '' },
         body: formData,

@@ -175,10 +175,22 @@ const DomainManagement = () => {
           </h3>
           <ol className="text-sm text-blue-800 mt-2 space-y-1 list-decimal list-inside">
             <li><strong>Add</strong> your domain or subdomain here (e.g. <code>school.campuswise.in</code> or <code>myschool.edu</code>)</li>
-            <li><strong>Point DNS</strong> — In Cloudflare (or your DNS provider), create a CNAME record pointing to <code>{window.location.hostname}</code></li>
-            <li><strong>Verify</strong> — Click verify to confirm DNS is configured correctly</li>
-            <li>Once verified, anyone accessing your domain will see your organization's branding and logo</li>
+            <li>
+              <strong>Point DNS</strong> — In your DNS provider (e.g. Cloudflare), create a <strong>CNAME</strong> record
+              pointing to{' '}
+              <code className="bg-blue-100 px-1 rounded">
+                {import.meta.env.VITE_NETLIFY_URL || 'your-site.netlify.app'}
+              </code>
+              {!import.meta.env.VITE_NETLIFY_URL && (
+                <span className="text-orange-600 ml-1">(set <code>VITE_NETLIFY_URL</code> in env)</span>
+              )}
+            </li>
+            <li><strong>Verify</strong> — Click the <RefreshCw className="w-3 h-3 inline" /> verify button to confirm DNS and register with our hosting. SSL will be provisioned automatically.</li>
+            <li>Once verified, anyone accessing your domain will see your organization's branding and login page.</li>
           </ol>
+          <p className="text-xs text-blue-600 mt-3">
+            <strong>Note:</strong> DNS changes may take up to 24 hours to propagate. SSL provisioning happens automatically after DNS is verified.
+          </p>
         </div>
 
         {/* Search + Filters + Export */}
