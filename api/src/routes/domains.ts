@@ -5,6 +5,7 @@ import { Organization } from '../models/Organization';
 import { authenticate, authorize } from '../middleware/auth';
 import { AuthenticatedRequest } from '../types';
 import { ActivityLog } from '../models/ActivityLog';
+import { netlifyService } from '../services/netlifyService';
 
 const router = express.Router();
 
@@ -160,6 +161,13 @@ router.post(
       createdBy: req.user!._id,
     });
 
+    // Register the domain as a Netlify alias so Netlify can serve and provision SSL for it.
+    const netlifyResult = await netlifyService.addDomainAlias(value.domain);
+    if (!netlifyResult.success) {
+      // Non-fatal — domain is saved in DB; admin can retry via Verify.
+      console.warn(`[Netlify] Could not register domain alias "${value.domain}": ${netlifyResult.message}`);
+    }
+
     await ActivityLog.create({
       action: 'create',
       module: 'domain-mapping',
@@ -170,7 +178,11 @@ router.post(
       organizationId: value.organizationId,
     });
 
-    res.status(201).json({ success: true, data: domain });
+    res.status(201).json({
+      success: true,
+      data: domain,
+      netlify: netlifyResult,
+    });
   }
 );
 
@@ -248,6 +260,11 @@ router.delete(
 
     await DomainMapping.findByIdAndDelete(req.params.id);
 
+    // Remove domain alias from Netlify
+    await netlifyService.removeDomainAlias(domain.domain).catch((err: any) =>
+      console.warn(`[Netlify] Could not remove domain alias "${domain.domain}": ${err.message}`)
+    );
+
     await ActivityLog.create({
       action: 'delete',
       module: 'domain-mapping',
@@ -290,14 +307,26 @@ router.post(
 
       await resolve(domain.domain);
 
+      // Ensure the domain is registered with Netlify (idempotent — safe to call again)
+      const netlifyResult = await netlifyService.addDomainAlias(domain.domain);
+      if (!netlifyResult.success) {
+        console.warn(`[Netlify] Could not register domain alias on verify "${domain.domain}": ${netlifyResult.message}`);
+      }
+
+      // SSL is considered active once DNS resolves and Netlify alias is registered.
+      // Netlify provisions SSL automatically within minutes after the alias is added.
+      const sslStatus = netlifyResult.success ? 'active' : 'pending';
+
       domain.status = 'active';
-      domain.sslStatus = 'active';
+      domain.sslStatus = sslStatus;
       domain.verifiedAt = new Date();
       await domain.save();
 
       res.json({
         success: true,
-        message: 'Domain verified successfully',
+        message: netlifyResult.success
+          ? 'Domain verified and registered with Netlify. SSL will be active within a few minutes.'
+          : `Domain DNS resolved but Netlify registration failed: ${netlifyResult.message}`,
         data: domain,
       });
     } catch (err: any) {

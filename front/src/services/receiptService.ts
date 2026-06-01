@@ -103,7 +103,8 @@ export const receiptService = {
 
     // Use fetch instead of axios for file uploads to avoid any header conflicts
     const token = localStorage.getItem('auth_token');
-    const response = await fetch('/api/upload/logo', {
+    const baseUrl = import.meta.env.VITE_API_URL || '/api';
+    const response = await fetch(`${baseUrl}/upload/logo`, {
       method: 'POST',
       headers: {
         'Authorization': token ? `Bearer ${token}` : '',
