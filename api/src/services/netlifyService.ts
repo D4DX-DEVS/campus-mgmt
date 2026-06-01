@@ -1,5 +1,5 @@
 /**
- * Netlify API service for managing domain aliases.
+ * Netlify API service for managing domain aliases and SSL.
  *
  * When a custom domain is added in the admin panel, Netlify must know about it
  * so it can serve the app on that domain and provision SSL automatically.
@@ -10,6 +10,12 @@
  */
 
 const NETLIFY_API = 'https://api.netlify.com/api/v1';
+
+export interface NetlifyResult {
+  success: boolean;
+  message: string;
+  code?: string; // 'NO_CREDS' | 'ALREADY_EXISTS' | 'API_ERROR'
+}
 
 function getCredentials(): { token: string; siteId: string } | null {
   const token = process.env.NETLIFY_TOKEN;
@@ -22,7 +28,10 @@ async function getSiteAliases(token: string, siteId: string): Promise<string[]> 
   const res = await fetch(`${NETLIFY_API}/sites/${siteId}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (!res.ok) throw new Error(`Netlify GET site failed: ${res.status}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error((body as any).message || `Netlify GET site failed with status ${res.status}`);
+  }
   const site = await res.json() as { domain_aliases?: string[] };
   return site.domain_aliases || [];
 }
@@ -38,7 +47,7 @@ async function updateSiteAliases(token: string, siteId: string, aliases: string[
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error((body as any).message || `Netlify PUT site failed: ${res.status}`);
+    throw new Error((body as any).message || `Netlify PUT site failed with status ${res.status}`);
   }
 }
 
@@ -47,11 +56,12 @@ export const netlifyService = {
    * Register a custom domain as an alias of the Netlify site.
    * Netlify will then serve the SPA on that domain and auto-provision SSL.
    */
-  async addDomainAlias(domain: string): Promise<{ success: boolean; message: string }> {
+  async addDomainAlias(domain: string): Promise<NetlifyResult> {
     const creds = getCredentials();
     if (!creds) {
       return {
         success: false,
+        code: 'NO_CREDS',
         message: 'Netlify credentials (NETLIFY_TOKEN / NETLIFY_SITE_ID) are not configured on the server.',
       };
     }
@@ -61,23 +71,23 @@ export const netlifyService = {
       const existing = await getSiteAliases(creds.token, creds.siteId);
 
       if (existing.includes(normalised)) {
-        return { success: true, message: 'Domain is already registered with Netlify.' };
+        return { success: true, code: 'ALREADY_EXISTS', message: 'Domain is already registered with Netlify.' };
       }
 
       await updateSiteAliases(creds.token, creds.siteId, [...existing, normalised]);
       return { success: true, message: 'Domain registered with Netlify. SSL will be provisioned shortly.' };
     } catch (err: any) {
-      return { success: false, message: err.message || 'Failed to register domain with Netlify.' };
+      return { success: false, code: 'API_ERROR', message: err.message || 'Failed to register domain with Netlify.' };
     }
   },
 
   /**
    * Remove a custom domain alias from the Netlify site.
    */
-  async removeDomainAlias(domain: string): Promise<{ success: boolean; message: string }> {
+  async removeDomainAlias(domain: string): Promise<NetlifyResult> {
     const creds = getCredentials();
     if (!creds) {
-      return { success: false, message: 'Netlify credentials not configured.' };
+      return { success: false, code: 'NO_CREDS', message: 'Netlify credentials not configured.' };
     }
 
     try {
@@ -92,15 +102,15 @@ export const netlifyService = {
       await updateSiteAliases(creds.token, creds.siteId, updated);
       return { success: true, message: 'Domain alias removed from Netlify.' };
     } catch (err: any) {
-      return { success: false, message: err.message || 'Failed to remove domain from Netlify.' };
+      return { success: false, code: 'API_ERROR', message: err.message || 'Failed to remove domain from Netlify.' };
     }
   },
 
   /**
-   * Check whether Netlify has provisioned SSL for the site.
-   * Returns 'active' | 'pending' | 'error'.
+   * Check if a specific domain has SSL provisioned by Netlify.
+   * Inspects the site certificate's covered domains list.
    */
-  async getSslStatus(): Promise<'active' | 'pending' | 'error'> {
+  async getDomainSslStatus(domain: string): Promise<'active' | 'pending' | 'error'> {
     const creds = getCredentials();
     if (!creds) return 'pending';
 
@@ -109,12 +119,61 @@ export const netlifyService = {
         headers: { Authorization: `Bearer ${creds.token}` },
       });
       if (!res.ok) return 'pending';
-      const ssl = await res.json();
-      if ((ssl as any).state === 'ok') return 'active';
-      if ((ssl as any).state === 'error') return 'error';
+      const ssl = await res.json() as any;
+      if (ssl.state === 'error') return 'error';
+      if (ssl.state === 'ok') {
+        const certDomains: string[] = ssl.domains || [];
+        const normalised = domain.toLowerCase().trim();
+        // Check exact match or wildcard match (e.g. *.d4dx.co covers school.d4dx.co)
+        const covered = certDomains.some((d) => {
+          if (d === normalised) return true;
+          if (d.startsWith('*.')) {
+            const base = d.slice(2);
+            return normalised.endsWith(`.${base}`);
+          }
+          return false;
+        });
+        return covered ? 'active' : 'pending';
+      }
       return 'pending';
     } catch {
       return 'pending';
+    }
+  },
+
+  /**
+   * Check if the domain is currently registered as a Netlify site alias.
+   */
+  async isDomainRegistered(domain: string): Promise<boolean> {
+    const creds = getCredentials();
+    if (!creds) return false;
+    try {
+      const aliases = await getSiteAliases(creds.token, creds.siteId);
+      return aliases.includes(domain.toLowerCase().trim());
+    } catch {
+      return false;
+    }
+  },
+
+  /**
+   * Validate Netlify credentials by making a test API call.
+   * Returns { valid: true } or { valid: false, reason: '...' }.
+   */
+  async validateCredentials(): Promise<{ valid: boolean; reason?: string }> {
+    const creds = getCredentials();
+    if (!creds) {
+      return { valid: false, reason: 'NETLIFY_TOKEN or NETLIFY_SITE_ID is not set in environment variables.' };
+    }
+    try {
+      const res = await fetch(`${NETLIFY_API}/sites/${creds.siteId}`, {
+        headers: { Authorization: `Bearer ${creds.token}` },
+      });
+      if (res.status === 401) return { valid: false, reason: 'NETLIFY_TOKEN is invalid or expired.' };
+      if (res.status === 404) return { valid: false, reason: 'NETLIFY_SITE_ID not found. Check site ID in Netlify settings.' };
+      if (!res.ok) return { valid: false, reason: `Netlify API returned status ${res.status}.` };
+      return { valid: true };
+    } catch (err: any) {
+      return { valid: false, reason: err.message || 'Could not reach Netlify API.' };
     }
   },
 

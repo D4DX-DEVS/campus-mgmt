@@ -22,10 +22,16 @@ import teacherAllocationService, { TeacherAllocationItem, CreateAllocationData }
 import { classesApi, Class } from '@/services/classes';
 import { staffService } from '@/services/staffService';
 import { subjectApi, Subject } from '@/services/subjectService';
+import { academicYearApi, AcademicYear } from '@/services/academicYearService';
+import { useAuth } from '@/contexts/AuthContext';
+import { useBranchContext } from '@/contexts/BranchContext';
 
 const TeacherAllocations = () => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const { selectedBranchId: globalBranchId, branches } = useBranchContext();
+  const isOrgAdmin = user?.role === 'org_admin' || user?.role === 'platform_admin';
 
   const [createOpen, setCreateOpen] = useState(false);
   const [filterClassId, setFilterClassId] = useState('');
@@ -34,19 +40,42 @@ const TeacherAllocations = () => {
   const [classes, setClasses] = useState<Class[]>([]);
   const [teachers, setTeachers] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [academicYearsList, setAcademicYearsList] = useState<AcademicYear[]>([]);
 
   // Form state
+  const [dialogBranchId, setDialogBranchId] = useState('');
   const [teacherId, setTeacherId] = useState('');
   const [classId, setClassId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [academicYear, setAcademicYear] = useState('');
   const [isClassTeacher, setIsClassTeacher] = useState(false);
 
+  // Initialize dialogBranchId when dialog opens
   useEffect(() => {
-    classesApi.getClasses({ limit: 100, status: 'active' }).then((r) => setClasses(r.data || [])).catch(() => {});
-    staffService.getStaff({ limit: 0, status: 'active' }).then((r: any) => setTeachers(r?.data || [])).catch(() => {});
+    if (createOpen) {
+      const initBranch = isOrgAdmin ? (globalBranchId || '') : (user?.branchId || '');
+      setDialogBranchId(initBranch);
+    }
+  }, [createOpen]);
+
+  // When dialogBranchId changes, fetch branch-filtered teachers and classes
+  useEffect(() => {
+    const branchParam = dialogBranchId ? { branchId: dialogBranchId } : {};
+    classesApi.getClasses({ limit: 100, status: 'active', ...branchParam }).then((r) => setClasses(r.data || [])).catch(() => {});
+    staffService.getStaff({ limit: 0, status: 'active', ...branchParam }).then((r: any) => setTeachers(r?.data || [])).catch(() => {});
     subjectApi.getAll({ limit: 0 }).then((r) => setSubjects(r.data || [])).catch(() => {});
-  }, []);
+  }, [dialogBranchId]);
+
+  // Fetch academic years for the selected dialog branch
+  useEffect(() => {
+    if (!dialogBranchId) {
+      setAcademicYearsList([]);
+      return;
+    }
+    academicYearApi.getAll({ branchId: dialogBranchId, status: 'active' })
+      .then((r) => setAcademicYearsList(r.data || []))
+      .catch(() => {});
+  }, [dialogBranchId]);
 
   const { data, isLoading } = useQuery({
     queryKey: ['teacher-allocations', filterClassId, filterAY],
@@ -105,8 +134,8 @@ const TeacherAllocations = () => {
     });
   };
 
-  // Get unique academic years from classes
-  const academicYears = [...new Set(classes.map((c) => c.academicYear).filter(Boolean))];
+  // Get unique academic years from existing allocations (for filter bar)
+  const filterAcademicYears = [...new Set(allocations.map((a) => a.academicYear).filter(Boolean))].sort();
 
   return (
     <AppLayout>
@@ -136,7 +165,7 @@ const TeacherAllocations = () => {
             <SelectTrigger className="w-[180px]"><SelectValue placeholder="All Years" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Years</SelectItem>
-              {academicYears.map((ay) => (
+              {filterAcademicYears.map((ay) => (
                 <SelectItem key={ay} value={ay}>{ay}</SelectItem>
               ))}
             </SelectContent>
@@ -195,6 +224,27 @@ const TeacherAllocations = () => {
               <DialogTitle>Assign Teacher to Class</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
+              {isOrgAdmin && (
+                <div>
+                  <Label>Branch *</Label>
+                  <Select
+                    value={dialogBranchId}
+                    onValueChange={(val) => {
+                      setDialogBranchId(val);
+                      setTeacherId('');
+                      setClassId('');
+                      setAcademicYear('');
+                    }}
+                  >
+                    <SelectTrigger><SelectValue placeholder="Select branch" /></SelectTrigger>
+                    <SelectContent>
+                      {branches.map((b) => (
+                        <SelectItem key={b._id || b.id} value={(b._id || b.id) as string}>{b.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               <div>
                 <Label>Teacher *</Label>
                 <Select value={teacherId} onValueChange={setTeacherId}>
@@ -234,8 +284,8 @@ const TeacherAllocations = () => {
                 <Select value={academicYear} onValueChange={setAcademicYear}>
                   <SelectTrigger><SelectValue placeholder="Select year" /></SelectTrigger>
                   <SelectContent>
-                    {academicYears.map((ay) => (
-                      <SelectItem key={ay} value={ay}>{ay}</SelectItem>
+                    {academicYearsList.map((ay) => (
+                      <SelectItem key={ay._id} value={ay.name}>{ay.name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

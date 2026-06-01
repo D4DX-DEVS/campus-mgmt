@@ -6,6 +6,7 @@ import { authenticate, authorize } from '../middleware/auth';
 import { AuthenticatedRequest } from '../types';
 import { ActivityLog } from '../models/ActivityLog';
 import { netlifyService } from '../services/netlifyService';
+import { netlifyDnsService } from '../services/netlifyDnsService';
 
 const router = express.Router();
 
@@ -95,6 +96,19 @@ router.get('/resolve', async (req: express.Request, res: Response) => {
   });
 });
 
+// ─── PUBLIC: Get CNAME target info ───────────────────────────────────
+// Frontend uses this to show the correct CNAME value in the setup guide
+router.get('/config', (_req: express.Request, res: Response) => {
+  res.json({
+    success: true,
+    data: {
+      cnameTarget: netlifyDnsService.getCnameTarget(),
+      baseDomain: netlifyDnsService.getBaseDomain(),
+      dnsAutoConfigured: netlifyDnsService.isConfigured(),
+    },
+  });
+});
+
 // ─── GET domains for an organization ────────────────────────────────
 router.get(
   '/',
@@ -144,7 +158,7 @@ router.post(
     // Check duplicate domain
     const existing = await DomainMapping.findOne({ domain: value.domain });
     if (existing) {
-      res.status(400).json({ success: false, message: 'This domain is already mapped to an organization' });
+      res.status(400).json({ success: false, message: 'This domain is already mapped to an organization.' });
       return;
     }
 
@@ -156,16 +170,40 @@ router.post(
       );
     }
 
-    const domain = await DomainMapping.create({
+    const domainDoc = await DomainMapping.create({
       ...value,
       createdBy: req.user!._id,
     });
 
-    // Register the domain as a Netlify alias so Netlify can serve and provision SSL for it.
+    const steps: Array<{ step: string; success: boolean; message: string }> = [];
+
+    // ── For subdomains under the base domain, auto-create DNS CNAME via Netlify DNS Zones
+    const isAutoSubdomain =
+      value.domainType === 'subdomain' &&
+      netlifyDnsService.isSubdomainOfBase(value.domain) &&
+      netlifyDnsService.isConfigured();
+
+    if (isAutoSubdomain) {
+      const dnsResult = await netlifyDnsService.createSubdomainRecord(value.domain);
+      steps.push({ step: 'dns_record', ...dnsResult });
+      if (!dnsResult.success) {
+        console.warn(`[NetlifyDNS] Could not create CNAME for "${value.domain}": ${dnsResult.message}`);
+      }
+    }
+
+    // Register domain alias in Netlify (so it serves the SPA on this domain + provisions SSL)
     const netlifyResult = await netlifyService.addDomainAlias(value.domain);
+    steps.push({ step: 'netlify_alias', ...netlifyResult });
     if (!netlifyResult.success) {
-      // Non-fatal — domain is saved in DB; admin can retry via Verify.
       console.warn(`[Netlify] Could not register domain alias "${value.domain}": ${netlifyResult.message}`);
+    }
+
+    // If fully automated (subdomain + DNS auto-configured), mark active immediately
+    if (isAutoSubdomain && steps.every((s) => s.success)) {
+      domainDoc.status = 'active';
+      domainDoc.sslStatus = 'pending'; // SSL takes a few minutes to provision
+      domainDoc.verifiedAt = new Date();
+      await domainDoc.save();
     }
 
     await ActivityLog.create({
@@ -180,8 +218,9 @@ router.post(
 
     res.status(201).json({
       success: true,
-      data: domain,
+      data: domainDoc,
       netlify: netlifyResult,
+      steps,
     });
   }
 );
@@ -198,8 +237,8 @@ router.put(
       return;
     }
 
-    const domain = await DomainMapping.findById(req.params.id);
-    if (!domain) {
+    const domainDoc = await DomainMapping.findById(req.params.id);
+    if (!domainDoc) {
       res.status(404).json({ success: false, message: 'Domain mapping was not found.' });
       return;
     }
@@ -207,7 +246,7 @@ router.put(
     // org_admin can only update their own org's domains
     if (
       req.user!.role === 'org_admin' &&
-      domain.organizationId.toString() !== req.user!.organizationId?.toString()
+      domainDoc.organizationId.toString() !== req.user!.organizationId?.toString()
     ) {
       res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
       return;
@@ -216,25 +255,25 @@ router.put(
     // If setting as primary, unset others
     if (value.isPrimary) {
       await DomainMapping.updateMany(
-        { organizationId: domain.organizationId, isPrimary: true, _id: { $ne: domain._id } },
+        { organizationId: domainDoc.organizationId, isPrimary: true, _id: { $ne: domainDoc._id } },
         { isPrimary: false }
       );
     }
 
-    Object.assign(domain, value);
-    await domain.save();
+    Object.assign(domainDoc, value);
+    await domainDoc.save();
 
     await ActivityLog.create({
       action: 'update',
       module: 'domain-mapping',
-      details: `Domain mapping "${domain.domain}" updated`,
+      details: `Domain mapping "${domainDoc.domain}" updated`,
       userId: req.user!._id,
       userName: req.user!.name,
       userRole: req.user!.role,
-      organizationId: domain.organizationId,
+      organizationId: domainDoc.organizationId,
     });
 
-    res.json({ success: true, data: domain });
+    res.json({ success: true, data: domainDoc });
   }
 );
 
@@ -244,15 +283,15 @@ router.delete(
   authenticate,
   authorize('platform_admin', 'org_admin'),
   async (req: AuthenticatedRequest, res: Response) => {
-    const domain = await DomainMapping.findById(req.params.id);
-    if (!domain) {
+    const domainDoc = await DomainMapping.findById(req.params.id);
+    if (!domainDoc) {
       res.status(404).json({ success: false, message: 'Domain mapping was not found.' });
       return;
     }
 
     if (
       req.user!.role === 'org_admin' &&
-      domain.organizationId.toString() !== req.user!.organizationId?.toString()
+      domainDoc.organizationId.toString() !== req.user!.organizationId?.toString()
     ) {
       res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
       return;
@@ -260,86 +299,277 @@ router.delete(
 
     await DomainMapping.findByIdAndDelete(req.params.id);
 
+    // Remove DNS record if this is an auto-managed subdomain
+    if (
+      domainDoc.domainType === 'subdomain' &&
+      netlifyDnsService.isSubdomainOfBase(domainDoc.domain) &&
+      netlifyDnsService.isConfigured()
+    ) {
+      await netlifyDnsService.removeSubdomainRecord(domainDoc.domain).catch((err: any) =>
+        console.warn(`[NetlifyDNS] Could not remove CNAME for "${domainDoc.domain}": ${err.message}`)
+      );
+    }
+
     // Remove domain alias from Netlify
-    await netlifyService.removeDomainAlias(domain.domain).catch((err: any) =>
-      console.warn(`[Netlify] Could not remove domain alias "${domain.domain}": ${err.message}`)
+    await netlifyService.removeDomainAlias(domainDoc.domain).catch((err: any) =>
+      console.warn(`[Netlify] Could not remove domain alias "${domainDoc.domain}": ${err.message}`)
     );
 
     await ActivityLog.create({
       action: 'delete',
       module: 'domain-mapping',
-      details: `Domain mapping "${domain.domain}" removed`,
+      details: `Domain mapping "${domainDoc.domain}" removed`,
       userId: req.user!._id,
       userName: req.user!.name,
       userRole: req.user!.role,
-      organizationId: domain.organizationId,
+      organizationId: domainDoc.organizationId,
     });
 
-    res.json({ success: true, message: 'Domain mapping deleted' });
+    res.json({ success: true, message: 'Domain mapping deleted.' });
   }
 );
 
-// ─── VERIFY domain (DNS check) ─────────────────────────────────────
+// ─── VERIFY domain (DNS check + Netlify registration) ───────────────
 router.post(
   '/:id/verify',
   authenticate,
   authorize('platform_admin', 'org_admin'),
   async (req: AuthenticatedRequest, res: Response) => {
-    const domain = await DomainMapping.findById(req.params.id);
-    if (!domain) {
+    const domainDoc = await DomainMapping.findById(req.params.id);
+    if (!domainDoc) {
       res.status(404).json({ success: false, message: 'Domain mapping was not found.' });
       return;
     }
 
     if (
       req.user!.role === 'org_admin' &&
-      domain.organizationId.toString() !== req.user!.organizationId?.toString()
+      domainDoc.organizationId.toString() !== req.user!.organizationId?.toString()
     ) {
       res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
       return;
     }
 
-    // Attempt DNS resolution check
+    const domainName = domainDoc.domain;
+    const cnameTarget = netlifyDnsService.getCnameTarget();
+    const isAutoSubdomain =
+      domainDoc.domainType === 'subdomain' &&
+      netlifyDnsService.isSubdomainOfBase(domainName) &&
+      netlifyDnsService.isConfigured();
+
     try {
       const dns = await import('dns');
       const { promisify } = await import('util');
-      const resolve = promisify(dns.resolve);
 
-      await resolve(domain.domain);
+      let dnsVerified = false;
+      let dnsMessage = '';
 
-      // Ensure the domain is registered with Netlify (idempotent — safe to call again)
-      const netlifyResult = await netlifyService.addDomainAlias(domain.domain);
-      if (!netlifyResult.success) {
-        console.warn(`[Netlify] Could not register domain alias on verify "${domain.domain}": ${netlifyResult.message}`);
+      if (isAutoSubdomain) {
+        // For auto-managed subdomains, check the Netlify DNS record directly
+        const recordStatus = await netlifyDnsService.getRecordStatus(domainName);
+        dnsVerified = recordStatus.exists;
+        dnsMessage = recordStatus.exists
+          ? `DNS record found: ${domainName} → ${recordStatus.value}`
+          : `DNS record not found in Netlify DNS. It may still be propagating.`;
+      } else {
+        // For custom domains, verify the CNAME points to the correct Netlify target
+        try {
+          const resolveCname = promisify(dns.resolveCname);
+          const cnameRecords = await resolveCname(domainName);
+          const normalTarget = cnameTarget.toLowerCase().replace(/\.$/, '');
+          const matched = cnameRecords.some(
+            (r) => r.toLowerCase().replace(/\.$/, '') === normalTarget
+          );
+          if (matched) {
+            dnsVerified = true;
+            dnsMessage = `CNAME verified: ${domainName} → ${cnameRecords[0]}`;
+          } else {
+            dnsVerified = false;
+            dnsMessage = cnameTarget
+              ? `CNAME points to "${cnameRecords[0]}" but should point to "${cnameTarget}". Update your DNS record.`
+              : `CNAME found (${cnameRecords[0]}) but NETLIFY_SITE_DOMAIN is not configured on the server.`;
+          }
+        } catch {
+          // CNAME lookup failed; try A-record as fallback for apex domains
+          try {
+            const resolve4 = promisify(dns.resolve4);
+            await resolve4(domainName);
+            dnsVerified = true;
+            dnsMessage = `Domain resolves via A record. Note: CNAME is preferred for Netlify domains.`;
+          } catch {
+            dnsVerified = false;
+            dnsMessage = cnameTarget
+              ? `DNS not resolving. Create a CNAME record: ${domainName} → ${cnameTarget}`
+              : `DNS not resolving. Ensure the domain points to your Netlify site.`;
+          }
+        }
       }
 
-      // SSL is considered active once DNS resolves and Netlify alias is registered.
-      // Netlify provisions SSL automatically within minutes after the alias is added.
-      const sslStatus = netlifyResult.success ? 'active' : 'pending';
+      if (!dnsVerified) {
+        domainDoc.status = 'pending_verification';
+        domainDoc.sslStatus = 'pending';
+        await domainDoc.save();
 
-      domain.status = 'active';
-      domain.sslStatus = sslStatus;
-      domain.verifiedAt = new Date();
-      await domain.save();
+        res.json({
+          success: false,
+          message: dnsMessage,
+          data: domainDoc,
+          details: {
+            dnsVerified: false,
+            netlifyRegistered: false,
+            sslStatus: 'pending',
+            cnameTarget,
+          },
+        });
+        return;
+      }
+
+      // DNS verified — ensure domain is registered with Netlify as a site alias
+      const netlifyResult = await netlifyService.addDomainAlias(domainName);
+      if (!netlifyResult.success) {
+        console.warn(`[Netlify] Could not register domain alias on verify "${domainName}": ${netlifyResult.message}`);
+      }
+
+      // Check SSL status for this specific domain
+      const sslStatus = await netlifyService.getDomainSslStatus(domainName);
+
+      domainDoc.status = 'active';
+      domainDoc.sslStatus = sslStatus;
+      domainDoc.verifiedAt = new Date();
+      await domainDoc.save();
+
+      const netlifyRegistered = netlifyResult.success || netlifyResult.code === 'ALREADY_EXISTS';
 
       res.json({
         success: true,
-        message: netlifyResult.success
+        message: netlifyRegistered
           ? 'Domain verified and registered with Netlify. SSL will be active within a few minutes.'
-          : `Domain DNS resolved but Netlify registration failed: ${netlifyResult.message}`,
-        data: domain,
+          : `DNS verified but Netlify registration failed: ${netlifyResult.message}`,
+        data: domainDoc,
+        details: {
+          dnsVerified: true,
+          dnsMessage,
+          netlifyRegistered,
+          netlifyMessage: netlifyResult.message,
+          sslStatus,
+          cnameTarget,
+        },
       });
     } catch (err: any) {
-      domain.status = 'pending_verification';
-      domain.sslStatus = 'pending';
-      await domain.save();
+      domainDoc.status = 'pending_verification';
+      domainDoc.sslStatus = 'pending';
+      await domainDoc.save();
 
       res.json({
         success: false,
-        message: 'Domain DNS verification failed. Please ensure the domain is pointed correctly.',
-        data: domain,
+        message: 'Domain verification failed. Please check your DNS configuration.',
+        data: domainDoc,
+        details: {
+          dnsVerified: false,
+          cnameTarget,
+          error: err.message,
+        },
       });
     }
+  }
+);
+
+// ─── GET real-time domain status ─────────────────────────────────────
+router.get(
+  '/:id/status',
+  authenticate,
+  authorize('platform_admin', 'org_admin'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const domainDoc = await DomainMapping.findById(req.params.id);
+    if (!domainDoc) {
+      res.status(404).json({ success: false, message: 'Domain mapping was not found.' });
+      return;
+    }
+
+    if (
+      req.user!.role === 'org_admin' &&
+      domainDoc.organizationId.toString() !== req.user!.organizationId?.toString()
+    ) {
+      res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
+      return;
+    }
+
+    const domainName = domainDoc.domain;
+    const cnameTarget = netlifyDnsService.getCnameTarget();
+    const isAutoSubdomain =
+      domainDoc.domainType === 'subdomain' &&
+      netlifyDnsService.isSubdomainOfBase(domainName) &&
+      netlifyDnsService.isConfigured();
+
+    // Check DNS
+    let dnsConfigured = false;
+    let dnsMessage = '';
+    try {
+      if (isAutoSubdomain) {
+        const recordStatus = await netlifyDnsService.getRecordStatus(domainName);
+        dnsConfigured = recordStatus.exists;
+        dnsMessage = recordStatus.exists
+          ? `CNAME → ${recordStatus.value}`
+          : 'DNS record not found in Netlify DNS';
+      } else {
+        const dns = await import('dns');
+        const { promisify } = await import('util');
+        const resolveCname = promisify(dns.resolveCname);
+        try {
+          const records = await resolveCname(domainName);
+          const normalTarget = cnameTarget.toLowerCase().replace(/\.$/, '');
+          dnsConfigured = records.some((r) => r.toLowerCase().replace(/\.$/, '') === normalTarget);
+          dnsMessage = dnsConfigured
+            ? `CNAME → ${records[0]}`
+            : `CNAME points to ${records[0]}, expected ${cnameTarget}`;
+        } catch {
+          const resolve4 = promisify(dns.resolve4);
+          try {
+            await resolve4(domainName);
+            dnsConfigured = true;
+            dnsMessage = 'Resolves via A record';
+          } catch {
+            dnsConfigured = false;
+            dnsMessage = 'Domain not resolving';
+          }
+        }
+      }
+    } catch {
+      dnsConfigured = false;
+      dnsMessage = 'DNS check failed';
+    }
+
+    // Check Netlify alias registration
+    const netlifyRegistered = await netlifyService.isDomainRegistered(domainName);
+
+    // Check SSL
+    const sslStatus = await netlifyService.getDomainSslStatus(domainName);
+
+    // Auto-update domain record if everything is now configured
+    if (dnsConfigured && netlifyRegistered && domainDoc.status !== 'active') {
+      domainDoc.status = 'active';
+      domainDoc.sslStatus = sslStatus;
+      domainDoc.verifiedAt = new Date();
+      await domainDoc.save();
+    } else if (sslStatus !== domainDoc.sslStatus) {
+      domainDoc.sslStatus = sslStatus;
+      await domainDoc.save();
+    }
+
+    res.json({
+      success: true,
+      data: {
+        domain: domainName,
+        domainType: domainDoc.domainType,
+        status: domainDoc.status,
+        dnsConfigured,
+        dnsMessage,
+        netlifyRegistered,
+        sslStatus,
+        cnameTarget,
+        isAutoManaged: isAutoSubdomain,
+        verifiedAt: domainDoc.verifiedAt,
+      },
+    });
   }
 );
 
