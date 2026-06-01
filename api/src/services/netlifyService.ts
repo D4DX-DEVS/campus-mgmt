@@ -23,8 +23,8 @@ async function getSiteAliases(token: string, siteId: string): Promise<string[]> 
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) throw new Error(`Netlify GET site failed: ${res.status}`);
-  const site = await res.json();
-  return (site.domain_aliases as string[]) || [];
+  const site = await res.json() as { domain_aliases?: string[] };
+  return site.domain_aliases || [];
 }
 
 async function updateSiteAliases(token: string, siteId: string, aliases: string[]): Promise<void> {
