@@ -103,6 +103,7 @@ router.post('/login', validate(loginSchema), async (req, res) => {
           organizationId: user.organizationId,
           branchId: user.branchId,
           studentId: (user as any).studentId || undefined,
+          linkedStudentIds: (user as any).linkedStudentIds || [],
           permissions: user.permissions,
           status: user.status,
           lastLogin: user.lastLogin

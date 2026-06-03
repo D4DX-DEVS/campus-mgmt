@@ -1,6 +1,6 @@
 import { Request } from 'express';
 
-export type UserRole = 'platform_admin' | 'org_admin' | 'branch_admin' | 'accountant' | 'teacher' | 'staff' | 'student';
+export type UserRole = 'platform_admin' | 'org_admin' | 'branch_admin' | 'accountant' | 'teacher' | 'staff' | 'student' | 'parent';
 
 export interface IOrganization {
   _id: string;
@@ -33,6 +33,8 @@ export interface IUser {
   status: 'active' | 'inactive';
   approvalStatus?: 'pending' | 'approved' | 'rejected';
   staffId?: string;
+  linkedStudentIds?: string[];
+  deviceTokens?: string[];
   createdAt: Date;
   lastLogin?: Date;
   comparePin(pin: string): Promise<boolean>;
