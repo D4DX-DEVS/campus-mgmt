@@ -263,12 +263,14 @@ function FeeItemSelector({
       {Object.entries(grouped).map(([typeName, typeFees]) => {
         const isTransport = !!typeFees[0] && isTransportFee(typeFees[0]);
         const controlId = typeFees[0]?._id;
+        // Simple transport: single fee with no distance group — treat like a regular fee
+        const isSimpleTransport = isTransport && typeFees.length === 1 && !typeFees[0].transportDistanceGroup;
 
         return (
           <div key={typeName} className="space-y-2">
             <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{typeName}</h4>
 
-            {isTransport && controlId ? (
+            {isTransport && !isSimpleTransport && controlId ? (
               <div className="rounded-lg border p-3 space-y-2">
                 <div className="flex items-start gap-3">
                   <Checkbox
@@ -329,7 +331,14 @@ function FeeItemSelector({
                         id={`f-${student._id}-${fee._id}`}
                         checked={isPaid || selectedFeeIds.includes(fee._id)}
                         disabled={isPaid}
-                        onCheckedChange={() => !isPaid && onToggleFee(fee._id)}
+                        onCheckedChange={() => {
+                          if (isPaid) return;
+                          onToggleFee(fee._id);
+                          // Auto-set transport group for simple transport (no distance group)
+                          if (isSimpleTransport && !selectedFeeIds.includes(fee._id)) {
+                            onDistanceGroupChange(fee._id, fee._id);
+                          }
+                        }}
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
@@ -953,11 +962,26 @@ const Fees = () => {
 
   const handleQSelectRegular = () => {
     const regularIds = qFees.filter((f) => !isTransportFee(f)).map((f) => f._id);
+
+    // Auto-include simple transport fees (single fee per type, no distance group)
+    const transportFeeGroups = groupFeesByType(qFees.filter(isTransportFee));
+    const simpleTransportIds: string[] = [];
+    const autoTransportGroups: Record<string, string> = {};
+    Object.values(transportFeeGroups).forEach((typeFees) => {
+      if (typeFees.length === 1 && !typeFees[0].transportDistanceGroup) {
+        simpleTransportIds.push(typeFees[0]._id);
+        autoTransportGroups[typeFees[0]._id] = typeFees[0]._id;
+      }
+    });
+
     const transportIds = qSelectedFeeIds.filter((id) => {
       const f = qFees.find((x) => x._id === id);
       return f ? isTransportFee(f) : false;
     });
-    setQSelectedFeeIds([...new Set([...regularIds, ...transportIds])]);
+    setQSelectedFeeIds([...new Set([...regularIds, ...simpleTransportIds, ...transportIds])]);
+    if (Object.keys(autoTransportGroups).length > 0) {
+      setQTransportGroups((prev) => ({ ...prev, ...autoTransportGroups }));
+    }
   };
 
   const openQuickWizard = (step: QuickCollectStep = 'student') => {
@@ -2331,6 +2355,15 @@ const Fees = () => {
                           ));
                         }}
                         onSelectRegular={() => {
+                          const transportFeeGroups = groupFeesByType(fees.filter(isTransportFee));
+                          const simpleTransportIds: string[] = [];
+                          const autoTransportGroups: Record<string, string> = {};
+                          Object.values(transportFeeGroups).forEach((typeFees) => {
+                            if (typeFees.length === 1 && !typeFees[0].transportDistanceGroup) {
+                              simpleTransportIds.push(typeFees[0]._id);
+                              autoTransportGroups[typeFees[0]._id] = typeFees[0]._id;
+                            }
+                          });
                           setBSelections((p) => p.map((x) => {
                             if (x.student._id !== sel.student._id) return x;
                             const regularIds = fees.filter((f) => !isTransportFee(f)).map((f) => f._id);
@@ -2338,7 +2371,11 @@ const Fees = () => {
                               const fee = fees.find((f) => f._id === id);
                               return fee ? isTransportFee(fee) : false;
                             });
-                            return { ...x, selectedFeeIds: [...new Set([...regularIds, ...transportIds])] };
+                            return {
+                              ...x,
+                              selectedFeeIds: [...new Set([...regularIds, ...simpleTransportIds, ...transportIds])],
+                              transportGroups: { ...x.transportGroups, ...autoTransportGroups },
+                            };
                           }));
                         }}
                         onClearAll={() => {
