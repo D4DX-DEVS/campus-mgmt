@@ -34,7 +34,7 @@ function getTransport(): nodemailer.Transporter {
 export async function sendEmail(to: string, subject: string, body: string): Promise<SendResult> {
   if (!isEmailConfigured()) return { ok: false, error: 'Email is not configured on the server.' };
   try {
-    const from = process.env.SMTP_FROM || process.env.SMTP_USER;
+    const from = process.env.SMTP_FROM || process.env.SMTP_FROM_EMAIL || process.env.FROM_EMAIL || process.env.SMTP_USER;
     const isHtml = /<[a-z][\s\S]*>/i.test(body);
     const info = await getTransport().sendMail({
       from,
