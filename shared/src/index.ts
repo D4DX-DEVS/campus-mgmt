@@ -27,3 +27,9 @@ export type { ISharedContactMessage } from './models/ContactMessage';
 
 export { DomainMapping } from './models/DomainMapping';
 export type { ISharedDomainMapping } from './models/DomainMapping';
+
+export { Form } from './models/Form';
+export type { ISharedForm, ISharedFormField, ISharedFormFieldOption } from './models/Form';
+
+export { FormResponse } from './models/FormResponse';
+export type { ISharedFormResponse } from './models/FormResponse';
