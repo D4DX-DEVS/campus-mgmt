@@ -7,6 +7,10 @@ const nextConfig = {
     serverActions: {
       bodySizeLimit: "10mb",
     },
+    // Allow importing the shared Mongoose models package from ../shared.
+    externalDir: true,
+    // Keep mongoose as a runtime dependency instead of bundling it (native deps).
+    serverComponentsExternalPackages: ["mongoose"],
   },
   images: {
     remotePatterns: [

@@ -7,6 +7,7 @@ import {
   SITE_DESCRIPTION,
   SITE_KEYWORDS,
 } from "@/lib/seo";
+import { getOrgContext, themeVarsToCss } from "@/lib/org";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -20,67 +21,73 @@ const playfair = Playfair_Display({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
-  title: {
-    default: "Zenithia Global School — Excellence, Leadership & Success",
-    template: "%s | Zenithia Global School",
-  },
-  description: SITE_DESCRIPTION,
-  keywords: SITE_KEYWORDS,
-  applicationName: SITE_NAME,
-  authors: [{ name: SITE_NAME }],
-  creator: SITE_NAME,
-  publisher: SITE_NAME,
-  alternates: { canonical: "/" },
-  openGraph: {
-    type: "website",
-    siteName: SITE_NAME,
-    title: "Zenithia Global School — Excellence, Leadership & Success",
-    description: SITE_DESCRIPTION,
-    url: SITE_URL,
-    locale: "en_IN",
-    images: [
-      {
-        url: "/brand/banner-1.png",
-        width: 1200,
-        height: 630,
-        alt: SITE_NAME,
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Zenithia Global School — Excellence, Leadership & Success",
-    description: SITE_DESCRIPTION,
-    images: ["/brand/banner-1.png"],
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
+export async function generateMetadata(): Promise<Metadata> {
+  const { branding } = await getOrgContext();
+  const title = branding.pageTitle || `${branding.name}`;
+  const description = branding.metaDescription || SITE_DESCRIPTION;
+  const ogImage = branding.ogImage || "/brand/banner-1.png";
+  const favicon = branding.favicon || "/icon.png";
+
+  return {
+    metadataBase: new URL(SITE_URL),
+    title: {
+      default: title,
+      template: `%s | ${branding.name}`,
+    },
+    description,
+    keywords: SITE_KEYWORDS,
+    applicationName: branding.name || SITE_NAME,
+    authors: [{ name: branding.name || SITE_NAME }],
+    creator: branding.name || SITE_NAME,
+    publisher: branding.name || SITE_NAME,
+    alternates: { canonical: "/" },
+    openGraph: {
+      type: "website",
+      siteName: branding.name || SITE_NAME,
+      title,
+      description,
+      url: SITE_URL,
+      locale: "en_IN",
+      images: [{ url: ogImage, width: 1200, height: 630, alt: branding.name }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImage],
+    },
+    robots: {
       index: true,
       follow: true,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-      "max-video-preview": -1,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+        "max-video-preview": -1,
+      },
     },
-  },
-  icons: {
-    icon: "/icon.png",
-    shortcut: "/icon.png",
-    apple: "/icon.png",
-  },
-  category: "education",
-};
+    icons: {
+      icon: favicon,
+      shortcut: favicon,
+      apple: favicon,
+    },
+    category: "education",
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const { themeVars } = await getOrgContext();
   return (
     <html lang="en" className={`${inter.variable} ${playfair.variable}`}>
+      <head>
+        {/* Per-organization theme tokens (override the globals.css defaults). */}
+        <style dangerouslySetInnerHTML={{ __html: themeVarsToCss(themeVars) }} />
+      </head>
       <body>{children}</body>
     </html>
   );
