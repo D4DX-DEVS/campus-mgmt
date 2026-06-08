@@ -98,6 +98,15 @@ import Signatories from './pages/Signatories';
 import HomeworkManagement from './pages/HomeworkManagement';
 import MyHomework from './pages/MyHomework';
 import TeacherAllocations from './pages/TeacherAllocations';
+// Operations modules
+import Admissions from './pages/Admissions';
+import AcademicCalendar from './pages/AcademicCalendar';
+import Hostel from './pages/Hostel';
+import HealthRecords from './pages/HealthRecords';
+import Inventory from './pages/Inventory';
+import Discipline from './pages/Discipline';
+import Communication from './pages/Communication';
+import ParentPortal from './pages/ParentPortal';
 
 const queryClient = new QueryClient();
 
@@ -829,6 +838,71 @@ const App = () => (
               element={
                 <ProtectedRoute access={{ roles: ['student'] }}>
                   <MyFees />
+                </ProtectedRoute>
+              }
+            />
+            {/* Operations Modules */}
+            <Route
+              path="/admissions"
+              element={
+                <ProtectedRoute access={{ module: 'admissions' }}>
+                  <Admissions />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/academic-calendar"
+              element={
+                <ProtectedRoute access={{ module: 'calendar' }}>
+                  <AcademicCalendar />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/hostel"
+              element={
+                <ProtectedRoute access={{ module: 'hostel' }}>
+                  <Hostel />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/health"
+              element={
+                <ProtectedRoute access={{ module: 'health' }}>
+                  <HealthRecords />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/inventory"
+              element={
+                <ProtectedRoute access={{ module: 'inventory' }}>
+                  <Inventory />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/discipline"
+              element={
+                <ProtectedRoute access={{ module: 'discipline' }}>
+                  <Discipline />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/communication"
+              element={
+                <ProtectedRoute access={{ module: 'communication' }}>
+                  <Communication />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/parent"
+              element={
+                <ProtectedRoute access={{ roles: ['parent'] }}>
+                  <ParentPortal />
                 </ProtectedRoute>
               }
             />

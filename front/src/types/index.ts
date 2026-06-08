@@ -1,4 +1,4 @@
-export type UserRole = 'platform_admin' | 'org_admin' | 'branch_admin' | 'accountant' | 'teacher' | 'staff' | 'student';
+export type UserRole = 'platform_admin' | 'org_admin' | 'branch_admin' | 'accountant' | 'teacher' | 'staff' | 'student' | 'parent';
 
 export interface Organization {
   id: string;
@@ -29,6 +29,7 @@ export interface User {
   branchId?: string;
   permissions: Permission[];
   studentId?: string;
+  linkedStudentIds?: string[];
   staffId?: string;
   status: 'active' | 'inactive';
   approvalStatus?: 'pending' | 'approved' | 'rejected';

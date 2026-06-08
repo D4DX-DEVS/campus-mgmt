@@ -91,6 +91,14 @@ import {
   Mail,
   Quote,
   Check,
+  UserPlus,
+  CalendarDays,
+  BedDouble,
+  HeartPulse,
+  Package,
+  ShieldAlert,
+  MessageCircle,
+  Baby,
 } from 'lucide-react';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -290,6 +298,24 @@ const adminItems: MenuItem[] = [
   { icon: UserCog, label: 'User Access', path: '/user-access', permission: { roles: ['branch_admin'] } },
 ];
 
+// ── OPERATIONS (campus operations modules) ───────────────────────────
+
+const operationsItems: MenuItem[] = [
+  { icon: UserPlus, label: 'Admissions', path: '/admissions', permission: { module: 'admissions' } },
+  { icon: CalendarDays, label: 'Academic Calendar', path: '/academic-calendar', permission: { module: 'calendar' } },
+  { icon: BedDouble, label: 'Hostel', path: '/hostel', permission: { module: 'hostel' } },
+  { icon: HeartPulse, label: 'Health Records', path: '/health', permission: { module: 'health' } },
+  { icon: Package, label: 'Inventory & Assets', path: '/inventory', permission: { module: 'inventory' } },
+  { icon: ShieldAlert, label: 'Discipline', path: '/discipline', permission: { module: 'discipline' } },
+  { icon: MessageCircle, label: 'Communication', path: '/communication', permission: { module: 'communication' } },
+];
+
+// ── PARENT SELF-SERVICE ──────────────────────────────────────────────
+
+const parentItems: MenuItem[] = [
+  { icon: Baby, label: 'My Children', path: '/parent', permission: { roles: ['parent'] } },
+];
+
 // ─── COMPONENT ──────────────────────────────────────────────────────
 
 export const AppLayout = ({ children }: AppLayoutProps) => {
@@ -309,6 +335,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   const [isAccountingOpen, setIsAccountingOpen] = useState(() => getStoredBoolean('sidebar:accounting', false));
   const [isReportsOpen, setIsReportsOpen] = useState(() => getStoredBoolean('sidebar:reports', false));
   const [isAdminOpen, setIsAdminOpen] = useState(() => getStoredBoolean('sidebar:admin', false));
+  const [isOperationsOpen, setIsOperationsOpen] = useState(() => getStoredBoolean('sidebar:operations', false));
   const [isDesignStudioOpen, setIsDesignStudioOpen] = useState(() => getStoredBoolean('sidebar:designStudio', false));
   const [isWebsiteOpen, setIsWebsiteOpen] = useState(() => getStoredBoolean('sidebar:website', false));  const [isLmsOpen, setIsLmsOpen] = useState(() => getStoredBoolean('sidebar:lms', false));
   const [isStudentSelfOpen, setIsStudentSelfOpen] = useState(() => getStoredBoolean('sidebar:studentSelf', false));
@@ -396,6 +423,9 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
     if (reportsItems.some((i) => i.path === path) && !isReportsOpen) {
       setIsReportsOpen(true); setStoredBoolean('sidebar:reports', true);
     }
+    if (operationsItems.some((i) => i.path === path) && !isOperationsOpen) {
+      setIsOperationsOpen(true); setStoredBoolean('sidebar:operations', true);
+    }
     if (adminItems.some((i) => i.path === path) && !isAdminOpen) {
       setIsAdminOpen(true); setStoredBoolean('sidebar:admin', true);
     }
@@ -442,6 +472,8 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   const filteredAccountingItems = useMemo(() => filterMenuItems(accountingItems), [user, isModuleEnabled]);
   const filteredReportsItems = useMemo(() => filterMenuItems(reportsItems), [user, isModuleEnabled]);
   const filteredAdminItems = useMemo(() => filterMenuItems(adminItems), [user, isModuleEnabled]);
+  const filteredOperationsItems = useMemo(() => filterMenuItems(operationsItems), [user, isModuleEnabled]);
+  const filteredParentItems = useMemo(() => filterMenuItems(parentItems), [user, isModuleEnabled]);
   const filteredDesignStudioItems = useMemo(() => filterMenuItems(designStudioItems), [user, isModuleEnabled]);
   const filteredWebsiteItems = useMemo(() => filterMenuItems(websiteItems), [user, isModuleEnabled]);
   const filteredLmsItems = useMemo(() => filterMenuItems([...lmsTeacherItems, ...lmsStudentItems]), [user, isModuleEnabled]);
@@ -473,6 +505,8 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
       if (filteredFinanceItems.length > 0) groups.push({ heading: 'Finance', items: filteredFinanceItems });
       if (filteredAccountingItems.length > 0) groups.push({ heading: 'Accounting', items: filteredAccountingItems });
       if (filteredStudentSelfItems.length > 0) groups.push({ heading: 'My Academic', items: filteredStudentSelfItems });
+      if (filteredParentItems.length > 0) groups.push({ heading: 'Parent', items: filteredParentItems });
+      if (filteredOperationsItems.length > 0) groups.push({ heading: 'Operations', items: filteredOperationsItems });
       if (filteredReportsItems.length > 0) groups.push({ heading: 'Reports & Analytics', items: filteredReportsItems });
       if (filteredAdminItems.length > 0) groups.push({ heading: 'Administration', items: filteredAdminItems });
     }
@@ -684,6 +718,22 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
                   )}
                   {renderSection('Finance', Wallet, filteredFinanceItems, isFinanceOpen, setIsFinanceOpen, 'sidebar:finance', isFinanceOpen)}
                   {renderSection('Accounting', BarChart3, filteredAccountingItems, isAccountingOpen, setIsAccountingOpen, 'sidebar:accounting', isAccountingOpen)}
+
+                  {/* ── OPERATIONS ── */}
+                  {filteredOperationsItems.length > 0 && (
+                    <div className="pt-3 border-t border-sidebar-border/20">
+                      <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">OPERATIONS</p>
+                    </div>
+                  )}
+                  {renderSection('Operations', Package, filteredOperationsItems, isOperationsOpen, setIsOperationsOpen, 'sidebar:operations', isOperationsOpen)}
+
+                  {/* ── PARENT ── */}
+                  {filteredParentItems.length > 0 && (
+                    <div className="pt-3 border-t border-sidebar-border/20">
+                      <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">PARENT</p>
+                    </div>
+                  )}
+                  {filteredParentItems.map((item) => renderNavButton(item))}
 
                   {/* ── SYSTEM ── */}
                   {(filteredReportsItems.length > 0 || filteredAdminItems.length > 0) && (

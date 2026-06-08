@@ -19,11 +19,14 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Badge } from '@/components/ui/badge';
 import { formatters } from '@/utils/exportUtils';
 import { normalizeModule } from '@/utils/accessControl';
+import MembershipManagerDialog from '@/components/admin/MembershipManagerDialog';
+import { Building2 } from 'lucide-react';
 
 const UserAccess = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [membershipUser, setMembershipUser] = useState<User | null>(null);
   const [showPin, setShowPin] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -898,6 +901,12 @@ const UserAccess = () => {
                         <Edit className="h-4 w-4" />
                         Edit
                       </Button>
+                      {(currentUser?.role === 'platform_admin' || currentUser?.role === 'org_admin') && user.role !== 'platform_admin' && (
+                        <Button size="sm" variant="outline" className="gap-2" title="Organization access" onClick={() => setMembershipUser(user)}>
+                          <Building2 className="h-4 w-4" />
+                          Orgs
+                        </Button>
+                      )}
                       <Button size="sm" variant="outline" className="gap-2" onClick={() => handleDelete(user._id || user.id, user.name)}>
                         <Trash2 className="h-4 w-4" />
                         Delete
@@ -911,6 +920,15 @@ const UserAccess = () => {
         </DataTable>
       </div>
       <ConfirmationComponent />
+      {membershipUser && (
+        <MembershipManagerDialog
+          userId={membershipUser._id || membershipUser.id || ''}
+          userName={membershipUser.name}
+          open={!!membershipUser}
+          onOpenChange={(v) => { if (!v) setMembershipUser(null); }}
+          isPlatformAdmin={currentUser?.role === 'platform_admin'}
+        />
+      )}
     </AppLayout>
   );
 };
