@@ -4,6 +4,7 @@ import { Organization } from '../models/Organization';
 import { authenticate, authorize } from '../middleware/auth';
 import { AuthenticatedRequest } from '../types';
 import { ActivityLog } from '../models/ActivityLog';
+import { revalidateWebsite } from '../utils/revalidateWebsite';
 
 const router = express.Router();
 
@@ -269,6 +270,9 @@ router.put('/:id', authenticate, authorize('platform_admin', 'org_admin'), async
     ipAddress: req.ip,
     organizationId: organization._id
   });
+
+  // Branding/theme changes affect the public site's cached org resolution.
+  revalidateWebsite('org-resolve');
 
   res.json({ success: true, data: updated, message: 'Organization updated successfully' });
 });

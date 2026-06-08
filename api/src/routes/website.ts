@@ -12,6 +12,7 @@ import {
   WebsiteGallery,
 } from '../models/WebsiteSections';
 import { ContactMessage } from '../models/ContactMessage';
+import { revalidateWebsite } from '../utils/revalidateWebsite';
 
 /**
  * Admin CRUD for the public marketing website content, scoped per organization.
@@ -98,6 +99,7 @@ router.put('/content', validate(contentSchema), async (req: AuthenticatedRequest
       { $set: update },
       { new: true, upsert: true, setDefaultsOnInsert: true }
     );
+    revalidateWebsite('website-content');
     return res.json({ success: true, data: doc });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message });
@@ -137,6 +139,7 @@ function registerSection(
       if (!orgId) return res.status(400).json({ success: false, message: 'organizationId required' });
       const { organizationId, ...data } = req.body;
       const doc = await (Model as any).create({ ...data, organizationId: orgId });
+      revalidateWebsite('website-content');
       return res.status(201).json({ success: true, data: doc });
     } catch (err: any) {
       return res.status(500).json({ success: false, message: err.message });
@@ -159,6 +162,7 @@ function registerSection(
         { new: true }
       );
       if (!doc) return res.status(404).json({ success: false, message: 'Not found' });
+      revalidateWebsite('website-content');
       return res.json({ success: true, data: doc });
     } catch (err: any) {
       return res.status(500).json({ success: false, message: err.message });
@@ -176,6 +180,7 @@ function registerSection(
       }
       const doc = await (Model as any).findOneAndDelete({ _id: req.params.id, organizationId: orgId });
       if (!doc) return res.status(404).json({ success: false, message: 'Not found' });
+      revalidateWebsite('website-content');
       return res.json({ success: true, message: 'Deleted' });
     } catch (err: any) {
       return res.status(500).json({ success: false, message: err.message });
