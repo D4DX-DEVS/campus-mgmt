@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Sparkles } from 'lucide-react';
+import { Bell, Sparkles, Megaphone } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -14,6 +14,7 @@ export const NotificationBell = () => {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const isAdmin = ['platform_admin', 'org_admin', 'branch_admin'].includes(user?.role || '');
+  const canCompose = isAdmin || user?.role === 'teacher';
   const [open, setOpen] = useState(false);
 
   const { data: countData } = useQuery({
@@ -98,14 +99,26 @@ export const NotificationBell = () => {
       <PopoverContent align="end" className="w-80 p-0">
         <div className="flex items-center justify-between px-4 py-2.5 border-b">
           <span className="text-sm font-semibold">Notifications</span>
-          {totalUnread > 0 && (
-            <button
-              className="text-xs text-primary hover:underline"
-              onClick={() => markAllReadMutation.mutate()}
-            >
-              Mark all read
-            </button>
-          )}
+          <div className="flex items-center gap-3">
+            {totalUnread > 0 && (
+              <button
+                className="text-xs text-primary hover:underline"
+                onClick={() => markAllReadMutation.mutate()}
+              >
+                Mark all read
+              </button>
+            )}
+            {canCompose && (
+              <button
+                className="flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                onClick={() => { setOpen(false); navigate('/announcements?compose=1'); }}
+                title="Send a notification"
+              >
+                <Megaphone className="w-3.5 h-3.5" />
+                Notify
+              </button>
+            )}
+          </div>
         </div>
         <div className="max-h-72 overflow-y-auto">
           {isAdmin && recentUpdates.length > 0 && (

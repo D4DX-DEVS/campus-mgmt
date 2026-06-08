@@ -77,7 +77,6 @@ import {
   Copy,
   DollarSign as WalletIcon,
   Megaphone,
-  Sparkles,
   NotebookPen,
   UserCheck,
   Globe2,
@@ -451,7 +450,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   // All accessible items for Command dialog
   const allCommandItems = useMemo(() => {
     const groups: { heading: string; items: MenuItem[] }[] = [
-      { heading: 'Dashboard', items: [{ icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' }, { icon: Megaphone, label: 'Announcements', path: '/announcements' }, ...((isPlatformAdmin || isOrgAdmin || user?.role === 'branch_admin') ? [{ icon: Sparkles, label: "What's New", path: '/whats-new' }] : [])] },
+      { heading: 'Dashboard', items: [{ icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' }, { icon: Megaphone, label: 'Announcements', path: '/announcements' }] },
     ];
     if (isPlatformAdmin && filteredPlatformAdminItems.length > 0) {
       groups.push({ heading: 'Platform Management', items: filteredPlatformAdminItems });
@@ -661,10 +660,6 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
                   {/* Announcements - standalone link */}
                   {renderNavButton({ icon: Megaphone, label: 'Announcements', path: '/announcements' })}
 
-                  {/* What's New (product updates) - admins only */}
-                  {(isPlatformAdmin || isOrgAdmin || user?.role === 'branch_admin') &&
-                    renderNavButton({ icon: Sparkles, label: "What's New", path: '/whats-new' })}
-
                   {/* ── LMS ── */}
                   {filteredLmsItems.length > 0 && (
                     <div className="pt-3 border-t border-sidebar-border/20">
@@ -768,18 +763,6 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
           </Button>
 
           <NotificationBell />
-
-          {/* Quick send announcement (admins & teachers) */}
-          {(isPlatformAdmin || isOrgAdmin || user?.role === 'branch_admin' || user?.role === 'teacher') && (
-            <Button
-              onClick={() => navigate('/announcements?compose=1')}
-              title="Send a notification"
-              className="h-9 gap-1.5"
-            >
-              <Megaphone className="w-4 h-4 flex-shrink-0" />
-              <span className="hidden md:inline">Notify</span>
-            </Button>
-          )}
 
           {/* User account & logout */}
           <DropdownMenu>
