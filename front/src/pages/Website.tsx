@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Edit, Trash2, Loader2, Save, Mail, MailOpen, ArrowUp, ArrowDown, Eye, EyeOff } from 'lucide-react';
+import { Plus, Edit, Trash2, Loader2, Save, Mail, MailOpen, ArrowUp, ArrowDown, Eye, EyeOff, Upload, X, Check, Palette } from 'lucide-react';
 import websiteService, {
   WebsiteContent,
   WebsiteFacility,
@@ -25,6 +25,7 @@ import websiteService, {
   WebsiteGalleryImage,
   WebsiteMessage,
 } from '@/services/websiteService';
+import { organizationsApi } from '@/services/organizations';
 
 const EMPTY_CONTENT: WebsiteContent = {
   schoolName: '',
@@ -68,6 +69,7 @@ const Website = () => {
         <Tabs defaultValue="content" className="w-full">
           <TabsList className="flex flex-wrap h-auto">
             <TabsTrigger value="content">Content</TabsTrigger>
+            <TabsTrigger value="theme">Theme</TabsTrigger>
             <TabsTrigger value="layout">Layout</TabsTrigger>
             <TabsTrigger value="facilities">Facilities</TabsTrigger>
             <TabsTrigger value="features">Features</TabsTrigger>
@@ -78,6 +80,9 @@ const Website = () => {
 
           <TabsContent value="content" className="mt-4">
             <ContentTab toast={toast} />
+          </TabsContent>
+          <TabsContent value="theme" className="mt-4">
+            <ThemeTab toast={toast} />
           </TabsContent>
           <TabsContent value="layout" className="mt-4">
             <LayoutTab toast={toast} />
@@ -244,6 +249,262 @@ function ContentTab({ toast }: { toast: Toast }) {
         <Button onClick={handleSave} disabled={saving}>
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
           Save Content
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Theme tab (org branding: logo, theme preset, colours, enable) ──────────
+const THEME_PRESETS = [
+  { id: 1, name: 'Maroon & Gold', brand: '#6E1E3C', accent: '#C6A875' },
+  { id: 2, name: 'Royal Blue', brand: '#1e3a8a', accent: '#d4af37' },
+  { id: 3, name: 'Emerald', brand: '#065f46', accent: '#f59e0b' },
+  { id: 4, name: 'Slate & Amber', brand: '#334155', accent: '#f59e0b' },
+];
+
+interface ThemeState {
+  logo: string;
+  favicon: string;
+  primaryColor: string;
+  themePreset: number;
+  websiteEnabled: boolean;
+}
+
+const EMPTY_THEME: ThemeState = {
+  logo: '',
+  favicon: '',
+  primaryColor: '',
+  themePreset: 1,
+  websiteEnabled: true,
+};
+
+function ThemeTab({ toast }: { toast: Toast }) {
+  const [orgId, setOrgId] = useState<string | null>(null);
+  const [theme, setTheme] = useState<ThemeState>(EMPTY_THEME);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState<keyof ThemeState | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const cur = await organizationsApi.getCurrentOrganization();
+        const id = (cur.data as any)?._id || (cur.data as any)?.id;
+        if (!id) throw new Error('No organization found');
+        const full = await organizationsApi.getOrganization(id);
+        const org: any = full.data;
+        if (!active) return;
+        setOrgId(id);
+        setTheme({
+          logo: org.logo || '',
+          favicon: org.favicon || '',
+          primaryColor: org.primaryColor || THEME_PRESETS[(org.themePreset || 1) - 1]?.brand || '',
+          themePreset: org.themePreset || 1,
+          websiteEnabled: org.websiteEnabled !== false,
+        });
+      } catch (err) {
+        if (active) showError(toast, err, 'Failed to load theme');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [toast]);
+
+  const upload = async (file: File, field: 'logo' | 'favicon') => {
+    setUploading(field);
+    try {
+      const formData = new FormData();
+      formData.append('logo', file);
+      const token = localStorage.getItem('auth_token');
+      const baseUrl = import.meta.env.VITE_API_URL || '/api';
+      const res = await fetch(`${baseUrl}/upload/logo`, {
+        method: 'POST',
+        headers: { Authorization: token ? `Bearer ${token}` : '' },
+        body: formData,
+      });
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        throw new Error(e.message || 'Upload failed');
+      }
+      const data = await res.json();
+      setTheme((t) => ({ ...t, [field]: data.data.cdnUrl }));
+      toast({ title: 'Uploaded', description: `${field} uploaded.` });
+    } catch (err) {
+      showError(toast, err, 'Upload failed');
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!orgId) return;
+    setSaving(true);
+    try {
+      await organizationsApi.updateOrganization(orgId, {
+        logo: theme.logo || undefined,
+        favicon: theme.favicon || undefined,
+        primaryColor: theme.primaryColor || undefined,
+        themePreset: theme.themePreset,
+        websiteEnabled: theme.websiteEnabled,
+      } as any);
+      toast({ title: 'Saved', description: 'Theme updated. The public site refreshes shortly.' });
+    } catch (err) {
+      showError(toast, err, 'Failed to save theme');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  const imageField = (
+    label: string,
+    field: 'logo' | 'favicon',
+    hint: string
+  ) => (
+    <div className="space-y-2">
+      <Label>{label}</Label>
+      <div className="flex items-center gap-3">
+        <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-md border bg-muted/40">
+          {theme[field] ? (
+            <img src={theme[field] as string} alt={label} className="max-h-full max-w-full object-contain" />
+          ) : (
+            <Palette className="h-5 w-5 text-muted-foreground" />
+          )}
+        </div>
+        <div className="flex flex-col gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm hover:bg-muted">
+            {uploading === field ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+            Upload
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) upload(f, field);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          {theme[field] && (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 text-xs text-destructive hover:underline"
+              onClick={() => setTheme((t) => ({ ...t, [field]: '' }))}
+            >
+              <X className="h-3 w-3" /> Remove
+            </button>
+          )}
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">{hint}</p>
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Theme Preset</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Pick a colour theme for your public website. The primary colour drives buttons, headers and accents.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {THEME_PRESETS.map((p) => {
+              const selected = theme.themePreset === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() =>
+                    setTheme((t) => ({ ...t, themePreset: p.id, primaryColor: p.brand }))
+                  }
+                  className={`relative flex flex-col gap-2 rounded-lg border p-3 text-left transition ${
+                    selected ? 'border-primary ring-2 ring-primary/40' : 'hover:border-primary/50'
+                  }`}
+                >
+                  {selected && (
+                    <Check className="absolute right-2 top-2 h-4 w-4 text-primary" />
+                  )}
+                  <div className="flex gap-1.5">
+                    <span className="h-8 w-8 rounded" style={{ backgroundColor: p.brand }} />
+                    <span className="h-8 w-8 rounded" style={{ backgroundColor: p.accent }} />
+                  </div>
+                  <span className="text-xs font-medium">{p.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Primary Colour</CardTitle>
+        </CardHeader>
+        <CardContent className="flex items-center gap-3">
+          <input
+            type="color"
+            value={theme.primaryColor || '#6E1E3C'}
+            onChange={(e) => setTheme((t) => ({ ...t, primaryColor: e.target.value }))}
+            className="h-10 w-14 cursor-pointer rounded border"
+            aria-label="Primary colour"
+          />
+          <Input
+            value={theme.primaryColor}
+            onChange={(e) => setTheme((t) => ({ ...t, primaryColor: e.target.value }))}
+            placeholder="#6E1E3C"
+            className="max-w-[160px]"
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Logo & Favicon</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-6 md:grid-cols-2">
+          {imageField('Logo', 'logo', 'Shown in the website header. PNG/SVG, transparent background.')}
+          {imageField('Favicon', 'favicon', 'Browser tab icon. 32x32 or 64x64 PNG/ICO.')}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Visibility</CardTitle>
+        </CardHeader>
+        <CardContent className="flex items-center justify-between">
+          <div>
+            <p className="font-medium">Website enabled</p>
+            <p className="text-sm text-muted-foreground">
+              When off, visitors see a “coming soon” placeholder instead of the public site.
+            </p>
+          </div>
+          <Switch
+            checked={theme.websiteEnabled}
+            onCheckedChange={(v) => setTheme((t) => ({ ...t, websiteEnabled: v }))}
+          />
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-end">
+        <Button onClick={handleSave} disabled={saving}>
+          {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+          Save Theme
         </Button>
       </div>
     </div>
