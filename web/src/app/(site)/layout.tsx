@@ -59,9 +59,13 @@ export default async function SiteLayout({
         // Structured data built from admin-managed site settings.
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <Navbar />
+      <Navbar
+        logo={org.branding.logo}
+        schoolName={s.schoolName}
+        navItems={s.navItems}
+      />
       <main className="flex-1">{children}</main>
-      <Footer />
+      <Footer logo={org.branding.logo} />
       <ScrollTop />
     </div>
   );

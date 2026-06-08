@@ -44,7 +44,13 @@ export default async function HomePage() {
   const sections: Record<string, React.ReactNode> = {
     // HERO BANNERS
     hero: (
-      <HeroBanner images={["/brand/banner-1.png", "/brand/banner-2.png"]} />
+      <HeroBanner
+        images={
+          s.bannerImages && s.bannerImages.length > 0
+            ? s.bannerImages
+            : ["/brand/banner-1.png", "/brand/banner-2.png"]
+        }
+      />
     ),
 
     // STATS

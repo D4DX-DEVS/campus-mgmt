@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import Logo from "./Logo";
 
-const links = [
+const DEFAULT_LINKS = [
   { href: "/", label: "Home" },
   { href: "/about", label: "About" },
   { href: "/facilities", label: "Facilities" },
@@ -14,7 +14,19 @@ const links = [
   { href: "/contact", label: "Contact" },
 ];
 
-export default function Navbar() {
+export default function Navbar({
+  logo,
+  schoolName,
+  navItems,
+}: {
+  logo?: string | null;
+  schoolName?: string;
+  navItems?: { label: string; href: string }[];
+}) {
+  const links =
+    navItems && navItems.length > 0
+      ? navItems.map((n) => ({ href: n.href, label: n.label }))
+      : DEFAULT_LINKS;
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -39,7 +51,7 @@ export default function Navbar() {
       }`}
     >
       <nav className="container-page flex h-16 items-center justify-between md:h-20">
-        <Logo />
+        <Logo src={logo} name={schoolName} />
 
         <ul className="hidden items-center gap-1 lg:flex">
           {links.map((link) => {

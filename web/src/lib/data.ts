@@ -52,6 +52,12 @@ export interface SiteContent {
   statAwards: string;
   /** Homepage section order + visibility. Empty/undefined → default order. */
   sectionOrder?: string[];
+  /** Editable top navigation. Empty/undefined → default links. */
+  navItems?: { label: string; href: string }[];
+  /** Hero carousel images. Empty/undefined → default banners. */
+  bannerImages?: string[];
+  /** Per-section design variant id keyed by section key. */
+  sectionDesigns?: Record<string, string>;
 }
 
 export interface FacilityItem {
@@ -118,6 +124,9 @@ const DEFAULT_SETTINGS: SiteContent = {
   statYears: "7+",
   statAwards: "2+",
   sectionOrder: [],
+  navItems: [],
+  bannerImages: [],
+  sectionDesigns: {},
 };
 
 /** Returns the resolved Mongo organizationId, or null to use the Postgres fallback. */
@@ -174,6 +183,16 @@ const getSettingsFromOrg = unstable_cache(
       statYears: (d.statYears as string) ?? DEFAULT_SETTINGS.statYears,
       statAwards: (d.statAwards as string) ?? DEFAULT_SETTINGS.statAwards,
       sectionOrder: Array.isArray(d.sectionOrder) ? (d.sectionOrder as string[]) : [],
+      navItems: Array.isArray(d.navItems)
+        ? (d.navItems as { label: string; href: string }[]).filter((n) => n && n.label && n.href)
+        : [],
+      bannerImages: Array.isArray(d.bannerImages)
+        ? (d.bannerImages as string[]).filter(Boolean)
+        : [],
+      sectionDesigns:
+        d.sectionDesigns && typeof d.sectionDesigns === "object"
+          ? (d.sectionDesigns as Record<string, string>)
+          : {},
     };
   },
   ["web-site-settings"],

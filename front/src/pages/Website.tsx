@@ -70,6 +70,8 @@ const Website = () => {
           <TabsList className="flex flex-wrap h-auto">
             <TabsTrigger value="content">Content</TabsTrigger>
             <TabsTrigger value="theme">Theme</TabsTrigger>
+            <TabsTrigger value="menu">Menu</TabsTrigger>
+            <TabsTrigger value="banners">Banners</TabsTrigger>
             <TabsTrigger value="layout">Layout</TabsTrigger>
             <TabsTrigger value="facilities">Facilities</TabsTrigger>
             <TabsTrigger value="features">Features</TabsTrigger>
@@ -83,6 +85,12 @@ const Website = () => {
           </TabsContent>
           <TabsContent value="theme" className="mt-4">
             <ThemeTab toast={toast} />
+          </TabsContent>
+          <TabsContent value="menu" className="mt-4">
+            <MenuTab toast={toast} />
+          </TabsContent>
+          <TabsContent value="banners" className="mt-4">
+            <BannersTab toast={toast} />
           </TabsContent>
           <TabsContent value="layout" className="mt-4">
             <LayoutTab toast={toast} />
@@ -505,6 +513,272 @@ function ThemeTab({ toast }: { toast: Toast }) {
         <Button onClick={handleSave} disabled={saving}>
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
           Save Theme
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Menu tab (editable top navigation) ─────────────────────────────────────
+const DEFAULT_NAV: { label: string; href: string }[] = [
+  { label: 'Home', href: '/' },
+  { label: 'About', href: '/about' },
+  { label: 'Facilities', href: '/facilities' },
+  { label: 'Programs', href: '/programs' },
+  { label: 'Gallery', href: '/gallery' },
+  { label: 'Contact', href: '/contact' },
+];
+
+function MenuTab({ toast }: { toast: Toast }) {
+  const [items, setItems] = useState<{ label: string; href: string }[]>(DEFAULT_NAV);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    websiteService
+      .getContent()
+      .then((res) => {
+        const nav = res.data?.navItems;
+        setItems(nav && nav.length > 0 ? nav : DEFAULT_NAV);
+      })
+      .catch((err) => showError(toast, err, 'Failed to load menu'))
+      .finally(() => setLoading(false));
+  }, [toast]);
+
+  const update = (i: number, key: 'label' | 'href', value: string) =>
+    setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, [key]: value } : it)));
+
+  const move = (i: number, dir: -1 | 1) =>
+    setItems((prev) => {
+      const next = [...prev];
+      const t = i + dir;
+      if (t < 0 || t >= next.length) return prev;
+      [next[i], next[t]] = [next[t], next[i]];
+      return next;
+    });
+
+  const remove = (i: number) => setItems((prev) => prev.filter((_, idx) => idx !== i));
+  const add = () => setItems((prev) => [...prev, { label: '', href: '/' }]);
+  const reset = () => setItems(DEFAULT_NAV);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const navItems = items
+        .map((it) => ({ label: it.label.trim(), href: it.href.trim() }))
+        .filter((it) => it.label && it.href);
+      await websiteService.updateContent({ navItems });
+      toast({ title: 'Saved', description: 'Top menu updated.' });
+    } catch (err) {
+      showError(toast, err, 'Failed to save menu');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Top Navigation Menu</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            These links appear in the website header. Use a path like <code>/about</code> or a full
+            URL like <code>https://...</code>. Reorder with the arrows.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {items.map((it, i) => (
+            <div key={i} className="flex items-center gap-2 rounded-md border p-2">
+              <div className="flex flex-col">
+                <Button variant="ghost" size="icon" className="h-6 w-6" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">
+                  <ArrowUp className="h-4 w-4" />
+                </Button>
+                <Button variant="ghost" size="icon" className="h-6 w-6" disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label="Move down">
+                  <ArrowDown className="h-4 w-4" />
+                </Button>
+              </div>
+              <Input
+                className="flex-1"
+                placeholder="Label (e.g. About)"
+                value={it.label}
+                onChange={(e) => update(i, 'label', e.target.value)}
+              />
+              <Input
+                className="flex-1"
+                placeholder="Link (e.g. /about)"
+                value={it.href}
+                onChange={(e) => update(i, 'href', e.target.value)}
+              />
+              <Button variant="ghost" size="icon" className="text-destructive" onClick={() => remove(i)} aria-label="Remove">
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+          <Button variant="outline" size="sm" onClick={add}>
+            <Plus className="mr-2 h-4 w-4" /> Add menu item
+          </Button>
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-between">
+        <Button variant="outline" onClick={reset} disabled={saving}>
+          Reset to default
+        </Button>
+        <Button onClick={handleSave} disabled={saving}>
+          {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+          Save Menu
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Banners tab (hero carousel images) ─────────────────────────────────────
+async function uploadImage(file: File): Promise<string> {
+  const formData = new FormData();
+  formData.append('logo', file);
+  const token = localStorage.getItem('auth_token');
+  const baseUrl = import.meta.env.VITE_API_URL || '/api';
+  const res = await fetch(`${baseUrl}/upload/logo`, {
+    method: 'POST',
+    headers: { Authorization: token ? `Bearer ${token}` : '' },
+    body: formData,
+  });
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    throw new Error(e.message || 'Upload failed');
+  }
+  const data = await res.json();
+  return data.data.cdnUrl as string;
+}
+
+function BannersTab({ toast }: { toast: Toast }) {
+  const [images, setImages] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  useEffect(() => {
+    websiteService
+      .getContent()
+      .then((res) => setImages(res.data?.bannerImages || []))
+      .catch((err) => showError(toast, err, 'Failed to load banners'))
+      .finally(() => setLoading(false));
+  }, [toast]);
+
+  const move = (i: number, dir: -1 | 1) =>
+    setImages((prev) => {
+      const next = [...prev];
+      const t = i + dir;
+      if (t < 0 || t >= next.length) return prev;
+      [next[i], next[t]] = [next[t], next[i]];
+      return next;
+    });
+
+  const remove = (i: number) => setImages((prev) => prev.filter((_, idx) => idx !== i));
+
+  const onUpload = async (file: File) => {
+    setUploading(true);
+    try {
+      const url = await uploadImage(file);
+      setImages((prev) => [...prev, url]);
+      toast({ title: 'Uploaded', description: 'Banner added. Remember to save.' });
+    } catch (err) {
+      showError(toast, err, 'Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await websiteService.updateContent({ bannerImages: images });
+      toast({ title: 'Saved', description: 'Hero banners updated.' });
+    } catch (err) {
+      showError(toast, err, 'Failed to save banners');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Hero Banners</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Images shown in the rotating hero carousel at the top of the homepage. Recommended:
+            wide landscape images (e.g. 1920×800). Reorder with the arrows.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {images.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              No banners yet — the site shows the default banners until you add some.
+            </p>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {images.map((url, i) => (
+              <div key={url + i} className="overflow-hidden rounded-lg border">
+                <div className="aspect-[21/9] bg-muted/40">
+                  <img src={url} alt={`Banner ${i + 1}`} className="h-full w-full object-cover" />
+                </div>
+                <div className="flex items-center justify-between gap-2 p-2">
+                  <span className="text-xs text-muted-foreground">#{i + 1}</span>
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="icon" className="h-7 w-7" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">
+                      <ArrowUp className="h-4 w-4" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-7 w-7" disabled={i === images.length - 1} onClick={() => move(i, 1)} aria-label="Move down">
+                      <ArrowDown className="h-4 w-4" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => remove(i)} aria-label="Remove">
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted">
+            {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+            Upload banner
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) onUpload(f);
+                e.target.value = '';
+              }}
+            />
+          </label>
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-end">
+        <Button onClick={handleSave} disabled={saving}>
+          {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+          Save Banners
         </Button>
       </div>
     </div>

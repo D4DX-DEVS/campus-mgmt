@@ -26,6 +26,9 @@ export interface WebsiteContent {
   statYears: string;
   statAwards: string;
   sectionOrder?: string[];
+  navItems?: { label: string; href: string }[];
+  bannerImages?: string[];
+  sectionDesigns?: Record<string, string>;
 }
 
 export interface WebsiteFacility {

@@ -3,42 +3,41 @@ import Link from "next/link";
 
 export default function Logo({
   variant = "dark",
+  src,
+  name,
 }: {
   variant?: "dark" | "light";
+  /** Org logo URL. Falls back to the bundled brand asset when absent. */
+  src?: string | null;
+  /** School name, used for the alt text. */
+  name?: string;
 }) {
-  // "dark"  -> used on light surfaces (navbar): full colour logo with text.
-  // "light" -> used on dark surfaces (footer): mark + light text lockup.
-  if (variant === "dark") {
+  const label = name || "School";
+  const fallback =
+    variant === "dark" ? "/brand/logo-full.png" : "/brand/logo-full-white.png";
+  const sizeClass =
+    variant === "dark" ? "h-10 w-auto md:h-12" : "h-12 w-auto md:h-14";
+
+  // When the org provides its own logo, render a plain <img> (unknown aspect
+  // ratio); otherwise use the bundled brand asset via next/image.
+  if (src) {
     return (
-      <Link
-        href="/"
-        className="flex items-center"
-        aria-label="Zenithia Global School"
-      >
-        <Image
-          src="/brand/logo-full.png"
-          alt="Zenithia Global School"
-          width={520}
-          height={210}
-          className="h-10 w-auto md:h-12"
-          priority
-        />
+      <Link href="/" className="flex items-center" aria-label={label}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt={label} className={sizeClass} />
       </Link>
     );
   }
 
   return (
-    <Link
-      href="/"
-      className="flex items-center"
-      aria-label="Zenithia Global School"
-    >
+    <Link href="/" className="flex items-center" aria-label={label}>
       <Image
-        src="/brand/logo-full-white.png"
-        alt="Zenithia Global School"
+        src={fallback}
+        alt={label}
         width={520}
         height={210}
-        className="h-12 w-auto md:h-14"
+        className={sizeClass}
+        priority={variant === "dark"}
       />
     </Link>
   );

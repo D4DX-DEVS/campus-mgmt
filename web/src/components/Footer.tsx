@@ -10,14 +10,14 @@ const quickLinks = [
   { href: "/contact", label: "Contact" },
 ];
 
-export default async function Footer() {
+export default async function Footer({ logo }: { logo?: string | null }) {
   const s = await getSiteSettings();
   const year = new Date().getFullYear();
 
   return (
     <footer className="mt-12 bg-brand-900 text-white/80">
       <div className="container-page flex flex-col items-center gap-6 py-10 text-center md:flex-row md:justify-between md:gap-4 md:text-left">
-        <Logo variant="light" />
+        <Logo variant="light" src={logo} name={s.schoolName} />
         <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm">
           {quickLinks.map((l) => (
             <Link

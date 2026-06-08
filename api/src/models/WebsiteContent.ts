@@ -46,6 +46,15 @@ export interface IWebsiteContent extends Document {
   // Section visibility / ordering on the homepage
   sectionOrder: string[];
 
+  // Top navigation menu (editable). Empty => web falls back to default links.
+  navItems: { label: string; href: string }[];
+
+  // Hero banner carousel images (CDN URLs). Empty => web falls back to defaults.
+  bannerImages: string[];
+
+  // Per-section design variant: { [sectionKey]: variantId }. Missing => default.
+  sectionDesigns: Record<string, string>;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -89,6 +98,13 @@ const WebsiteContentSchema = new Schema<IWebsiteContent>(
     statAwards: { type: String, trim: true, default: '' },
 
     sectionOrder: { type: [String], default: undefined },
+
+    navItems: {
+      type: [{ label: { type: String, trim: true }, href: { type: String, trim: true }, _id: false }],
+      default: undefined,
+    },
+    bannerImages: { type: [String], default: undefined },
+    sectionDesigns: { type: Schema.Types.Mixed, default: undefined },
   },
   { timestamps: true }
 );

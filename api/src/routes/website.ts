@@ -74,6 +74,18 @@ const contentSchema = Joi.object({
   statYears: Joi.string().allow('').max(50),
   statAwards: Joi.string().allow('').max(50),
   sectionOrder: Joi.array().items(Joi.string()).optional(),
+  navItems: Joi.array()
+    .items(
+      Joi.object({
+        label: Joi.string().allow('').max(60),
+        href: Joi.string().allow('').max(300),
+      })
+    )
+    .optional(),
+  bannerImages: Joi.array().items(Joi.string().allow('').max(1000)).optional(),
+  sectionDesigns: Joi.object()
+    .pattern(Joi.string(), Joi.string().allow('').max(60))
+    .optional(),
 }).min(1);
 
 router.get('/content', async (req: AuthenticatedRequest, res) => {
