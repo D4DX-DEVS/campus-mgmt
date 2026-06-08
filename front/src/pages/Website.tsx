@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Edit, Trash2, Loader2, Save, Mail, MailOpen, ArrowUp, ArrowDown, Eye, EyeOff, Upload, X, Check, Palette } from 'lucide-react';
+import { Plus, Edit, Trash2, Loader2, Save, Mail, MailOpen, ArrowUp, ArrowDown, Eye, EyeOff, Upload, X, Check, Palette, ExternalLink } from 'lucide-react';
 import websiteService, {
   WebsiteContent,
   WebsiteFacility,
@@ -27,6 +27,7 @@ import websiteService, {
   WebsiteMessage,
 } from '@/services/websiteService';
 import { organizationsApi } from '@/services/organizations';
+import { domainService } from '@/services/domainService';
 
 const EMPTY_CONTENT: WebsiteContent = {
   schoolName: '',
@@ -109,9 +110,12 @@ const Website = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold">{meta.title}</h1>
-          <p className="text-sm text-muted-foreground">{meta.desc}</p>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold">{meta.title}</h1>
+            <p className="text-sm text-muted-foreground">{meta.desc}</p>
+          </div>
+          <PreviewWebsiteButton />
         </div>
 
         {renderPanel()}
@@ -204,7 +208,15 @@ function ContentTab({ toast }: { toast: Toast }) {
           {field('Tagline', 'tagline')}
           {field('Hero Title', 'heroTitle', { textarea: true, rows: 2 })}
           {field('Hero Subtitle', 'heroSubtitle', { textarea: true, rows: 2 })}
-          {field('Hero Image URL', 'heroImageUrl')}
+          <div className="md:col-span-2">
+            <ImageUploadField
+              label="Hero Image"
+              value={content.heroImageUrl ?? ''}
+              onChange={(v) => set('heroImageUrl', v)}
+              toast={toast}
+              hint="Shown in the About section and as a hero fallback."
+            />
+          </div>
         </CardContent>
       </Card>
 
@@ -1411,7 +1423,7 @@ function FacilitiesTab({ toast, confirm }: { toast: Toast; confirm: Confirm }) {
           <div className="grid gap-3">
             <LabeledInput label="Title" value={form.title} onChange={(v) => setForm({ ...form, title: v })} />
             <LabeledTextarea label="Description" value={form.description} onChange={(v) => setForm({ ...form, description: v })} />
-            <LabeledInput label="Image URL" value={form.imageUrl} onChange={(v) => setForm({ ...form, imageUrl: v })} />
+            <ImageUploadField label="Image" value={form.imageUrl} onChange={(v) => setForm({ ...form, imageUrl: v })} toast={toast} />
             <LabeledInput label="Icon" value={form.icon} onChange={(v) => setForm({ ...form, icon: v })} />
             <LabeledNumber label="Order" value={form.order} onChange={(v) => setForm({ ...form, order: v })} />
             <PublishedToggle value={form.published} onChange={(v) => setForm({ ...form, published: v })} />
@@ -1620,7 +1632,7 @@ function ProgramsTab({ toast, confirm }: { toast: Toast; confirm: Confirm }) {
               </div>
               <LabeledInput label="Location" value={form.location} onChange={(v) => setForm({ ...form, location: v })} />
             </div>
-            <LabeledInput label="Image URL" value={form.imageUrl} onChange={(v) => setForm({ ...form, imageUrl: v })} />
+            <ImageUploadField label="Image" value={form.imageUrl} onChange={(v) => setForm({ ...form, imageUrl: v })} toast={toast} />
             <PublishedToggle value={form.published} onChange={(v) => setForm({ ...form, published: v })} />
           </div>
           <DialogFooter>
@@ -1711,7 +1723,7 @@ function GalleryTab({ toast, confirm }: { toast: Toast; confirm: Confirm }) {
             <DialogTitle>{editing ? 'Edit Image' : 'New Image'}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-3">
-            <LabeledInput label="Image URL" value={form.imageUrl} onChange={(v) => setForm({ ...form, imageUrl: v })} />
+            <ImageUploadField label="Image" value={form.imageUrl} onChange={(v) => setForm({ ...form, imageUrl: v })} toast={toast} />
             <LabeledInput label="Title" value={form.title} onChange={(v) => setForm({ ...form, title: v })} />
             <LabeledInput label="Category" value={form.category} onChange={(v) => setForm({ ...form, category: v })} />
             <LabeledNumber label="Order" value={form.order} onChange={(v) => setForm({ ...form, order: v })} />
@@ -1816,7 +1828,7 @@ function TestimonialsTab({ toast, confirm }: { toast: Toast; confirm: Confirm })
             <LabeledInput label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
             <LabeledInput label="Role / Designation" value={form.role} onChange={(v) => setForm({ ...form, role: v })} />
             <LabeledTextarea label="Message" value={form.message} onChange={(v) => setForm({ ...form, message: v })} />
-            <LabeledInput label="Photo URL" value={form.imageUrl} onChange={(v) => setForm({ ...form, imageUrl: v })} />
+            <ImageUploadField label="Photo" value={form.imageUrl} onChange={(v) => setForm({ ...form, imageUrl: v })} toast={toast} aspect="square" />
             <LabeledNumber label="Rating (0-5)" value={form.rating} onChange={(v) => setForm({ ...form, rating: v })} />
             <LabeledNumber label="Order" value={form.order} onChange={(v) => setForm({ ...form, order: v })} />
             <PublishedToggle value={form.published} onChange={(v) => setForm({ ...form, published: v })} />
@@ -1997,6 +2009,134 @@ function LabeledInput({ label, value, onChange }: { label: string; value: string
       <Label>{label}</Label>
       <Input value={value} onChange={(e) => onChange(e.target.value)} />
     </div>
+  );
+}
+
+// Reusable image field: upload from device (not a link) with live thumbnail preview,
+// replace and remove. Stores the uploaded CDN url in the same string field.
+function ImageUploadField({
+  label,
+  value,
+  onChange,
+  toast,
+  aspect = 'video',
+  hint,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  toast: Toast;
+  aspect?: 'video' | 'square';
+  hint?: string;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const box = aspect === 'square' ? 'h-28 w-28' : 'h-28 w-48';
+
+  const onPick = async (file: File) => {
+    setUploading(true);
+    try {
+      const url = await uploadImage(file);
+      onChange(url);
+      toast({ title: 'Uploaded', description: `${label} image uploaded.` });
+    } catch (err) {
+      showError(toast, err, 'Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <Label>{label}</Label>
+      <div className="flex items-end gap-3">
+        {value ? (
+          <div className="relative">
+            <img
+              src={value}
+              alt={label}
+              className={`${box} rounded-md border object-cover`}
+            />
+            <button
+              type="button"
+              onClick={() => onChange('')}
+              className="absolute -right-2 -top-2 rounded-full bg-destructive p-1 text-destructive-foreground shadow"
+              aria-label="Remove image"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        ) : (
+          <div
+            className={`${box} flex items-center justify-center rounded-md border border-dashed bg-muted/30 text-center text-xs text-muted-foreground`}
+          >
+            No image
+          </div>
+        )}
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted">
+          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          {value ? 'Replace' : 'Upload image'}
+          <input
+            type="file"
+            accept="image/*"
+            className="hidden"
+            disabled={uploading}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onPick(f);
+              e.target.value = '';
+            }}
+          />
+        </label>
+      </div>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+// Persistent "Preview Website" button shown on every Website sub-page. Opens the
+// public site: explicit VITE_WEB_PREVIEW_URL > localhost dev preview (:3200) >
+// the organization's active domain mapping.
+function PreviewWebsiteButton() {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const env = import.meta.env.VITE_WEB_PREVIEW_URL as string | undefined;
+      if (env) {
+        setUrl(env.replace(/\/$/, ''));
+        return;
+      }
+      const isLocal =
+        typeof window !== 'undefined' && window.location.hostname === 'localhost';
+      if (isLocal) {
+        setUrl('http://localhost:3200');
+        return;
+      }
+      try {
+        const domains = await domainService.getDomains();
+        if (!active) return;
+        const pick =
+          domains.find((d) => d.status === 'active' && d.isPrimary) ||
+          domains.find((d) => d.status === 'active') ||
+          domains[0];
+        if (pick) setUrl(`https://${pick.domain}`);
+      } catch {
+        /* no preview available */
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (!url) return null;
+  return (
+    <Button variant="outline" asChild>
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        <ExternalLink className="mr-2 h-4 w-4" /> Preview Website
+      </a>
+    </Button>
   );
 }
 
