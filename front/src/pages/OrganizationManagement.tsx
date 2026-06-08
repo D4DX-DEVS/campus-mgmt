@@ -18,10 +18,20 @@ import { ExportButton } from '@/components/ui/export-button';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
 import { featureService } from '@/services/featureService';
-import { FeatureKey, FeatureRegistryItem, ALL_FEATURE_KEYS } from '@/types';
+import { FeatureKey, FeatureRegistryItem } from '@/types';
 import { domainService, DomainMapping } from '@/services/domainService';
 import { apiClient } from '@/lib/api';
 import { BrandingDialog } from '@/components/admin/BrandingDialog';
+
+/** Order + labels for grouping the feature toggle list by category. */
+const FEATURE_CATEGORY_ORDER: { key: string; label: string }[] = [
+  { key: 'core', label: 'Core Management' },
+  { key: 'learning', label: 'Teaching & Learning' },
+  { key: 'finance', label: 'Finance & Accounts' },
+  { key: 'operations', label: 'Operations' },
+  { key: 'engagement', label: 'Communication & Engagement' },
+  { key: 'other', label: 'Other' },
+];
 
 const OrganizationManagement = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -983,33 +993,63 @@ const OrganizationManagement = () => {
               <div className="flex items-center justify-between mb-2">
                 <Badge variant="outline">{enabledFeatures.size}/{featureRegistry.length} enabled</Badge>
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setEnabledFeatures(new Set(ALL_FEATURE_KEYS))}>Enable All</Button>
+                  <Button size="sm" variant="outline" onClick={() => setEnabledFeatures(new Set(featureRegistry.map((f) => f.key)))}>Enable All</Button>
                   <Button size="sm" variant="outline" onClick={() => setEnabledFeatures(new Set())}>Disable All</Button>
                 </div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {featureRegistry.map((feature) => (
-                  <div
-                    key={feature.key}
-                    className={`flex items-start justify-between rounded-lg border p-3 transition-colors ${
-                      enabledFeatures.has(feature.key) ? 'border-primary/30 bg-primary/5' : 'border-border bg-muted/30'
-                    }`}
-                  >
-                    <div className="space-y-0.5 pr-3">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-sm">{feature.label}</span>
-                        <Badge variant={enabledFeatures.has(feature.key) ? 'default' : 'secondary'} className="text-[10px]">
-                          {enabledFeatures.has(feature.key) ? 'ON' : 'OFF'}
-                        </Badge>
+              <div className="space-y-5">
+                {FEATURE_CATEGORY_ORDER.map((cat) => {
+                  const items = featureRegistry.filter((f) => (f.category || 'other') === cat.key);
+                  if (items.length === 0) return null;
+                  const onCount = items.filter((f) => enabledFeatures.has(f.key)).length;
+                  const allOn = onCount === items.length;
+                  const groupKeys = items.map((f) => f.key);
+                  const toggleGroup = () => {
+                    setEnabledFeatures((prev) => {
+                      const next = new Set(prev);
+                      if (allOn) groupKeys.forEach((k) => next.delete(k));
+                      else groupKeys.forEach((k) => next.add(k));
+                      return next;
+                    });
+                  };
+                  return (
+                    <div key={cat.key}>
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{cat.label}</span>
+                          <Badge variant="secondary" className="text-[10px]">{onCount}/{items.length}</Badge>
+                        </div>
+                        <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={toggleGroup}>
+                          {allOn ? 'Disable all' : 'Enable all'}
+                        </Button>
                       </div>
-                      <p className="text-xs text-muted-foreground">{feature.description}</p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {items.map((feature) => (
+                          <div
+                            key={feature.key}
+                            className={`flex items-start justify-between rounded-lg border p-3 transition-colors ${
+                              enabledFeatures.has(feature.key) ? 'border-primary/30 bg-primary/5' : 'border-border bg-muted/30'
+                            }`}
+                          >
+                            <div className="space-y-0.5 pr-3">
+                              <div className="flex items-center gap-2">
+                                <span className="font-medium text-sm">{feature.label}</span>
+                                <Badge variant={enabledFeatures.has(feature.key) ? 'default' : 'secondary'} className="text-[10px]">
+                                  {enabledFeatures.has(feature.key) ? 'ON' : 'OFF'}
+                                </Badge>
+                              </div>
+                              <p className="text-xs text-muted-foreground">{feature.description}</p>
+                            </div>
+                            <Switch
+                              checked={enabledFeatures.has(feature.key)}
+                              onCheckedChange={() => toggleFeature(feature.key)}
+                            />
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                    <Switch
-                      checked={enabledFeatures.has(feature.key)}
-                      onCheckedChange={() => toggleFeature(feature.key)}
-                    />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               <div className="flex justify-end gap-2 mt-4">
                 <Button variant="outline" onClick={() => setFeatureDialogOpen(false)}>Cancel</Button>

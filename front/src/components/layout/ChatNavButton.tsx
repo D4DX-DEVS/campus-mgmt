@@ -3,22 +3,30 @@ import { MessagesSquare } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { chatService } from '@/services/chatService';
+import { useFeatureAccess } from '@/contexts/FeatureContext';
 
 /**
  * Sidebar "Messages" link with a live unread badge. Available to every
- * authenticated role (staff, teachers, parents, students).
+ * authenticated role (staff, teachers, parents, students) when the
+ * organization has the internal chat feature enabled.
  */
 export const ChatNavButton = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { isModuleEnabled } = useFeatureAccess();
   const isActive = location.pathname === '/messages';
+
+  const chatEnabled = isModuleEnabled('chat');
 
   const { data } = useQuery({
     queryKey: ['chat-unread'],
     queryFn: () => chatService.getUnreadCount(),
     refetchInterval: 20000,
+    enabled: chatEnabled,
   });
   const unread: number = data?.data?.count || 0;
+
+  if (!chatEnabled) return null;
 
   return (
     <button

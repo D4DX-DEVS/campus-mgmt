@@ -39,6 +39,17 @@ const MODULE_TO_FEATURE: Record<string, FeatureKey> = {
   accounts: 'accounting',
   transport_routes: 'transport',
   reports: 'reports',
+  // ── Operations ──
+  admissions: 'admissions',
+  calendar: 'calendar',
+  library: 'library',
+  hostel: 'hostel',
+  health: 'health',
+  inventory: 'inventory',
+  discipline: 'discipline',
+  // ── Communication & Engagement ──
+  communication: 'communication',
+  chat: 'chat',
 };
 
 interface FeatureContextType {

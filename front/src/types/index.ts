@@ -285,13 +285,25 @@ export const ALL_FEATURE_KEYS = [
   'accounting',
   'transport',
   'reports',
+  'admissions',
+  'calendar',
+  'library',
+  'hostel',
+  'health',
+  'inventory',
+  'discipline',
+  'communication',
+  'chat',
 ] as const;
 
 export type FeatureKey = (typeof ALL_FEATURE_KEYS)[number];
+
+export type FeatureCategory = 'core' | 'learning' | 'finance' | 'operations' | 'engagement';
 
 export interface FeatureRegistryItem {
   key: FeatureKey;
   label: string;
   description: string;
+  category?: FeatureCategory;
   modules: string[];
 }
