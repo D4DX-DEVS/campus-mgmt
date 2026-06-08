@@ -2,8 +2,8 @@ import { ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranchContext } from '@/contexts/BranchContext';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import {
+import { ChatNavButton } from '@/components/layout/ChatNavButton';
+import { ScrollArea } from '@/components/ui/scroll-area';import {
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -77,6 +77,7 @@ import {
   Copy,
   DollarSign as WalletIcon,
   Megaphone,
+  MessagesSquare,
   NotebookPen,
   UserCheck,
   Globe2,
@@ -486,7 +487,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   // All accessible items for Command dialog
   const allCommandItems = useMemo(() => {
     const groups: { heading: string; items: MenuItem[] }[] = [
-      { heading: 'Dashboard', items: [{ icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' }, { icon: Megaphone, label: 'Announcements', path: '/announcements' }] },
+      { heading: 'Dashboard', items: [{ icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' }, { icon: Megaphone, label: 'Announcements', path: '/announcements' }, { icon: MessagesSquare, label: 'Messages', path: '/messages' }] },
     ];
     if (isPlatformAdmin && filteredPlatformAdminItems.length > 0) {
       groups.push({ heading: 'Platform Management', items: filteredPlatformAdminItems });
@@ -697,6 +698,9 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
 
                   {/* Announcements - standalone link */}
                   {renderNavButton({ icon: Megaphone, label: 'Announcements', path: '/announcements' })}
+
+                  {/* Messages - standalone link, all roles */}
+                  <ChatNavButton />
 
                   {/* ── LMS ── */}
                   {filteredLmsItems.length > 0 && (
