@@ -8,6 +8,7 @@ import { MarkSheet } from '../models/MarkSheet';
 import { FeePayment } from '../models/FeePayment';
 import { FeeStructure } from '../models/FeeStructure';
 import { AcademicYear } from '../models/AcademicYear';
+import { BookIssue } from '../models/BookIssue';
 
 const router = express.Router();
 router.use(authenticate);
@@ -186,6 +187,27 @@ router.get('/child/:id/fees', async (req: AuthenticatedRequest, res) => {
         summary: { totalDue, totalPaid, balance: totalDue - totalPaid },
       },
     });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// ─── GET /child/:id/books — library borrow / read history ────────────
+router.get('/child/:id/books', async (req: AuthenticatedRequest, res) => {
+  try {
+    const student = await resolveChild(req, req.params.id);
+    if (!student) return res.status(404).json({ success: false, message: 'Child not found or not linked to your account.' });
+
+    const issues = await BookIssue.find({ borrowerType: 'student', borrowerId: new Types.ObjectId(req.params.id) })
+      .sort({ issueDate: -1 })
+      .lean();
+    const summary = {
+      total: issues.length,
+      issued: issues.filter((i: any) => i.status === 'issued').length,
+      returned: issues.filter((i: any) => i.status === 'returned').length,
+      overdue: issues.filter((i: any) => i.status === 'issued' && i.dueDate && new Date(i.dueDate) < new Date()).length,
+    };
+    res.json({ success: true, data: { studentName: student.name, issues, summary } });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }

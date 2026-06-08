@@ -74,6 +74,7 @@ import inventoryRoutes from './routes/inventory';
 import disciplineRoutes from './routes/discipline';
 import communicationRoutes from './routes/communication';
 import parentPortalRoutes from './routes/parentPortal';
+import libraryRoutes from './routes/library';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -219,6 +220,7 @@ app.use('/api/inventory', inventoryRoutes);
 app.use('/api/discipline', disciplineRoutes);
 app.use('/api/communication', communicationRoutes);
 app.use('/api/parent-portal', parentPortalRoutes);
+app.use('/api/library', libraryRoutes);
 
 // Error handling middleware
 app.use(notFound);
