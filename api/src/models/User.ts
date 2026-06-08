@@ -34,7 +34,7 @@ const UserSchema = new Schema<IUser>({
   },
   role: {
     type: String,
-    enum: ['platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'student'],
+    enum: ['platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'student', 'parent'],
     required: true
   },
   organizationId: {
@@ -59,6 +59,10 @@ const UserSchema = new Schema<IUser>({
       return this.role === 'student';
     }
   },
+  linkedStudentIds: [{
+    type: Schema.Types.ObjectId as any,
+    ref: 'Student'
+  }],
   status: {
     type: String,
     enum: ['active', 'inactive'],

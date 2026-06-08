@@ -2,6 +2,8 @@ import express from 'express';
 import Joi from 'joi';
 import { Types } from 'mongoose';
 import { User } from '../models/User';
+import { OrgMembership } from '../models/OrgMembership';
+import { Organization } from '../models/Organization';
 import { authenticate, authorize } from '../middleware/auth';
 import { validate } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
@@ -16,9 +18,10 @@ const createUserSchema = Joi.object({
   mobile: Joi.string().pattern(/^[0-9]{10}$/).required(),
   pin: Joi.string().min(4).max(6).required(),
   name: Joi.string().min(2).max(50).required(),
-  role: Joi.string().valid('platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff').required(),
+  role: Joi.string().valid('platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'parent').required(),
   organizationId: Joi.string().optional().allow(''),
   branchId: Joi.string().optional().allow(''),
+  linkedStudentIds: Joi.array().items(Joi.string()).optional(),
   permissions: Joi.array()
     .items(
       Joi.object({
@@ -35,9 +38,10 @@ const updateUserSchema = Joi.object({
   mobile: Joi.string().pattern(/^[0-9]{10}$/).optional(),
   pin: Joi.string().min(4).max(6).optional(),
   name: Joi.string().min(2).max(50).optional(),
-  role: Joi.string().valid('platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff').optional(),
+  role: Joi.string().valid('platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'parent').optional(),
   organizationId: Joi.string().optional().allow(''),
   branchId: Joi.string().optional().allow(''),
+  linkedStudentIds: Joi.array().items(Joi.string()).optional(),
   permissions: Joi.array()
     .items(
       Joi.object({
@@ -242,6 +246,7 @@ router.post('/', authorize('platform_admin', 'org_admin', 'branch_admin'), valid
       organizationId: assignedOrgId,
       branchId: assignedBranchId,
       permissions: defaultPermissions,
+      linkedStudentIds: role === 'parent' ? (req.body.linkedStudentIds || []) : undefined,
       status: status || 'active'
     });
 
@@ -337,6 +342,7 @@ router.put('/:id', authorize('platform_admin', 'org_admin', 'branch_admin'), val
     if (req.body.name !== undefined) userToUpdate.name = req.body.name;
     if (req.body.pin) userToUpdate.pin = req.body.pin;
     if (req.body.permissions !== undefined) userToUpdate.permissions = req.body.permissions;
+    if (req.body.linkedStudentIds !== undefined) (userToUpdate as any).linkedStudentIds = req.body.linkedStudentIds;
     if (req.body.status !== undefined) userToUpdate.status = req.body.status;
 
     if (req.body.role !== undefined) {
@@ -537,6 +543,206 @@ router.post('/:id/reject', authorize('platform_admin', 'org_admin'), async (req:
   } catch (error) {
     console.error('Reject user error:', error);
     res.status(500).json({ success: false, message: 'Something went wrong while rejecting the user. Please try again.' } as ApiResponse);
+  }
+});
+
+// ─── Multi-organization memberships ───────────────────────────────────────────
+// Lets a single user account belong to (and switch between) multiple organizations.
+
+const membershipSchema = Joi.object({
+  organizationId: Joi.string().required(),
+  role: Joi.string()
+    .valid('org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'parent')
+    .required(),
+  branchId: Joi.string().optional().allow('', null),
+  permissions: Joi.array()
+    .items(
+      Joi.object({
+        module: Joi.string().required(),
+        actions: Joi.array().items(Joi.string().valid('create', 'read', 'update', 'delete')).required(),
+      })
+    )
+    .default([]),
+  status: Joi.string().valid('active', 'inactive').default('active'),
+});
+
+const membershipUpdateSchema = Joi.object({
+  role: Joi.string()
+    .valid('org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'parent')
+    .optional(),
+  branchId: Joi.string().optional().allow('', null),
+  permissions: Joi.array()
+    .items(
+      Joi.object({
+        module: Joi.string().required(),
+        actions: Joi.array().items(Joi.string().valid('create', 'read', 'update', 'delete')).required(),
+      })
+    )
+    .optional(),
+  status: Joi.string().valid('active', 'inactive').optional(),
+});
+
+/** org_admins may only manage memberships within their own organization. */
+function assertCanManageOrg(req: AuthenticatedRequest, organizationId: string): string | null {
+  if (req.user!.role === 'platform_admin') return null;
+  if (req.user!.role === 'org_admin') {
+    if (String(req.user!.organizationId) !== String(organizationId)) {
+      return 'You can only manage memberships within your own organization.';
+    }
+    return null;
+  }
+  return 'You are not allowed to manage organization memberships.';
+}
+
+// @desc    List the organizations a user can access (home org + memberships)
+// @route   GET /api/users/:id/memberships
+// @access  platform_admin, org_admin
+router.get('/:id/memberships', authorize('platform_admin', 'org_admin'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const targetUser = await User.findById(req.params.id).select('name email role organizationId branchId');
+    if (!targetUser) {
+      return res.status(404).json({ success: false, message: 'User not found.' } as ApiResponse);
+    }
+
+    const memberships = await OrgMembership.find({ userId: targetUser._id }).lean();
+
+    // Resolve org names for display
+    const orgIds = new Set<string>();
+    if (targetUser.organizationId) orgIds.add(String(targetUser.organizationId));
+    memberships.forEach((m) => orgIds.add(String(m.organizationId)));
+    const orgs = await Organization.find({ _id: { $in: Array.from(orgIds) } }).select('name code').lean();
+    const orgMap = new Map(orgs.map((o: any) => [String(o._id), o]));
+
+    // org_admin only sees rows for their own org
+    let rows = memberships;
+    if (req.user!.role === 'org_admin') {
+      rows = memberships.filter((m) => String(m.organizationId) === String(req.user!.organizationId));
+    }
+
+    const data = {
+      user: {
+        _id: targetUser._id,
+        name: targetUser.name,
+        email: targetUser.email,
+        homeOrganizationId: targetUser.organizationId ? String(targetUser.organizationId) : null,
+        homeRole: targetUser.role,
+      },
+      memberships: rows.map((m: any) => ({
+        _id: String(m._id),
+        organizationId: String(m.organizationId),
+        organizationName: orgMap.get(String(m.organizationId))?.name || 'Unknown',
+        organizationCode: orgMap.get(String(m.organizationId))?.code || '',
+        role: m.role,
+        branchId: m.branchId ? String(m.branchId) : null,
+        permissions: m.permissions || [],
+        status: m.status,
+        isHome: targetUser.organizationId
+          ? String(m.organizationId) === String(targetUser.organizationId)
+          : false,
+      })),
+      homeOrganizationName: targetUser.organizationId
+        ? orgMap.get(String(targetUser.organizationId))?.name || ''
+        : '',
+    };
+
+    res.json({ success: true, message: 'Memberships retrieved successfully', data } as ApiResponse);
+  } catch (error) {
+    console.error('List memberships error:', error);
+    res.status(500).json({ success: false, message: 'Something went wrong while loading memberships.' } as ApiResponse);
+  }
+});
+
+// @desc    Grant a user access to another organization
+// @route   POST /api/users/:id/memberships
+// @access  platform_admin, org_admin (own org only)
+router.post('/:id/memberships', authorize('platform_admin', 'org_admin'), validate(membershipSchema), async (req: AuthenticatedRequest, res) => {
+  try {
+    const targetUser = await User.findById(req.params.id);
+    if (!targetUser) {
+      return res.status(404).json({ success: false, message: 'User not found.' } as ApiResponse);
+    }
+    if (targetUser.role === 'platform_admin') {
+      return res.status(400).json({ success: false, message: 'Platform administrators already have global access.' } as ApiResponse);
+    }
+
+    const { organizationId, role, branchId, permissions, status } = req.body;
+
+    const denied = assertCanManageOrg(req, organizationId);
+    if (denied) return res.status(403).json({ success: false, message: denied } as ApiResponse);
+
+    const org = await Organization.findById(organizationId).select('_id');
+    if (!org) return res.status(404).json({ success: false, message: 'Organization not found.' } as ApiResponse);
+
+    // Prevent duplicating the user's home org as a membership
+    if (targetUser.organizationId && String(targetUser.organizationId) === String(organizationId)) {
+      return res.status(400).json({ success: false, message: 'This is the user\u2019s home organization already.' } as ApiResponse);
+    }
+
+    const existing = await OrgMembership.findOne({ userId: targetUser._id, organizationId });
+    if (existing) {
+      return res.status(409).json({ success: false, message: 'User already has access to this organization.' } as ApiResponse);
+    }
+
+    const membership = await OrgMembership.create({
+      userId: targetUser._id,
+      organizationId,
+      role,
+      branchId: branchId || undefined,
+      permissions: permissions || [],
+      status: status || 'active',
+    });
+
+    res.status(201).json({ success: true, message: 'Organization access granted', data: membership } as ApiResponse);
+  } catch (error) {
+    console.error('Create membership error:', error);
+    res.status(500).json({ success: false, message: 'Something went wrong while granting access.' } as ApiResponse);
+  }
+});
+
+// @desc    Update a membership
+// @route   PUT /api/users/memberships/:membershipId
+// @access  platform_admin, org_admin (own org only)
+router.put('/memberships/:membershipId', authorize('platform_admin', 'org_admin'), validate(membershipUpdateSchema), async (req: AuthenticatedRequest, res) => {
+  try {
+    const membership = await OrgMembership.findById(req.params.membershipId);
+    if (!membership) {
+      return res.status(404).json({ success: false, message: 'Membership not found.' } as ApiResponse);
+    }
+
+    const denied = assertCanManageOrg(req, String(membership.organizationId));
+    if (denied) return res.status(403).json({ success: false, message: denied } as ApiResponse);
+
+    if (req.body.role !== undefined) membership.role = req.body.role;
+    if (req.body.branchId !== undefined) membership.branchId = req.body.branchId || undefined;
+    if (req.body.permissions !== undefined) membership.permissions = req.body.permissions;
+    if (req.body.status !== undefined) membership.status = req.body.status;
+    await membership.save();
+
+    res.json({ success: true, message: 'Membership updated', data: membership } as ApiResponse);
+  } catch (error) {
+    console.error('Update membership error:', error);
+    res.status(500).json({ success: false, message: 'Something went wrong while updating the membership.' } as ApiResponse);
+  }
+});
+
+// @desc    Revoke a membership
+// @route   DELETE /api/users/memberships/:membershipId
+// @access  platform_admin, org_admin (own org only)
+router.delete('/memberships/:membershipId', authorize('platform_admin', 'org_admin'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const membership = await OrgMembership.findById(req.params.membershipId);
+    if (!membership) {
+      return res.status(404).json({ success: false, message: 'Membership not found.' } as ApiResponse);
+    }
+
+    const denied = assertCanManageOrg(req, String(membership.organizationId));
+    if (denied) return res.status(403).json({ success: false, message: denied } as ApiResponse);
+
+    await membership.deleteOne();
+    res.json({ success: true, message: 'Organization access revoked' } as ApiResponse);
+  } catch (error) {
+    console.error('Delete membership error:', error);
+    res.status(500).json({ success: false, message: 'Something went wrong while revoking access.' } as ApiResponse);
   }
 });
 

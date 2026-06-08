@@ -66,6 +66,14 @@ import openingBalanceRoutes from './routes/openingBalance';
 import publicRoutes from './routes/public';
 import websiteRoutes from './routes/website';
 import signatoryRoutes from './routes/signatories';
+import admissionRoutes from './routes/admissions';
+import calendarRoutes from './routes/calendar';
+import hostelRoutes from './routes/hostel';
+import healthRoutes from './routes/health';
+import inventoryRoutes from './routes/inventory';
+import disciplineRoutes from './routes/discipline';
+import communicationRoutes from './routes/communication';
+import parentPortalRoutes from './routes/parentPortal';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -203,6 +211,14 @@ app.use('/api/opening-balance', openingBalanceRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/website', websiteRoutes);
 app.use('/api/signatories', signatoryRoutes);
+app.use('/api/admissions', admissionRoutes);
+app.use('/api/calendar', calendarRoutes);
+app.use('/api/hostel', hostelRoutes);
+app.use('/api/health', healthRoutes);
+app.use('/api/inventory', inventoryRoutes);
+app.use('/api/discipline', disciplineRoutes);
+app.use('/api/communication', communicationRoutes);
+app.use('/api/parent-portal', parentPortalRoutes);
 
 // Error handling middleware
 app.use(notFound);

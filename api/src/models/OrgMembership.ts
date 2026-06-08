@@ -41,7 +41,7 @@ const OrgMembershipSchema = new Schema<IOrgMembership>({
   },
   role: {
     type: String,
-    enum: ['platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'student'],
+    enum: ['platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'student', 'parent'],
     required: true
   },
   branchId: {

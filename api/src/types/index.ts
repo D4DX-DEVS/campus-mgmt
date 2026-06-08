@@ -1,6 +1,6 @@
 import { Request } from 'express';
 
-export type UserRole = 'platform_admin' | 'org_admin' | 'branch_admin' | 'accountant' | 'teacher' | 'staff' | 'student';
+export type UserRole = 'platform_admin' | 'org_admin' | 'branch_admin' | 'accountant' | 'teacher' | 'staff' | 'student' | 'parent';
 
 export interface IOrganization {
   _id: string;
@@ -30,6 +30,8 @@ export interface IUser {
   branchId?: string;
   permissions: IPermission[];
   studentId?: string;
+  /** For role 'parent': the students this guardian is linked to */
+  linkedStudentIds?: string[];
   status: 'active' | 'inactive';
   approvalStatus?: 'pending' | 'approved' | 'rejected';
   staffId?: string;
@@ -630,6 +632,7 @@ export interface ApiResponse<T = any> {
     total: number;
     pages: number;
   };
+  meta?: Record<string, any>;
 }
 
 // Query parameters for pagination and filtering

@@ -76,7 +76,7 @@ export const registerSchema = Joi.object({
       'any.required': 'Name is required'
     }),
   role: Joi.string()
-    .valid('platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'student')
+    .valid('platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'student', 'parent')
     .required()
     .messages({
       'any.only': 'Role must be one of: platform_admin, org_admin, branch_admin, accountant, teacher, staff, student',
