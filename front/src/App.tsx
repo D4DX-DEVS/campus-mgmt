@@ -85,6 +85,7 @@ import MyMarks from './pages/MyMarks';
 import MyFees from './pages/MyFees';
 import StaffLeaveRequests from './pages/StaffLeaveRequests';
 import Announcements from './pages/Announcements';
+import WhatsNew from './pages/WhatsNew';
 import Website from './pages/Website';
 import CertificateMakerPage from './pages/makers/CertificateMakerPage';
 import IdCardMakerPage from './pages/makers/IdCardMakerPage';
@@ -521,6 +522,14 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <Announcements />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/whats-new"
+              element={
+                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin', 'branch_admin'] }}>
+                  <WhatsNew />
                 </ProtectedRoute>
               }
             />

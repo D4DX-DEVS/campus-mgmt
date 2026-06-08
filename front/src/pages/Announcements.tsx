@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -61,6 +62,17 @@ const Announcements = () => {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Open the compose dialog when arrived via the top-bar "Notify" button.
+  useEffect(() => {
+    if (searchParams.get('compose') === '1' && canCreate) {
+      setCreateOpen(true);
+      searchParams.delete('compose');
+      setSearchParams(searchParams, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, canCreate]);
   const [filterType, setFilterType] = useState('');
 
   // Dropdown data
