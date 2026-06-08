@@ -1,14 +1,14 @@
-import { prisma } from "./prisma";
 import { getOrgContext } from "./org";
 import { unstable_cache } from "next/cache";
 
 /**
  * Marketing-content data layer for the public website.
  *
- * Primary source = MongoDB (Campus Management) via the shared models, scoped
- * to the organization resolved from the request Host. When no org is resolved
- * or MongoDB is unavailable, we fall back to the legacy Postgres (Prisma)
- * content so the site keeps rendering. (Postgres is removed in a later phase.)
+ * Source = MongoDB (Campus Management) via the shared models, scoped to the
+ * organization resolved from the request Host. When no org resolves (or before
+ * any content exists) the getters return sensible defaults / empty lists so the
+ * site still renders. The legacy Postgres (Prisma) source has been removed — the
+ * public site is now Mongo-only and fully multi-tenant.
  *
  * The Mongo reads are wrapped in `unstable_cache` (keyed by orgId) so repeated
  * public hits don't re-query Atlas on every request. They share the
@@ -272,84 +272,35 @@ const getProgramsFromOrg = unstable_cache(
 
 // ---- Public API -------------------------------------------------------------
 
-/** Always returns a settings object (org content from Mongo, else Postgres, else defaults). */
+/** Returns the org's settings from Mongo, or defaults when no org/content. */
 export async function getSiteSettings(): Promise<SiteContent> {
   const orgId = await resolveOrgId();
-
   if (orgId) {
-    try {
-      return await getSettingsFromOrg(orgId);
-    } catch {
-      // fall through to Postgres
-    }
+    return getSettingsFromOrg(orgId);
   }
-
-  // Postgres fallback (legacy single-tenant content).
-  const existing = await prisma.siteSetting.findUnique({ where: { id: SETTINGS_ID } });
-  if (existing) return existing as unknown as SiteContent;
-  return (await prisma.siteSetting.create({ data: { id: SETTINGS_ID } })) as unknown as SiteContent;
+  return DEFAULT_SETTINGS;
 }
 
 export async function getFacilities(onlyPublished = true): Promise<FacilityItem[]> {
   const orgId = await resolveOrgId();
-  if (orgId) {
-    try {
-      return await getFacilitiesFromOrg(orgId, onlyPublished);
-    } catch {
-      /* fall through */
-    }
-  }
-  const rows = await prisma.facility.findMany({
-    where: onlyPublished ? { published: true } : undefined,
-    orderBy: [{ order: "asc" }, { createdAt: "asc" }],
-  });
-  return rows as unknown as FacilityItem[];
+  if (!orgId) return [];
+  return getFacilitiesFromOrg(orgId, onlyPublished);
 }
 
 export async function getFeatures(onlyPublished = true): Promise<FeatureItem[]> {
   const orgId = await resolveOrgId();
-  if (orgId) {
-    try {
-      return await getFeaturesFromOrg(orgId, onlyPublished);
-    } catch {
-      /* fall through */
-    }
-  }
-  const rows = await prisma.feature.findMany({
-    where: onlyPublished ? { published: true } : undefined,
-    orderBy: [{ order: "asc" }, { createdAt: "asc" }],
-  });
-  return rows as unknown as FeatureItem[];
+  if (!orgId) return [];
+  return getFeaturesFromOrg(orgId, onlyPublished);
 }
 
 export async function getGallery(onlyPublished = true): Promise<GalleryItem[]> {
   const orgId = await resolveOrgId();
-  if (orgId) {
-    try {
-      return await getGalleryFromOrg(orgId, onlyPublished);
-    } catch {
-      /* fall through */
-    }
-  }
-  const rows = await prisma.galleryImage.findMany({
-    where: onlyPublished ? { published: true } : undefined,
-    orderBy: [{ order: "asc" }, { createdAt: "desc" }],
-  });
-  return rows as unknown as GalleryItem[];
+  if (!orgId) return [];
+  return getGalleryFromOrg(orgId, onlyPublished);
 }
 
 export async function getPrograms(onlyPublished = true): Promise<ProgramItem[]> {
   const orgId = await resolveOrgId();
-  if (orgId) {
-    try {
-      return await getProgramsFromOrg(orgId, onlyPublished);
-    } catch {
-      /* fall through */
-    }
-  }
-  const rows = await prisma.program.findMany({
-    where: onlyPublished ? { published: true } : undefined,
-    orderBy: [{ date: "asc" }, { createdAt: "desc" }],
-  });
-  return rows as unknown as ProgramItem[];
+  if (!orgId) return [];
+  return getProgramsFromOrg(orgId, onlyPublished);
 }
