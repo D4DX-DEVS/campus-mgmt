@@ -59,6 +59,7 @@ const WEBSITE_SECTIONS: Record<string, { title: string; desc: string }> = {
   menu: { title: 'Menu', desc: 'Navigation links shown in the website header.' },
   banners: { title: 'Banners', desc: 'Hero slideshow images on the homepage.' },
   layout: { title: 'Layout', desc: 'Order and visibility of homepage sections.' },
+  designs: { title: 'Designs', desc: 'Choose a layout style for each homepage section. Pick from four designs and preview each before saving.' },
   facilities: { title: 'Facilities', desc: 'Campus facilities shown on the website.' },
   features: { title: 'Features', desc: 'Why-choose-us highlights.' },
   programs: { title: 'Programs & Events', desc: 'Programs and events listed on the website.' },
@@ -85,6 +86,8 @@ const Website = () => {
         return <BannersTab toast={toast} />;
       case 'layout':
         return <LayoutTab toast={toast} />;
+      case 'designs':
+        return <DesignsTab toast={toast} />;
       case 'facilities':
         return <FacilitiesTab toast={toast} confirm={confirm} />;
       case 'features':
@@ -942,6 +945,366 @@ function LayoutTab({ toast }: { toast: Toast }) {
         <Button onClick={handleSave} disabled={saving}>
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
           Save Layout
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Designs tab ────────────────────────────────────────────────────────────
+const DESIGN_CATALOG: { section: string; title: string; options: { id: string; label: string }[] }[] = [
+  {
+    section: 'about',
+    title: 'About Section',
+    options: [
+      { id: 'design1', label: 'Image Left' },
+      { id: 'design2', label: 'Image Right' },
+      { id: 'design3', label: 'Centered' },
+      { id: 'design4', label: 'Banner Top' },
+    ],
+  },
+  {
+    section: 'facilities',
+    title: 'Facilities Section',
+    options: [
+      { id: 'design1', label: 'Cards' },
+      { id: 'design2', label: 'Showcase' },
+      { id: 'design3', label: 'Compact List' },
+      { id: 'design4', label: 'Image Overlay' },
+    ],
+  },
+  {
+    section: 'programs',
+    title: 'Programs & Events Section',
+    options: [
+      { id: 'design1', label: 'Dark Cards' },
+      { id: 'design2', label: 'Timeline' },
+      { id: 'design3', label: 'Side Image' },
+      { id: 'design4', label: 'Minimal List' },
+    ],
+  },
+  {
+    section: 'gallery',
+    title: 'Gallery Section',
+    options: [
+      { id: 'design1', label: 'Grid' },
+      { id: 'design2', label: 'Masonry' },
+      { id: 'design3', label: 'Two Column' },
+      { id: 'design4', label: 'Tight Strip' },
+    ],
+  },
+  {
+    section: 'testimonials',
+    title: 'Testimonials Section',
+    options: [
+      { id: 'design1', label: 'Cards' },
+      { id: 'design2', label: 'Spotlight' },
+      { id: 'design3', label: 'Two Column' },
+      { id: 'design4', label: 'Minimal List' },
+    ],
+  },
+];
+
+// Schematic mini-layout so admins can visually identify each design without screenshots.
+function DesignPreview({ section, design }: { section: string; design: string }) {
+  const img = 'rounded-sm bg-primary/30';
+  const line = 'rounded-full bg-muted-foreground/40';
+  const card = 'rounded-sm border border-muted-foreground/20 bg-muted/40';
+
+  const Lines = ({ n = 3, w = 'full' }: { n?: number; w?: string }) => (
+    <div className="flex flex-col gap-1">
+      {Array.from({ length: n }).map((_, i) => (
+        <div key={i} className={`h-1 ${line}`} style={{ width: i === n - 1 ? '60%' : w === 'full' ? '100%' : w }} />
+      ))}
+    </div>
+  );
+
+  const frame = 'flex h-24 w-full gap-2 overflow-hidden rounded-md border bg-background p-2';
+
+  if (section === 'about') {
+    if (design === 'design1')
+      return (
+        <div className={frame}>
+          <div className={`${img} w-1/2`} />
+          <div className="flex w-1/2 flex-col justify-center"><Lines n={4} /></div>
+        </div>
+      );
+    if (design === 'design2')
+      return (
+        <div className={frame}>
+          <div className="flex w-1/2 flex-col justify-center"><Lines n={4} /></div>
+          <div className={`${img} w-1/2`} />
+        </div>
+      );
+    if (design === 'design3')
+      return (
+        <div className={`${frame} flex-col items-center justify-center`}>
+          <div className={`${img} h-10 w-1/3`} />
+          <div className="w-2/3"><Lines n={2} /></div>
+        </div>
+      );
+    return (
+      <div className={`${frame} flex-col`}>
+        <div className={`${img} h-10 w-full`} />
+        <Lines n={2} />
+      </div>
+    );
+  }
+
+  if (section === 'facilities') {
+    if (design === 'design1')
+      return (
+        <div className={frame}>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className={`${card} flex w-1/3 flex-col gap-1 p-1`}>
+              <div className={`${img} h-8 w-full`} />
+              <div className={`h-1 ${line}`} />
+            </div>
+          ))}
+        </div>
+      );
+    if (design === 'design2')
+      return (
+        <div className={`${frame} flex-col`}>
+          <div className="flex h-1/2 gap-2">
+            <div className={`${img} w-1/3`} />
+            <div className="flex flex-1 items-center"><Lines n={2} /></div>
+          </div>
+          <div className="flex h-1/2 gap-2">
+            <div className="flex flex-1 items-center"><Lines n={2} /></div>
+            <div className={`${img} w-1/3`} />
+          </div>
+        </div>
+      );
+    if (design === 'design3')
+      return (
+        <div className={`${frame} flex-col justify-center gap-1`}>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className={`${card} flex items-center gap-2 p-1`}>
+              <div className={`${img} h-4 w-4`} />
+              <div className={`h-1 flex-1 ${line}`} />
+            </div>
+          ))}
+        </div>
+      );
+    return (
+      <div className={frame}>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={`${img} relative flex w-1/3 items-end p-1`}>
+            <div className="h-1 w-2/3 rounded-full bg-background/70" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (section === 'programs') {
+    if (design === 'design1')
+      return (
+        <div className={`${frame} bg-slate-800`}>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex w-1/3 flex-col gap-1 rounded-sm bg-white/10 p-1">
+              <div className="h-8 w-full rounded-sm bg-white/20" />
+              <div className="h-1 w-2/3 rounded-full bg-white/40" />
+            </div>
+          ))}
+        </div>
+      );
+    if (design === 'design2')
+      return (
+        <div className={`${frame} flex-col justify-center gap-1 pl-4`}>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="relative flex items-center gap-2">
+              <div className="absolute -left-2 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-primary/50" />
+              <div className={`h-1 flex-1 ${line}`} />
+            </div>
+          ))}
+        </div>
+      );
+    if (design === 'design3')
+      return (
+        <div className={frame}>
+          <div className={`${img} w-2/5`} />
+          <div className="flex flex-1 flex-col justify-center gap-1">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className={`h-1 ${line}`} style={{ width: '90%' }} />
+            ))}
+          </div>
+        </div>
+      );
+    return (
+      <div className={`${frame} flex-col justify-center gap-1`}>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center gap-2">
+            <div className="h-4 w-6 rounded-sm bg-primary/30" />
+            <div className={`h-1 flex-1 ${line}`} />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (section === 'gallery') {
+    if (design === 'design1')
+      return (
+        <div className={frame}>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className={`${img} aspect-square h-full`} />
+          ))}
+        </div>
+      );
+    if (design === 'design2')
+      return (
+        <div className={frame}>
+          <div className="flex w-1/4 flex-col gap-2"><div className={`${img} h-2/3`} /><div className={`${img} h-1/3`} /></div>
+          <div className="flex w-1/4 flex-col gap-2"><div className={`${img} h-1/3`} /><div className={`${img} h-2/3`} /></div>
+          <div className="flex w-1/4 flex-col gap-2"><div className={`${img} h-2/3`} /><div className={`${img} h-1/3`} /></div>
+          <div className="flex w-1/4 flex-col gap-2"><div className={`${img} h-1/3`} /><div className={`${img} h-2/3`} /></div>
+        </div>
+      );
+    if (design === 'design3')
+      return (
+        <div className={frame}>
+          <div className={`${img} w-1/2`} />
+          <div className={`${img} w-1/2`} />
+        </div>
+      );
+    return (
+      <div className={`${frame} items-center`}>
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className={`${img} h-8 flex-1`} />
+        ))}
+      </div>
+    );
+  }
+
+  // testimonials
+  if (design === 'design1')
+    return (
+      <div className={frame}>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={`${card} flex w-1/3 flex-col gap-1 p-1`}>
+            <Lines n={2} />
+            <div className="mt-auto flex items-center gap-1"><div className={`${img} h-3 w-3 rounded-full`} /><div className={`h-1 w-1/2 ${line}`} /></div>
+          </div>
+        ))}
+      </div>
+    );
+  if (design === 'design2')
+    return (
+      <div className={`${frame} flex-col items-center justify-center gap-1`}>
+        <div className={`${img} h-5 w-5 rounded-full`} />
+        <div className="w-3/4"><Lines n={2} /></div>
+      </div>
+    );
+  if (design === 'design3')
+    return (
+      <div className={frame}>
+        {[0, 1].map((i) => (
+          <div key={i} className={`${card} flex w-1/2 flex-col gap-1 p-1`}>
+            <Lines n={2} />
+            <div className="mt-auto flex items-center gap-1"><div className={`${img} h-3 w-3 rounded-full`} /><div className={`h-1 w-1/2 ${line}`} /></div>
+          </div>
+        ))}
+      </div>
+    );
+  return (
+    <div className={`${frame} flex-col justify-center gap-2`}>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="flex items-center gap-2">
+          <div className={`${img} h-4 w-4 rounded-full`} />
+          <div className="flex-1"><Lines n={1} /></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DesignsTab({ toast }: { toast: Toast }) {
+  const [selected, setSelected] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    websiteService
+      .getContent()
+      .then((res) => setSelected(res.data?.sectionDesigns || {}))
+      .catch((err) => showError(toast, err, 'Failed to load designs'))
+      .finally(() => setLoading(false));
+  }, [toast]);
+
+  const choose = (section: string, design: string) =>
+    setSelected((prev) => ({ ...prev, [section]: design }));
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await websiteService.updateContent({ sectionDesigns: selected });
+      toast({ title: 'Saved', description: 'Section designs updated.' });
+    } catch (err) {
+      showError(toast, err, 'Failed to save designs');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {DESIGN_CATALOG.map((group) => {
+        const current = selected[group.section] || 'design1';
+        return (
+          <Card key={group.section}>
+            <CardHeader>
+              <CardTitle>{group.title}</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Selected: <span className="font-medium text-foreground">
+                  {group.options.find((o) => o.id === current)?.label}
+                </span>
+              </p>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {group.options.map((opt) => {
+                  const active = current === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => choose(group.section, opt.id)}
+                      className={`group relative flex flex-col gap-2 rounded-lg border-2 p-2 text-left transition ${
+                        active
+                          ? 'border-primary ring-2 ring-primary/20'
+                          : 'border-muted hover:border-primary/40'
+                      }`}
+                    >
+                      {active && (
+                        <span className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                          <Check className="h-3 w-3" />
+                        </span>
+                      )}
+                      <DesignPreview section={group.section} design={opt.id} />
+                      <span className="text-sm font-medium">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })}
+
+      <div className="flex justify-end">
+        <Button onClick={handleSave} disabled={saving}>
+          {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+          Save Designs
         </Button>
       </div>
     </div>

@@ -136,7 +136,6 @@ const platformAdminItems: MenuItem[] = [
   { icon: GitBranch, label: 'Branch Management', path: '/branch-management', permission: { roles: ['platform_admin'] } },
   { icon: School, label: 'Org Templates', path: '/org-templates', permission: { roles: ['platform_admin'] } },
   { icon: Download, label: 'Import to Branch', path: '/branch-import', permission: { roles: ['platform_admin'] } },
-  { icon: Globe, label: 'Domain Management', path: '/domain-management', permission: { roles: ['platform_admin'] } },
   { icon: UserCog, label: 'User Access', path: '/user-access', permission: { roles: ['platform_admin'] } },
   { icon: Activity, label: 'Activity Log', path: '/activity-log', permission: { roles: ['platform_admin'] } },
 ];
@@ -146,7 +145,6 @@ const orgAdminItems: MenuItem[] = [
   { icon: GitBranch, label: 'Branch Management', path: '/branch-management', permission: { roles: ['org_admin'] } },
   { icon: School, label: 'Org Templates', path: '/org-templates', permission: { roles: ['org_admin'] } },
   { icon: Download, label: 'Import to Branch', path: '/branch-import', permission: { roles: ['org_admin'] } },
-  { icon: Globe, label: 'Domain Management', path: '/domain-management', permission: { roles: ['org_admin'] } },
   { icon: UserCog, label: 'User Access', path: '/user-access', permission: { roles: ['org_admin'] } },
 ];
 
@@ -157,12 +155,14 @@ const websiteItems: MenuItem[] = [
   { icon: ListChecks, label: 'Menu', path: '/website/menu', permission: { roles: ['platform_admin', 'org_admin'] } },
   { icon: ImageIcon, label: 'Banners', path: '/website/banners', permission: { roles: ['platform_admin', 'org_admin'] } },
   { icon: Layers, label: 'Layout', path: '/website/layout', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Grid3X3, label: 'Designs', path: '/website/designs', permission: { roles: ['platform_admin', 'org_admin'] } },
   { icon: Building2, label: 'Facilities', path: '/website/facilities', permission: { roles: ['platform_admin', 'org_admin'] } },
-  { icon: Grid3X3, label: 'Features', path: '/website/features', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Trophy, label: 'Features', path: '/website/features', permission: { roles: ['platform_admin', 'org_admin'] } },
   { icon: Calendar, label: 'Programs', path: '/website/programs', permission: { roles: ['platform_admin', 'org_admin'] } },
   { icon: Frame, label: 'Gallery', path: '/website/gallery', permission: { roles: ['platform_admin', 'org_admin'] } },
   { icon: Quote, label: 'Testimonials', path: '/website/testimonials', permission: { roles: ['platform_admin', 'org_admin'] } },
   { icon: Mail, label: 'Messages', path: '/website/messages', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Globe, label: 'Domain', path: '/domain-management', permission: { roles: ['platform_admin', 'org_admin'] } },
 ];
 
 // Design Studio (maker tools) — platform & org admins
