@@ -6,7 +6,11 @@
  *  - Matches the org by its unique `code` (ZGS). Re-running UPDATES the same
  *    document; it never creates duplicates and never touches other orgs.
  *  - Generates a `publicApiKey` only if one is not already set.
- *  - Upserts a single DomainMapping for zenithiaglobalschool.com.
+ *  - Upserts a single DomainMapping for zenithiaglobalschool.com as **DORMANT**
+ *    (`status: 'pending_verification'`). Domain resolution only matches
+ *    `status: 'active'`, so this row has ZERO effect on the live site until an
+ *    explicit cutover flips it to active. It never repoints DNS by itself
+ *    (Netlify provisioning happens only via the /api/domains routes, not here).
  *
  * Usage:  cd api && npx ts-node src/scripts/seed-zgs-org.ts
  *
@@ -99,27 +103,29 @@ async function run() {
   await org.save();
   console.log(`✔ Organization saved: ${org._id}`);
 
-  // 2) Upsert the primary domain mapping.
+  // 2) Upsert the primary domain mapping as DORMANT (pending_verification).
+  //    Resolution only matches status:'active', so this never touches the live
+  //    site until an explicit cutover. We never downgrade an existing active row.
   const existingDomain = await DomainMapping.findOne({ domain: ZGS_DOMAIN });
   if (existingDomain) {
     existingDomain.set({
       organizationId: org._id,
       domainType: 'custom',
       isPrimary: true,
-      status: 'active',
+      // status left untouched on existing rows (don't disrupt a live cutover).
     });
     await existingDomain.save();
-    console.log(`✔ DomainMapping updated: ${ZGS_DOMAIN} -> ${org._id}`);
+    console.log(`✔ DomainMapping updated: ${ZGS_DOMAIN} -> ${org._id} (status: ${existingDomain.status})`);
   } else {
     const dm = new DomainMapping({
       domain: ZGS_DOMAIN,
       domainType: 'custom',
       organizationId: org._id,
       isPrimary: true,
-      status: 'active',
+      status: 'pending_verification',
     });
     await dm.save();
-    console.log(`✔ DomainMapping created: ${ZGS_DOMAIN} -> ${org._id}`);
+    console.log(`✔ DomainMapping created (DORMANT, pending_verification): ${ZGS_DOMAIN} -> ${org._id}`);
   }
 
   console.log('\n===== ZGS SEED SUMMARY =====');

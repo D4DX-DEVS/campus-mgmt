@@ -375,10 +375,15 @@ Zenithia's Postgres is **migrated into Campus Management (MongoDB)** as org-scop
 - [ ] Branding from resolved Organization; verify exported PNG embeds fonts + logo.
 
 ### Phase 6 — Migrate data & decommission the old Zenithia project (Decision #4 + #6)
-- [ ] Import Zenithia students/staff/signatories into ZGS (MongoDB).
-- [ ] Verify `web/` site + maker tools work end-to-end against live ZGS data.
-- [ ] **Decommission the Zenithia PostgreSQL database** and **archive the standalone Zenithia
-      repo/Railway service** (single DB = MongoDB; single repo = Campus Management monorepo).
+- [x] ~~Import Zenithia students/staff/signatories into ZGS~~ — **SKIPPED** (local Postgres
+      held only throwaway data: 1 student / 0 staff / 13 programs). ZGS students/staff/
+      signatories created fresh in Campus (admission flow + Signatories page). No bulk import.
+- [x] ZGS organization seeded in **live Atlas** (`code=ZGS`, `_id 6a26933b53e5327d023434b3`),
+      domain mapping created **DORMANT** (`pending_verification`) so the live site is untouched.
+- [ ] Verify `web/` site + maker tools end-to-end against ZGS (manual — see
+      `ZENITHIA_PHASE6_CUTOVER.md` §2).
+- [ ] Cutover + **decommission** Zenithia PostgreSQL + archive standalone repo/Railway
+      service — **manual runbook**: `ZENITHIA_PHASE6_CUTOVER.md` §3–§4.
 
 ### Phase 7 — QA, deploy, document
 - [ ] Test a **second** org on the same `web/` deployment (proves multi-tenant).
