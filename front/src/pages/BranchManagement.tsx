@@ -62,7 +62,7 @@ const BranchManagement = () => {
         );
       }
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again feature settings', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load feature settings. Please try again.", variant: 'destructive' });
     } finally {
       setFeatureLoading(false);
     }
@@ -201,7 +201,7 @@ const BranchManagement = () => {
     } catch (error: any) {
       toast({ 
         title: 'Error', 
-        description: error.response?.data?.message || 'Something went wrong while saving. Please try again branch',
+        description: error.response?.data?.message || "Couldn't save the branch. Please try again.",
         variant: 'destructive'
       });
     }
@@ -264,7 +264,7 @@ const BranchManagement = () => {
         } catch (error: any) {
           toast({ 
             title: 'Error', 
-            description: error.response?.data?.message || 'Something went wrong while deleting. Please try again branch',
+            description: error.response?.data?.message || "Couldn't delete the branch. Please try again.",
             variant: 'destructive'
           });
         }

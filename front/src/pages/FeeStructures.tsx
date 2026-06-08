@@ -89,7 +89,7 @@ const FeeStructures = () => {
     onError: (error: any) => {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Something went wrong while creating. Please try again fee structure',
+        description: error.response?.data?.message || "Couldn't create the fee structure. Please try again.",
         variant: 'destructive'
       });
     }
@@ -107,7 +107,7 @@ const FeeStructures = () => {
     onError: (error: any) => {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Something went wrong while creating. Please try again fee structures',
+        description: error.response?.data?.message || "Couldn't create fee structures. Please try again.",
         variant: 'destructive'
       });
     }
@@ -122,7 +122,7 @@ const FeeStructures = () => {
     onError: (error: any) => {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Something went wrong while deleting. Please try again fee structure',
+        description: error.response?.data?.message || "Couldn't delete the fee structure. Please try again.",
         variant: 'destructive'
       });
     }
@@ -333,7 +333,7 @@ const FeeStructures = () => {
       } catch (err: any) {
         toast({
           title: 'Error',
-          description: err.response?.data?.message || 'Something went wrong while updating. Please try again fee structures',
+          description: err.response?.data?.message || "Couldn't update fee structures. Please try again.",
           variant: 'destructive'
         });
       }

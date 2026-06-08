@@ -88,7 +88,7 @@ const TransportReport = () => {
     } catch (error: any) {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Something went wrong while loading data. Please try again transport report',
+        description: error.response?.data?.message || "Couldn't load the transport report. Please try again.",
         variant: 'destructive',
       });
     } finally {

@@ -113,7 +113,7 @@ const ContentSchedule = () => {
       const res = await contentAssignmentApi.getAll(params);
       setAssignments(res.data || []);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again assignments', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load assignments. Please try again.", variant: 'destructive' });
     } finally {
       setLoading(false);
     }

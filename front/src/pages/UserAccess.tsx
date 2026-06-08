@@ -246,7 +246,7 @@ const UserAccess = () => {
     } catch (error: any) {
       toast({ 
         title: 'Error', 
-        description: error.response?.data?.message || (editingUser ? 'Something went wrong while updating. Please try again user' : 'Something went wrong while creating. Please try again user'),
+        description: error.response?.data?.message || (editingUser ? "Couldn't update the user. Please try again." : "Couldn't create the user. Please try again."),
         variant: 'destructive'
       });
     }
@@ -291,7 +291,7 @@ const UserAccess = () => {
         } catch (error: any) {
           toast({ 
             title: 'Error', 
-            description: error.response?.data?.message || 'Something went wrong while deleting. Please try again user',
+            description: error.response?.data?.message || "Couldn't delete the user. Please try again.",
             variant: 'destructive'
           });
         }

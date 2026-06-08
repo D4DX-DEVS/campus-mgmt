@@ -64,7 +64,7 @@ const OrganizationManagement = () => {
         setEnabledFeatures(new Set(orgRes.data.data.enabledFeatures));
       }
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again feature settings', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load feature settings. Please try again.", variant: 'destructive' });
     } finally {
       setFeatureLoading(false);
     }
@@ -116,7 +116,7 @@ const OrganizationManagement = () => {
       const list = await domainService.getDomains(orgId);
       setDomainList(list);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again domains', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load domains. Please try again.", variant: 'destructive' });
     } finally {
       setDomainLoading(false);
     }
@@ -229,7 +229,7 @@ const OrganizationManagement = () => {
       const res = await apiClient.get<any[]>('/branches', { organizationId: orgId, limit: 100 });
       setBranchList(res.data?.data || []);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again branches', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load branches. Please try again.", variant: 'destructive' });
     } finally {
       setBranchLoading(false);
     }
@@ -280,7 +280,7 @@ const OrganizationManagement = () => {
       resetBranchForm();
       loadBranches(orgId);
     } catch (err: any) {
-      toast({ title: 'Error', description: err.response?.data?.message || 'Something went wrong while saving. Please try again branch', variant: 'destructive' });
+      toast({ title: 'Error', description: err.response?.data?.message || "Couldn't save the branch. Please try again.", variant: 'destructive' });
     } finally {
       setBranchSaving(false);
     }
@@ -317,7 +317,7 @@ const OrganizationManagement = () => {
         setBranchEnabledFeatures(data.branchEnabledFeatures ? new Set(data.branchEnabledFeatures) : new Set(data.orgEnabledFeatures));
       }
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again feature settings', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load feature settings. Please try again.", variant: 'destructive' });
     } finally {
       setBranchFeatureLoading(false);
     }
@@ -435,7 +435,7 @@ const OrganizationManagement = () => {
     } catch (error: any) {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Something went wrong while saving. Please try again organization',
+        description: error.response?.data?.message || "Couldn't save the organization. Please try again.",
         variant: 'destructive',
       });
     }
@@ -482,7 +482,7 @@ const OrganizationManagement = () => {
         } catch (error: any) {
           toast({
             title: 'Error',
-            description: error.response?.data?.message || 'Something went wrong while deleting. Please try again organization',
+            description: error.response?.data?.message || "Couldn't delete the organization. Please try again.",
             variant: 'destructive',
           });
         }

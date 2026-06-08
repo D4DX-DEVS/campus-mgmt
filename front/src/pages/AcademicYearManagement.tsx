@@ -43,7 +43,7 @@ const AcademicYearManagement = () => {
       const res = await academicYearApi.getAll({ limit: 100, sortBy: 'name', sortOrder: 'desc' });
       setYears(res.data || []);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again academic years', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load academic years. Please try again.", variant: 'destructive' });
     } finally {
       setLoading(false);
     }

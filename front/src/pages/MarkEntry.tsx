@@ -171,7 +171,7 @@ const MarkEntryPage = () => {
       setStudents(rows);
       setLoaded(true);
     } catch (err: any) {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again data', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load data. Please try again.", variant: 'destructive' });
     } finally {
       setLoading(false);
     }

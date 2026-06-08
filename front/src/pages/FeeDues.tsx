@@ -76,7 +76,7 @@ const FeeDues = () => {
     } catch (error: any) {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Something went wrong while loading data. Please try again fee dues',
+        description: error.response?.data?.message || "Couldn't load fee dues. Please try again.",
         variant: 'destructive',
       });
     } finally {

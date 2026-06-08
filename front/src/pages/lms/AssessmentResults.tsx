@@ -28,7 +28,7 @@ const AssessmentResults = () => {
       const res = await submissionApi.getAssessmentSummary(id!);
       setSummary(res.data);
     } catch (err: any) {
-      toast({ title: 'Error', description: err.response?.data?.message || 'Something went wrong while loading. Please try again results', variant: 'destructive' });
+      toast({ title: 'Error', description: err.response?.data?.message || "Couldn't load results. Please try again.", variant: 'destructive' });
     } finally {
       setLoading(false);
     }

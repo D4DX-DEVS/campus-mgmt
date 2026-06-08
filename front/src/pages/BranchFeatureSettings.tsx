@@ -51,7 +51,7 @@ const BranchFeatureSettings = () => {
         }
       }
     }).catch(() => {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again branch features', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load branch features. Please try again.", variant: 'destructive' });
     }).finally(() => setLoading(false));
   }, [selectedBranchId]);
 
@@ -87,7 +87,7 @@ const BranchFeatureSettings = () => {
     } catch (err: any) {
       toast({
         title: 'Error',
-        description: err.response?.data?.message || 'Something went wrong while updating. Please try again features',
+        description: err.response?.data?.message || "Couldn't update features. Please try again.",
         variant: 'destructive',
       });
     } finally {

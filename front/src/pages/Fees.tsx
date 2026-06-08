@@ -1276,7 +1276,7 @@ const Fees = () => {
       await downloadReceipt(response.data);
       toast({ title: 'Success', description: 'Receipt downloaded successfully' });
     } catch (err: any) {
-      toast({ title: 'Error', description: err.response?.data?.message || 'Something went wrong while downloading. Please try again receipt', variant: 'destructive' });
+      toast({ title: 'Error', description: err.response?.data?.message || "Couldn't download the receipt. Please try again.", variant: 'destructive' });
     }
   };
 

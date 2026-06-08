@@ -58,7 +58,7 @@ const FeeTypeConfigs = () => {
       closeDialog();
     },
     onError: (err: any) => {
-      toast({ title: 'Error', description: err.response?.data?.message || 'Something went wrong while creating. Please try again fee type', variant: 'destructive' });
+      toast({ title: 'Error', description: err.response?.data?.message || "Couldn't create the fee type. Please try again.", variant: 'destructive' });
     }
   });
 
@@ -71,7 +71,7 @@ const FeeTypeConfigs = () => {
       closeDialog();
     },
     onError: (err: any) => {
-      toast({ title: 'Error', description: err.response?.data?.message || 'Something went wrong while updating. Please try again fee type', variant: 'destructive' });
+      toast({ title: 'Error', description: err.response?.data?.message || "Couldn't update the fee type. Please try again.", variant: 'destructive' });
     }
   });
 
@@ -82,7 +82,7 @@ const FeeTypeConfigs = () => {
       toast({ title: 'Success', description: 'Fee type deleted successfully' });
     },
     onError: (err: any) => {
-      toast({ title: 'Error', description: err.response?.data?.message || 'Something went wrong while deleting. Please try again fee type', variant: 'destructive' });
+      toast({ title: 'Error', description: err.response?.data?.message || "Couldn't delete the fee type. Please try again.", variant: 'destructive' });
     }
   });
 

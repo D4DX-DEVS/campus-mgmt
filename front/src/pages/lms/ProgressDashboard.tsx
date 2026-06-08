@@ -69,7 +69,7 @@ const ProgressDashboard = () => {
       const res = await progressApi.getDashboard(params);
       setDashboard(res.data);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again dashboard', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load the dashboard. Please try again.", variant: 'destructive' });
     } finally {
       setLoading(false);
     }

@@ -81,7 +81,7 @@ const ExamManagement = () => {
       const res = await examApi.getAll(params);
       setExams(res.data || []);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again exams', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load exams. Please try again.", variant: 'destructive' });
     } finally {
       setLoading(false);
     }

@@ -131,7 +131,7 @@ const AttendanceMarking = () => {
       );
       setLoaded(true);
     } catch (error: any) {
-      const message = error?.response?.data?.message || error?.message || 'Something went wrong while loading. Please try again students';
+      const message = error?.response?.data?.message || error?.message || "Couldn't load students. Please try again.";
       setLoadError(message);
       setRecords([]);
       setLoaded(true);

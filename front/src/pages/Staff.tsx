@@ -292,7 +292,7 @@ const Staff = () => {
       setSalaryHistoryData(res.data);
       setSalaryHistoryDialogOpen(true);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again salary history', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load salary history. Please try again.", variant: 'destructive' });
     }
   };
 
@@ -314,7 +314,7 @@ const Staff = () => {
       setCertData(res.data);
       setCertDialogOpen(true);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while generating. Please try again certificate', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't generate the certificate. Please try again.", variant: 'destructive' });
     }
   };
 

@@ -42,7 +42,7 @@ const OrganizationFeatureSettings = () => {
         setEnabledFeatures(new Set(data.enabledFeatures));
       }
     }).catch(() => {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again organization features', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load organization features. Please try again.", variant: 'destructive' });
     }).finally(() => setLoading(false));
   }, [selectedOrgId]);
 
@@ -71,7 +71,7 @@ const OrganizationFeatureSettings = () => {
     } catch (err: any) {
       toast({
         title: 'Error',
-        description: err.response?.data?.message || 'Something went wrong while updating. Please try again features',
+        description: err.response?.data?.message || "Couldn't update features. Please try again.",
         variant: 'destructive',
       });
     } finally {
