@@ -32,7 +32,7 @@ export interface ISharedWebsiteProgram extends Document {
   organizationId: mongoose.Types.ObjectId;
   title: string;
   description?: string;
-  date?: string;
+  date?: Date | null;
   location?: string;
   imageUrl?: string;
   published: boolean;
@@ -90,7 +90,7 @@ const ProgramSchema = new Schema<ISharedWebsiteProgram>(
     organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true, index: true },
     title: { type: String, required: true, trim: true },
     description: String,
-    date: String,
+    date: Date,
     location: String,
     imageUrl: String,
     published: { type: Boolean, default: true },

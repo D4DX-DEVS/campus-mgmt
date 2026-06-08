@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import PageHero from "@/components/PageHero";
 import SafeImage from "@/components/SafeImage";
-import { getPrograms } from "@/lib/data";
+import Pagination from "@/components/Pagination";
+import { getProgramsPage, PROGRAMS_PAGE_SIZE, type ProgramsWhen } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: "Upcoming Programs",
@@ -27,11 +29,28 @@ function formatDate(d: Date | null) {
   });
 }
 
-export default async function ProgramsPage() {
-  const programs = await getPrograms();
-  const now = new Date();
-  const upcoming = programs.filter((p) => !p.date || new Date(p.date) >= now);
-  const past = programs.filter((p) => p.date && new Date(p.date) < now);
+const WHEN_TABS: { id: ProgramsWhen; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "upcoming", label: "Upcoming" },
+  { id: "past", label: "Past" },
+];
+
+export default async function ProgramsPage({
+  searchParams,
+}: {
+  searchParams?: { page?: string; when?: string };
+}) {
+  const page = Math.max(1, parseInt(searchParams?.page ?? "1", 10) || 1);
+  const when: ProgramsWhen =
+    searchParams?.when === "upcoming" || searchParams?.when === "past"
+      ? searchParams.when
+      : "all";
+
+  const { items: programs, total, totalPages, pageSize } =
+    await getProgramsPage(page, PROGRAMS_PAGE_SIZE, when);
+
+  const tabHref = (id: ProgramsWhen) =>
+    id === "all" ? "/programs" : `/programs?when=${id}`;
 
   return (
     <>
@@ -43,14 +62,30 @@ export default async function ProgramsPage() {
 
       <section className="section">
         <div className="container-page">
-          {programs.length === 0 ? (
+          <div className="mb-8 flex flex-wrap justify-center gap-2">
+            {WHEN_TABS.map((t) => (
+              <Link
+                key={t.id}
+                href={tabHref(t.id)}
+                className={`rounded-full px-4 py-2 text-sm font-medium transition ${
+                  when === t.id
+                    ? "bg-brand text-white"
+                    : "border border-black/10 text-ink/70 hover:bg-black/5"
+                }`}
+              >
+                {t.label}
+              </Link>
+            ))}
+          </div>
+
+          {total === 0 ? (
             <p className="text-center text-ink/60">
               No programs have been announced yet. Please check back soon.
             </p>
           ) : (
             <>
               <div className="grid gap-8 lg:grid-cols-2">
-                {(upcoming.length ? upcoming : programs).map((p) => (
+                {programs.map((p) => (
                   <article
                     key={p.id}
                     className="overflow-hidden rounded-3xl border border-black/5 bg-white shadow-sm"
@@ -84,31 +119,14 @@ export default async function ProgramsPage() {
                 ))}
               </div>
 
-              {past.length > 0 && (
-                <div className="mt-16">
-                  <h2 className="h-title">Past programs</h2>
-                  <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {past.map((p) => (
-                      <div
-                        key={p.id}
-                        className="rounded-2xl border border-black/5 bg-gray-50 p-5"
-                      >
-                        {formatDate(p.date) && (
-                          <div className="text-xs font-semibold text-ink/50">
-                            {formatDate(p.date)}
-                          </div>
-                        )}
-                        <h3 className="mt-1 font-display text-base font-bold text-ink">
-                          {p.title}
-                        </h3>
-                        <p className="mt-1 text-sm text-ink/60 line-clamp-2">
-                          {p.description}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <Pagination
+                basePath="/programs"
+                page={page}
+                pageSize={pageSize}
+                total={total}
+                totalPages={totalPages}
+                params={when === "all" ? {} : { when }}
+              />
             </>
           )}
         </div>

@@ -324,6 +324,177 @@ const getTestimonialsFromOrg = unstable_cache(
   cacheOpts
 );
 
+// ---- Server-side pagination -------------------------------------------------
+// Page-by-page (lazy) loading for the public list pages, mirroring the admin
+// panel: a slice of `pageSize` rows + the total count for Prev/Next controls.
+
+/** A single page of results plus the totals needed for pagination controls. */
+export interface Paged<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+/** Default rows per page for the public website list pages. */
+export const FACILITIES_PAGE_SIZE = 10;
+export const PROGRAMS_PAGE_SIZE = 10;
+export const GALLERY_PAGE_SIZE = 10;
+
+/** Programs date filter (a per-page "filter option"). */
+export type ProgramsWhen = "all" | "upcoming" | "past";
+
+function emptyPage<T>(page: number, pageSize: number): Paged<T> {
+  return { items: [], total: 0, page, pageSize, totalPages: 0 };
+}
+
+const getFacilitiesPageFromOrg = unstable_cache(
+  async (
+    orgId: string,
+    page: number,
+    pageSize: number,
+    onlyPublished: boolean
+  ): Promise<{ items: FacilityItem[]; total: number }> => {
+    const { WebsiteFacility, connectToDatabase } = await import("@campus/shared");
+    await connectToDatabase();
+    const orgObjectId = new WebsiteFacility.base.Types.ObjectId(orgId);
+    const query: Record<string, unknown> = { organizationId: orgObjectId };
+    if (onlyPublished) query.published = true;
+    const ids = await WebsiteFacility.find(query).select({ _id: 1 }).lean();
+    const total = ids.length;
+    const docs = await WebsiteFacility.find(query)
+      .sort({ order: 1, createdAt: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .lean();
+    return {
+      total,
+      items: docs.map((d) => {
+        const x = d as Record<string, unknown>;
+        return {
+          id: String(x._id),
+          title: (x.title as string) ?? "",
+          description: (x.description as string) ?? "",
+          imageUrl: (x.imageUrl as string) ?? null,
+          icon: (x.icon as string) ?? null,
+          order: (x.order as number) ?? 0,
+          published: (x.published as boolean) ?? true,
+        };
+      }),
+    };
+  },
+  ["web-facilities-page"],
+  cacheOpts
+);
+
+const getProgramsPageFromOrg = unstable_cache(
+  async (
+    orgId: string,
+    page: number,
+    pageSize: number,
+    when: ProgramsWhen,
+    onlyPublished: boolean
+  ): Promise<{ items: ProgramItem[]; total: number }> => {
+    const { WebsiteProgram, connectToDatabase } = await import("@campus/shared");
+    await connectToDatabase();
+    const orgObjectId = new WebsiteProgram.base.Types.ObjectId(orgId);
+    const query: Record<string, unknown> = { organizationId: orgObjectId };
+    if (onlyPublished) query.published = true;
+    if (when === "upcoming") {
+      const now = new Date();
+      query.$or = [{ date: { $gte: now } }, { date: null }, { date: { $exists: false } }];
+    } else if (when === "past") {
+      query.date = { $lt: new Date(), $ne: null };
+    }
+    const ids = await WebsiteProgram.find(query).select({ _id: 1 }).lean();
+    const total = ids.length;
+    const docs = await WebsiteProgram.find(query)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .lean();
+    return {
+      total,
+      items: docs.map((d) => {
+        const x = d as Record<string, unknown>;
+        return {
+          id: String(x._id),
+          title: (x.title as string) ?? "",
+          description: (x.description as string) ?? "",
+          date: toDate(x.date),
+          location: (x.location as string) ?? "",
+          imageUrl: (x.imageUrl as string) ?? null,
+          published: (x.published as boolean) ?? true,
+        };
+      }),
+    };
+  },
+  ["web-programs-page"],
+  cacheOpts
+);
+
+const getGalleryPageFromOrg = unstable_cache(
+  async (
+    orgId: string,
+    page: number,
+    pageSize: number,
+    category: string | null,
+    onlyPublished: boolean
+  ): Promise<{ items: GalleryItem[]; total: number }> => {
+    const { WebsiteGallery, connectToDatabase } = await import("@campus/shared");
+    await connectToDatabase();
+    const orgObjectId = new WebsiteGallery.base.Types.ObjectId(orgId);
+    const query: Record<string, unknown> = { organizationId: orgObjectId };
+    if (onlyPublished) query.published = true;
+    if (category) query.category = category;
+    const ids = await WebsiteGallery.find(query).select({ _id: 1 }).lean();
+    const total = ids.length;
+    const docs = await WebsiteGallery.find(query)
+      .sort({ order: 1, createdAt: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .lean();
+    return {
+      total,
+      items: docs.map((d) => {
+        const x = d as Record<string, unknown>;
+        return {
+          id: String(x._id),
+          title: (x.title as string) ?? "",
+          category: (x.category as string) ?? "Campus",
+          imageUrl: (x.imageUrl as string) ?? "",
+          order: (x.order as number) ?? 0,
+          published: (x.published as boolean) ?? true,
+        };
+      }),
+    };
+  },
+  ["web-gallery-page"],
+  cacheOpts
+);
+
+const getGalleryCategoriesFromOrg = unstable_cache(
+  async (orgId: string, onlyPublished: boolean): Promise<string[]> => {
+    const { WebsiteGallery, connectToDatabase } = await import("@campus/shared");
+    await connectToDatabase();
+    const orgObjectId = new WebsiteGallery.base.Types.ObjectId(orgId);
+    const query: Record<string, unknown> = { organizationId: orgObjectId };
+    if (onlyPublished) query.published = true;
+    const docs = await WebsiteGallery.find(query).select({ category: 1 }).lean();
+    const cats = Array.from(
+      new Set(
+        docs
+          .map((d) => (d as Record<string, unknown>).category as string)
+          .filter(Boolean)
+      )
+    );
+    return cats.sort();
+  },
+  ["web-gallery-categories"],
+  cacheOpts
+);
+
 // ---- Public API -------------------------------------------------------------
 
 /** Returns the org's settings from Mongo, or defaults when no org/content. */
@@ -363,4 +534,61 @@ export async function getTestimonials(onlyPublished = true): Promise<Testimonial
   const orgId = await resolveOrgId();
   if (!orgId) return [];
   return getTestimonialsFromOrg(orgId, onlyPublished);
+}
+
+// ---- Paginated public getters (server-side, page-by-page) -------------------
+
+function buildPage<T>(
+  res: { items: T[]; total: number },
+  page: number,
+  pageSize: number
+): Paged<T> {
+  return {
+    items: res.items,
+    total: res.total,
+    page,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(res.total / pageSize)),
+  };
+}
+
+export async function getFacilitiesPage(
+  page = 1,
+  pageSize = FACILITIES_PAGE_SIZE,
+  onlyPublished = true
+): Promise<Paged<FacilityItem>> {
+  const orgId = await resolveOrgId();
+  if (!orgId) return emptyPage<FacilityItem>(page, pageSize);
+  const res = await getFacilitiesPageFromOrg(orgId, page, pageSize, onlyPublished);
+  return buildPage(res, page, pageSize);
+}
+
+export async function getProgramsPage(
+  page = 1,
+  pageSize = PROGRAMS_PAGE_SIZE,
+  when: ProgramsWhen = "all",
+  onlyPublished = true
+): Promise<Paged<ProgramItem>> {
+  const orgId = await resolveOrgId();
+  if (!orgId) return emptyPage<ProgramItem>(page, pageSize);
+  const res = await getProgramsPageFromOrg(orgId, page, pageSize, when, onlyPublished);
+  return buildPage(res, page, pageSize);
+}
+
+export async function getGalleryPage(
+  page = 1,
+  pageSize = GALLERY_PAGE_SIZE,
+  category: string | null = null,
+  onlyPublished = true
+): Promise<Paged<GalleryItem>> {
+  const orgId = await resolveOrgId();
+  if (!orgId) return emptyPage<GalleryItem>(page, pageSize);
+  const res = await getGalleryPageFromOrg(orgId, page, pageSize, category, onlyPublished);
+  return buildPage(res, page, pageSize);
+}
+
+export async function getGalleryCategories(onlyPublished = true): Promise<string[]> {
+  const orgId = await resolveOrgId();
+  if (!orgId) return [];
+  return getGalleryCategoriesFromOrg(orgId, onlyPublished);
 }

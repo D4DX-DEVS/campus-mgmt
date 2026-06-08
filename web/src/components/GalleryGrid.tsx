@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Image from "next/image";
 
 type Item = {
@@ -11,16 +11,7 @@ type Item = {
 };
 
 export default function GalleryGrid({ items }: { items: Item[] }) {
-  const categories = useMemo(() => {
-    const set = new Set(items.map((i) => i.category).filter(Boolean));
-    return ["All", ...Array.from(set)];
-  }, [items]);
-
-  const [active, setActive] = useState("All");
   const [lightbox, setLightbox] = useState<Item | null>(null);
-
-  const filtered =
-    active === "All" ? items : items.filter((i) => i.category === active);
 
   if (items.length === 0) {
     return (
@@ -32,24 +23,8 @@ export default function GalleryGrid({ items }: { items: Item[] }) {
 
   return (
     <div>
-      <div className="mb-8 flex flex-wrap justify-center gap-2">
-        {categories.map((c) => (
-          <button
-            key={c}
-            onClick={() => setActive(c)}
-            className={`rounded-full px-4 py-2 text-sm font-medium transition ${
-              active === c
-                ? "bg-brand text-white"
-                : "border border-black/10 text-ink/70 hover:bg-black/5"
-            }`}
-          >
-            {c}
-          </button>
-        ))}
-      </div>
-
       <div className="columns-2 gap-4 md:columns-3 lg:columns-4 [&>*]:mb-4">
-        {filtered.map((item) => (
+        {items.map((item) => (
           <button
             key={item.id}
             onClick={() => setLightbox(item)}
