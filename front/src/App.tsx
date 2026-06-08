@@ -85,6 +85,7 @@ import MyMarks from './pages/MyMarks';
 import MyFees from './pages/MyFees';
 import StaffLeaveRequests from './pages/StaffLeaveRequests';
 import Announcements from './pages/Announcements';
+import Website from './pages/Website';
 import HomeworkManagement from './pages/HomeworkManagement';
 import MyHomework from './pages/MyHomework';
 import TeacherAllocations from './pages/TeacherAllocations';
@@ -512,6 +513,14 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <Announcements />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/website"
+              element={
+                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
+                  <Website />
                 </ProtectedRoute>
               }
             />

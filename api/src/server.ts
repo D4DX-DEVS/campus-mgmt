@@ -63,6 +63,7 @@ import teacherAllocationRoutes from './routes/teacherAllocations';
 import featureRoutes from './routes/features';
 import openingBalanceRoutes from './routes/openingBalance';
 import publicRoutes from './routes/public';
+import websiteRoutes from './routes/website';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -197,6 +198,7 @@ app.use('/api/teacher-allocations', teacherAllocationRoutes);
 app.use('/api/features', featureRoutes);
 app.use('/api/opening-balance', openingBalanceRoutes);
 app.use('/api/public', publicRoutes);
+app.use('/api/website', websiteRoutes);
 
 // Error handling middleware
 app.use(notFound);

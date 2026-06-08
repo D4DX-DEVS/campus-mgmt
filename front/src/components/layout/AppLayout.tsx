@@ -72,6 +72,7 @@ import {
   Megaphone,
   NotebookPen,
   UserCheck,
+  Globe2,
 } from 'lucide-react';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -126,6 +127,7 @@ const platformAdminItems: MenuItem[] = [
   { icon: School, label: 'Org Templates', path: '/org-templates', permission: { roles: ['platform_admin'] } },
   { icon: Download, label: 'Import to Branch', path: '/branch-import', permission: { roles: ['platform_admin'] } },
   { icon: Globe, label: 'Domain Management', path: '/domain-management', permission: { roles: ['platform_admin'] } },
+  { icon: Globe2, label: 'Website', path: '/website', permission: { roles: ['platform_admin'] } },
   { icon: UserCog, label: 'User Access', path: '/user-access', permission: { roles: ['platform_admin'] } },
   { icon: Activity, label: 'Activity Log', path: '/activity-log', permission: { roles: ['platform_admin'] } },
 ];
@@ -136,6 +138,7 @@ const orgAdminItems: MenuItem[] = [
   { icon: School, label: 'Org Templates', path: '/org-templates', permission: { roles: ['org_admin'] } },
   { icon: Download, label: 'Import to Branch', path: '/branch-import', permission: { roles: ['org_admin'] } },
   { icon: Globe, label: 'Domain Management', path: '/domain-management', permission: { roles: ['org_admin'] } },
+  { icon: Globe2, label: 'Website', path: '/website', permission: { roles: ['org_admin'] } },
   { icon: UserCog, label: 'User Access', path: '/user-access', permission: { roles: ['org_admin'] } },
 ];
 

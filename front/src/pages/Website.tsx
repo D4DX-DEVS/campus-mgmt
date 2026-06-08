@@ -1,0 +1,861 @@
+import { useEffect, useState, useCallback } from 'react';
+import { AppLayout } from '@/components/layout/AppLayout';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { useToast } from '@/hooks/use-toast';
+import { useConfirmation } from '@/hooks/useConfirmation';
+import { Plus, Edit, Trash2, Loader2, Save, Mail, MailOpen } from 'lucide-react';
+import websiteService, {
+  WebsiteContent,
+  WebsiteFacility,
+  WebsiteFeature,
+  WebsiteProgram,
+  WebsiteGalleryImage,
+  WebsiteMessage,
+} from '@/services/websiteService';
+
+const EMPTY_CONTENT: WebsiteContent = {
+  schoolName: '',
+  tagline: '',
+  heroTitle: '',
+  heroSubtitle: '',
+  heroImageUrl: '',
+  aboutTitle: '',
+  aboutBody: '',
+  visionBody: '',
+  missionBody: '',
+  address: '',
+  phone: '',
+  email: '',
+  whatsapp: '',
+  mapEmbed: '',
+  facebook: '',
+  instagram: '',
+  youtube: '',
+  twitter: '',
+  statStudents: '',
+  statTeachers: '',
+  statYears: '',
+  statAwards: '',
+};
+
+const Website = () => {
+  const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
+
+  return (
+    <AppLayout>
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold">Website</h1>
+          <p className="text-sm text-muted-foreground">
+            Manage the public marketing website content for your organization.
+          </p>
+        </div>
+
+        <Tabs defaultValue="content" className="w-full">
+          <TabsList className="flex flex-wrap h-auto">
+            <TabsTrigger value="content">Content</TabsTrigger>
+            <TabsTrigger value="facilities">Facilities</TabsTrigger>
+            <TabsTrigger value="features">Features</TabsTrigger>
+            <TabsTrigger value="programs">Programs</TabsTrigger>
+            <TabsTrigger value="gallery">Gallery</TabsTrigger>
+            <TabsTrigger value="messages">Messages</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="content" className="mt-4">
+            <ContentTab toast={toast} />
+          </TabsContent>
+          <TabsContent value="facilities" className="mt-4">
+            <FacilitiesTab toast={toast} confirm={confirm} />
+          </TabsContent>
+          <TabsContent value="features" className="mt-4">
+            <FeaturesTab toast={toast} confirm={confirm} />
+          </TabsContent>
+          <TabsContent value="programs" className="mt-4">
+            <ProgramsTab toast={toast} confirm={confirm} />
+          </TabsContent>
+          <TabsContent value="gallery" className="mt-4">
+            <GalleryTab toast={toast} confirm={confirm} />
+          </TabsContent>
+          <TabsContent value="messages" className="mt-4">
+            <MessagesTab toast={toast} confirm={confirm} />
+          </TabsContent>
+        </Tabs>
+      </div>
+      <ConfirmationComponent />
+    </AppLayout>
+  );
+};
+
+type Toast = ReturnType<typeof useToast>['toast'];
+type Confirm = ReturnType<typeof useConfirmation>['confirm'];
+
+function showError(toast: Toast, err: any, fallback: string) {
+  toast({
+    title: 'Error',
+    description: err?.response?.data?.message || err?.message || fallback,
+    variant: 'destructive',
+  });
+}
+
+// ─── Content tab ──────────────────────────────────────────────────────────
+function ContentTab({ toast }: { toast: Toast }) {
+  const [content, setContent] = useState<WebsiteContent>(EMPTY_CONTENT);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    websiteService
+      .getContent()
+      .then((res) => setContent({ ...EMPTY_CONTENT, ...res.data }))
+      .catch((err) => showError(toast, err, 'Failed to load content'))
+      .finally(() => setLoading(false));
+  }, [toast]);
+
+  const set = (key: keyof WebsiteContent, value: string) =>
+    setContent((c) => ({ ...c, [key]: value }));
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const { _id, organizationId, ...payload } = content;
+      const res = await websiteService.updateContent(payload);
+      setContent({ ...EMPTY_CONTENT, ...res.data });
+      toast({ title: 'Saved', description: 'Website content updated.' });
+    } catch (err) {
+      showError(toast, err, 'Failed to save content');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  const field = (
+    label: string,
+    key: keyof WebsiteContent,
+    opts: { textarea?: boolean; rows?: number } = {}
+  ) => (
+    <div className="space-y-1.5">
+      <Label>{label}</Label>
+      {opts.textarea ? (
+        <Textarea
+          rows={opts.rows ?? 3}
+          value={(content[key] as string) ?? ''}
+          onChange={(e) => set(key, e.target.value)}
+        />
+      ) : (
+        <Input
+          value={(content[key] as string) ?? ''}
+          onChange={(e) => set(key, e.target.value)}
+        />
+      )}
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Identity & Hero</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4 md:grid-cols-2">
+          {field('School Name', 'schoolName')}
+          {field('Tagline', 'tagline')}
+          {field('Hero Title', 'heroTitle', { textarea: true, rows: 2 })}
+          {field('Hero Subtitle', 'heroSubtitle', { textarea: true, rows: 2 })}
+          {field('Hero Image URL', 'heroImageUrl')}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>About / Vision / Mission</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          {field('About Title', 'aboutTitle')}
+          {field('About Body', 'aboutBody', { textarea: true, rows: 4 })}
+          {field('Vision', 'visionBody', { textarea: true, rows: 3 })}
+          {field('Mission', 'missionBody', { textarea: true, rows: 3 })}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Contact</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4 md:grid-cols-2">
+          {field('Address', 'address', { textarea: true, rows: 2 })}
+          {field('Phone', 'phone')}
+          {field('Email', 'email')}
+          {field('WhatsApp', 'whatsapp')}
+          {field('Map Embed (iframe/url)', 'mapEmbed', { textarea: true, rows: 2 })}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Social Links</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4 md:grid-cols-2">
+          {field('Facebook', 'facebook')}
+          {field('Instagram', 'instagram')}
+          {field('YouTube', 'youtube')}
+          {field('Twitter / X', 'twitter')}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Home Stats</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4 md:grid-cols-4">
+          {field('Students', 'statStudents')}
+          {field('Teachers', 'statTeachers')}
+          {field('Years', 'statYears')}
+          {field('Awards', 'statAwards')}
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-end">
+        <Button onClick={handleSave} disabled={saving}>
+          {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+          Save Content
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Generic section helpers ────────────────────────────────────────────────
+function PublishedBadge({ published }: { published: boolean }) {
+  return (
+    <span
+      className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${
+        published ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
+      }`}
+    >
+      {published ? 'Published' : 'Hidden'}
+    </span>
+  );
+}
+
+// ─── Facilities tab ─────────────────────────────────────────────────────────
+function FacilitiesTab({ toast, confirm }: { toast: Toast; confirm: Confirm }) {
+  const [items, setItems] = useState<WebsiteFacility[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<WebsiteFacility | null>(null);
+  const [form, setForm] = useState({ title: '', description: '', imageUrl: '', icon: '', order: 0, published: true });
+
+  const load = useCallback(() => {
+    setLoading(true);
+    websiteService
+      .getFacilities()
+      .then((res) => setItems(res.data || []))
+      .catch((err) => showError(toast, err, 'Failed to load facilities'))
+      .finally(() => setLoading(false));
+  }, [toast]);
+
+  useEffect(() => load(), [load]);
+
+  const openNew = () => {
+    setEditing(null);
+    setForm({ title: '', description: '', imageUrl: '', icon: '', order: 0, published: true });
+    setOpen(true);
+  };
+  const openEdit = (it: WebsiteFacility) => {
+    setEditing(it);
+    setForm({
+      title: it.title,
+      description: it.description || '',
+      imageUrl: it.imageUrl || '',
+      icon: it.icon || '',
+      order: it.order ?? 0,
+      published: it.published,
+    });
+    setOpen(true);
+  };
+
+  const save = async () => {
+    if (!form.title.trim()) {
+      toast({ title: 'Validation', description: 'Title is required.', variant: 'destructive' });
+      return;
+    }
+    try {
+      if (editing) await websiteService.updateFacility(editing._id, form);
+      else await websiteService.createFacility(form);
+      setOpen(false);
+      load();
+      toast({ title: 'Saved', description: 'Facility saved.' });
+    } catch (err) {
+      showError(toast, err, 'Failed to save facility');
+    }
+  };
+
+  const remove = (it: WebsiteFacility) => {
+    confirm({ title: 'Delete facility', description: `Delete "${it.title}"?`, variant: 'destructive' }, async () => {
+      try {
+        await websiteService.deleteFacility(it._id);
+        load();
+      } catch (err) {
+        showError(toast, err, 'Failed to delete');
+      }
+    });
+  };
+
+  return (
+    <SectionShell title="Facilities" onAdd={openNew} loading={loading} empty={items.length === 0}>
+      {items.map((it) => (
+        <RowCard
+          key={it._id}
+          title={it.title}
+          subtitle={it.description}
+          imageUrl={it.imageUrl}
+          published={it.published}
+          order={it.order}
+          onEdit={() => openEdit(it)}
+          onDelete={() => remove(it)}
+        />
+      ))}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editing ? 'Edit Facility' : 'New Facility'}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <LabeledInput label="Title" value={form.title} onChange={(v) => setForm({ ...form, title: v })} />
+            <LabeledTextarea label="Description" value={form.description} onChange={(v) => setForm({ ...form, description: v })} />
+            <LabeledInput label="Image URL" value={form.imageUrl} onChange={(v) => setForm({ ...form, imageUrl: v })} />
+            <LabeledInput label="Icon" value={form.icon} onChange={(v) => setForm({ ...form, icon: v })} />
+            <LabeledNumber label="Order" value={form.order} onChange={(v) => setForm({ ...form, order: v })} />
+            <PublishedToggle value={form.published} onChange={(v) => setForm({ ...form, published: v })} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button onClick={save}>Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </SectionShell>
+  );
+}
+
+// ─── Features tab ───────────────────────────────────────────────────────────
+function FeaturesTab({ toast, confirm }: { toast: Toast; confirm: Confirm }) {
+  const [items, setItems] = useState<WebsiteFeature[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<WebsiteFeature | null>(null);
+  const [form, setForm] = useState({ title: '', description: '', icon: '', order: 0, published: true });
+
+  const load = useCallback(() => {
+    setLoading(true);
+    websiteService
+      .getFeatures()
+      .then((res) => setItems(res.data || []))
+      .catch((err) => showError(toast, err, 'Failed to load features'))
+      .finally(() => setLoading(false));
+  }, [toast]);
+
+  useEffect(() => load(), [load]);
+
+  const openNew = () => {
+    setEditing(null);
+    setForm({ title: '', description: '', icon: '', order: 0, published: true });
+    setOpen(true);
+  };
+  const openEdit = (it: WebsiteFeature) => {
+    setEditing(it);
+    setForm({ title: it.title, description: it.description || '', icon: it.icon || '', order: it.order ?? 0, published: it.published });
+    setOpen(true);
+  };
+
+  const save = async () => {
+    if (!form.title.trim()) {
+      toast({ title: 'Validation', description: 'Title is required.', variant: 'destructive' });
+      return;
+    }
+    try {
+      if (editing) await websiteService.updateFeature(editing._id, form);
+      else await websiteService.createFeature(form);
+      setOpen(false);
+      load();
+      toast({ title: 'Saved', description: 'Feature saved.' });
+    } catch (err) {
+      showError(toast, err, 'Failed to save feature');
+    }
+  };
+
+  const remove = (it: WebsiteFeature) => {
+    confirm({ title: 'Delete feature', description: `Delete "${it.title}"?`, variant: 'destructive' }, async () => {
+      try {
+        await websiteService.deleteFeature(it._id);
+        load();
+      } catch (err) {
+        showError(toast, err, 'Failed to delete');
+      }
+    });
+  };
+
+  return (
+    <SectionShell title="Features" onAdd={openNew} loading={loading} empty={items.length === 0}>
+      {items.map((it) => (
+        <RowCard
+          key={it._id}
+          title={it.title}
+          subtitle={it.description}
+          published={it.published}
+          order={it.order}
+          onEdit={() => openEdit(it)}
+          onDelete={() => remove(it)}
+        />
+      ))}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editing ? 'Edit Feature' : 'New Feature'}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <LabeledInput label="Title" value={form.title} onChange={(v) => setForm({ ...form, title: v })} />
+            <LabeledTextarea label="Description" value={form.description} onChange={(v) => setForm({ ...form, description: v })} />
+            <LabeledInput label="Icon" value={form.icon} onChange={(v) => setForm({ ...form, icon: v })} />
+            <LabeledNumber label="Order" value={form.order} onChange={(v) => setForm({ ...form, order: v })} />
+            <PublishedToggle value={form.published} onChange={(v) => setForm({ ...form, published: v })} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button onClick={save}>Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </SectionShell>
+  );
+}
+
+// ─── Programs tab ───────────────────────────────────────────────────────────
+function ProgramsTab({ toast, confirm }: { toast: Toast; confirm: Confirm }) {
+  const [items, setItems] = useState<WebsiteProgram[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<WebsiteProgram | null>(null);
+  const [form, setForm] = useState({ title: '', description: '', date: '', location: '', imageUrl: '', published: true });
+
+  const load = useCallback(() => {
+    setLoading(true);
+    websiteService
+      .getPrograms()
+      .then((res) => setItems(res.data || []))
+      .catch((err) => showError(toast, err, 'Failed to load programs'))
+      .finally(() => setLoading(false));
+  }, [toast]);
+
+  useEffect(() => load(), [load]);
+
+  const openNew = () => {
+    setEditing(null);
+    setForm({ title: '', description: '', date: '', location: '', imageUrl: '', published: true });
+    setOpen(true);
+  };
+  const openEdit = (it: WebsiteProgram) => {
+    setEditing(it);
+    setForm({
+      title: it.title,
+      description: it.description || '',
+      date: it.date ? it.date.slice(0, 10) : '',
+      location: it.location || '',
+      imageUrl: it.imageUrl || '',
+      published: it.published,
+    });
+    setOpen(true);
+  };
+
+  const save = async () => {
+    if (!form.title.trim()) {
+      toast({ title: 'Validation', description: 'Title is required.', variant: 'destructive' });
+      return;
+    }
+    const payload: Partial<WebsiteProgram> = {
+      title: form.title,
+      description: form.description,
+      location: form.location,
+      imageUrl: form.imageUrl,
+      published: form.published,
+      date: form.date ? new Date(form.date).toISOString() : undefined,
+    };
+    try {
+      if (editing) await websiteService.updateProgram(editing._id, payload);
+      else await websiteService.createProgram(payload);
+      setOpen(false);
+      load();
+      toast({ title: 'Saved', description: 'Program saved.' });
+    } catch (err) {
+      showError(toast, err, 'Failed to save program');
+    }
+  };
+
+  const remove = (it: WebsiteProgram) => {
+    confirm({ title: 'Delete program', description: `Delete "${it.title}"?`, variant: 'destructive' }, async () => {
+      try {
+        await websiteService.deleteProgram(it._id);
+        load();
+      } catch (err) {
+        showError(toast, err, 'Failed to delete');
+      }
+    });
+  };
+
+  return (
+    <SectionShell title="Programs" onAdd={openNew} loading={loading} empty={items.length === 0}>
+      {items.map((it) => (
+        <RowCard
+          key={it._id}
+          title={it.title}
+          subtitle={[it.location, it.date ? new Date(it.date).toLocaleDateString() : ''].filter(Boolean).join(' • ')}
+          imageUrl={it.imageUrl}
+          published={it.published}
+          onEdit={() => openEdit(it)}
+          onDelete={() => remove(it)}
+        />
+      ))}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editing ? 'Edit Program' : 'New Program'}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <LabeledInput label="Title" value={form.title} onChange={(v) => setForm({ ...form, title: v })} />
+            <LabeledTextarea label="Description" value={form.description} onChange={(v) => setForm({ ...form, description: v })} />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Date</Label>
+                <Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+              </div>
+              <LabeledInput label="Location" value={form.location} onChange={(v) => setForm({ ...form, location: v })} />
+            </div>
+            <LabeledInput label="Image URL" value={form.imageUrl} onChange={(v) => setForm({ ...form, imageUrl: v })} />
+            <PublishedToggle value={form.published} onChange={(v) => setForm({ ...form, published: v })} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button onClick={save}>Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </SectionShell>
+  );
+}
+
+// ─── Gallery tab ────────────────────────────────────────────────────────────
+function GalleryTab({ toast, confirm }: { toast: Toast; confirm: Confirm }) {
+  const [items, setItems] = useState<WebsiteGalleryImage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<WebsiteGalleryImage | null>(null);
+  const [form, setForm] = useState({ title: '', category: 'Campus', imageUrl: '', order: 0, published: true });
+
+  const load = useCallback(() => {
+    setLoading(true);
+    websiteService
+      .getGallery()
+      .then((res) => setItems(res.data || []))
+      .catch((err) => showError(toast, err, 'Failed to load gallery'))
+      .finally(() => setLoading(false));
+  }, [toast]);
+
+  useEffect(() => load(), [load]);
+
+  const openNew = () => {
+    setEditing(null);
+    setForm({ title: '', category: 'Campus', imageUrl: '', order: 0, published: true });
+    setOpen(true);
+  };
+  const openEdit = (it: WebsiteGalleryImage) => {
+    setEditing(it);
+    setForm({ title: it.title || '', category: it.category || 'Campus', imageUrl: it.imageUrl, order: it.order ?? 0, published: it.published });
+    setOpen(true);
+  };
+
+  const save = async () => {
+    if (!form.imageUrl.trim()) {
+      toast({ title: 'Validation', description: 'Image URL is required.', variant: 'destructive' });
+      return;
+    }
+    try {
+      if (editing) await websiteService.updateGalleryImage(editing._id, form);
+      else await websiteService.createGalleryImage(form);
+      setOpen(false);
+      load();
+      toast({ title: 'Saved', description: 'Image saved.' });
+    } catch (err) {
+      showError(toast, err, 'Failed to save image');
+    }
+  };
+
+  const remove = (it: WebsiteGalleryImage) => {
+    confirm({ title: 'Delete image', description: 'Delete this image?', variant: 'destructive' }, async () => {
+      try {
+        await websiteService.deleteGalleryImage(it._id);
+        load();
+      } catch (err) {
+        showError(toast, err, 'Failed to delete');
+      }
+    });
+  };
+
+  return (
+    <SectionShell title="Gallery" onAdd={openNew} loading={loading} empty={items.length === 0}>
+      {items.map((it) => (
+        <RowCard
+          key={it._id}
+          title={it.title || it.category}
+          subtitle={it.category}
+          imageUrl={it.imageUrl}
+          published={it.published}
+          order={it.order}
+          onEdit={() => openEdit(it)}
+          onDelete={() => remove(it)}
+        />
+      ))}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editing ? 'Edit Image' : 'New Image'}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <LabeledInput label="Image URL" value={form.imageUrl} onChange={(v) => setForm({ ...form, imageUrl: v })} />
+            <LabeledInput label="Title" value={form.title} onChange={(v) => setForm({ ...form, title: v })} />
+            <LabeledInput label="Category" value={form.category} onChange={(v) => setForm({ ...form, category: v })} />
+            <LabeledNumber label="Order" value={form.order} onChange={(v) => setForm({ ...form, order: v })} />
+            <PublishedToggle value={form.published} onChange={(v) => setForm({ ...form, published: v })} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button onClick={save}>Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </SectionShell>
+  );
+}
+
+// ─── Messages tab ───────────────────────────────────────────────────────────
+function MessagesTab({ toast, confirm }: { toast: Toast; confirm: Confirm }) {
+  const [items, setItems] = useState<WebsiteMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    websiteService
+      .getMessages()
+      .then((res) => setItems(res.data || []))
+      .catch((err) => showError(toast, err, 'Failed to load messages'))
+      .finally(() => setLoading(false));
+  }, [toast]);
+
+  useEffect(() => load(), [load]);
+
+  const toggleRead = async (it: WebsiteMessage) => {
+    try {
+      await websiteService.markMessageRead(it._id, !it.read);
+      setItems((arr) => arr.map((m) => (m._id === it._id ? { ...m, read: !it.read } : m)));
+    } catch (err) {
+      showError(toast, err, 'Failed to update');
+    }
+  };
+
+  const remove = (it: WebsiteMessage) => {
+    confirm({ title: 'Delete message', description: `Delete message from ${it.name}?`, variant: 'destructive' }, async () => {
+      try {
+        await websiteService.deleteMessage(it._id);
+        load();
+      } catch (err) {
+        showError(toast, err, 'Failed to delete');
+      }
+    });
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return <p className="py-12 text-center text-sm text-muted-foreground">No messages yet.</p>;
+  }
+
+  return (
+    <div className="space-y-3">
+      {items.map((m) => (
+        <Card key={m._id} className={m.read ? 'opacity-75' : ''}>
+          <CardContent className="flex items-start justify-between gap-4 p-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="font-medium">{m.name}</span>
+                {!m.read && <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-700">New</span>}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {m.email} {m.phone ? `• ${m.phone}` : ''} • {new Date(m.createdAt).toLocaleString()}
+              </p>
+              {m.subject && <p className="text-sm font-medium">{m.subject}</p>}
+              <p className="whitespace-pre-wrap text-sm">{m.message}</p>
+            </div>
+            <div className="flex flex-shrink-0 gap-1">
+              <Button variant="ghost" size="icon" onClick={() => toggleRead(m)} title={m.read ? 'Mark unread' : 'Mark read'}>
+                {m.read ? <Mail className="h-4 w-4" /> : <MailOpen className="h-4 w-4" />}
+              </Button>
+              <Button variant="ghost" size="icon" onClick={() => remove(m)} title="Delete">
+                <Trash2 className="h-4 w-4 text-destructive" />
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+// ─── Shared building blocks ─────────────────────────────────────────────────
+function SectionShell({
+  title,
+  onAdd,
+  loading,
+  empty,
+  children,
+}: {
+  title: string;
+  onAdd: () => void;
+  loading: boolean;
+  empty: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold">{title}</h2>
+        <Button size="sm" onClick={onAdd}>
+          <Plus className="mr-2 h-4 w-4" /> Add
+        </Button>
+      </div>
+      {loading ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : empty ? (
+        <p className="py-12 text-center text-sm text-muted-foreground">No items yet.</p>
+      ) : (
+        children
+      )}
+    </div>
+  );
+}
+
+function RowCard({
+  title,
+  subtitle,
+  imageUrl,
+  published,
+  order,
+  onEdit,
+  onDelete,
+}: {
+  title: string;
+  subtitle?: string;
+  imageUrl?: string;
+  published: boolean;
+  order?: number;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <Card>
+      <CardContent className="flex items-center justify-between gap-4 p-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {imageUrl ? (
+            <img src={imageUrl} alt="" className="h-12 w-12 flex-shrink-0 rounded object-cover" />
+          ) : null}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="truncate font-medium">{title}</span>
+              <PublishedBadge published={published} />
+              {typeof order === 'number' && <span className="text-xs text-muted-foreground">#{order}</span>}
+            </div>
+            {subtitle && <p className="truncate text-sm text-muted-foreground">{subtitle}</p>}
+          </div>
+        </div>
+        <div className="flex flex-shrink-0 gap-1">
+          <Button variant="ghost" size="icon" onClick={onEdit} title="Edit">
+            <Edit className="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="icon" onClick={onDelete} title="Delete">
+            <Trash2 className="h-4 w-4 text-destructive" />
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function LabeledInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="space-y-1.5">
+      <Label>{label}</Label>
+      <Input value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+function LabeledTextarea({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="space-y-1.5">
+      <Label>{label}</Label>
+      <Textarea rows={3} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+function LabeledNumber({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <div className="space-y-1.5">
+      <Label>{label}</Label>
+      <Input type="number" value={value} onChange={(e) => onChange(Number(e.target.value) || 0)} />
+    </div>
+  );
+}
+
+function PublishedToggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between rounded-md border p-3">
+      <Label>Published</Label>
+      <Switch checked={value} onCheckedChange={onChange} />
+    </div>
+  );
+}
+
+export default Website;

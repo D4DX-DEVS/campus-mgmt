@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getOrgContext } from "@/lib/org";
 
 export async function POST(req: Request) {
   try {
@@ -30,9 +31,34 @@ export async function POST(req: Request) {
       );
     }
 
-    await prisma.contactMessage.create({
-      data: { name, email, phone, subject, message },
-    });
+    // Store against the resolved organization in Mongo when available,
+    // otherwise fall back to the legacy Postgres table.
+    let stored = false;
+    if (process.env.MONGODB_URI) {
+      try {
+        const ctx = await getOrgContext();
+        if (ctx.resolved) {
+          const { ContactMessage } = await import("@campus/shared");
+          await ContactMessage.create({
+            organizationId: ctx.branding.organizationId,
+            name,
+            email,
+            phone,
+            subject,
+            message,
+          });
+          stored = true;
+        }
+      } catch {
+        // fall through to Postgres
+      }
+    }
+
+    if (!stored) {
+      await prisma.contactMessage.create({
+        data: { name, email, phone, subject, message },
+      });
+    }
 
     return NextResponse.json({ ok: true });
   } catch {
