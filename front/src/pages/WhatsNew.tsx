@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Dialog,
@@ -236,8 +237,8 @@ const WhatsNew = () => {
                 <Label>Details</Label>
                 <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={5} placeholder="Describe what changed…" />
               </div>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={isPublished} onChange={(e) => setIsPublished(e.target.checked)} />
+              <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <Checkbox checked={isPublished} onCheckedChange={(v) => setIsPublished(v === true)} />
                 Published (visible to all admins)
               </label>
             </div>

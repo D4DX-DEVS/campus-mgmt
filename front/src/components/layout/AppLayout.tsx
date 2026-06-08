@@ -103,6 +103,7 @@ import { useFeatureAccess } from '@/contexts/FeatureContext';
 import { apiClient } from '@/lib/api';
 import { HelpButton } from '@/components/help/HelpButton';
 import { NotificationBell } from '@/components/layout/NotificationBell';
+import { Button } from '@/components/ui/button';
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -754,29 +755,30 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
           )}
 
           {/* Command (⌘K) search */}
-          <button
+          <Button
+            variant="outline"
             onClick={() => setCommandOpen(true)}
-            className="flex items-center gap-2 h-9 px-3 rounded-md bg-accent/40 border border-border text-muted-foreground text-sm hover:bg-accent/60 transition-colors"
+            className="h-9 gap-2 bg-accent/40 text-muted-foreground hover:bg-accent/60"
           >
             <Search className="w-4 h-4 flex-shrink-0" />
             <span className="hidden md:inline">Search…</span>
             <kbd className="pointer-events-none hidden sm:inline-flex h-5 select-none items-center gap-0.5 rounded border border-border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
               <span className="text-xs">⌘</span>K
             </kbd>
-          </button>
+          </Button>
 
           <NotificationBell />
 
           {/* Quick send announcement (admins & teachers) */}
           {(isPlatformAdmin || isOrgAdmin || user?.role === 'branch_admin' || user?.role === 'teacher') && (
-            <button
+            <Button
               onClick={() => navigate('/announcements?compose=1')}
               title="Send a notification"
-              className="flex items-center gap-1.5 h-9 px-3 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
+              className="h-9 gap-1.5"
             >
               <Megaphone className="w-4 h-4 flex-shrink-0" />
               <span className="hidden md:inline">Notify</span>
-            </button>
+            </Button>
           )}
 
           {/* User account & logout */}
