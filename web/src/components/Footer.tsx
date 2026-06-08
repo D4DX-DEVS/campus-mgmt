@@ -63,9 +63,6 @@ export default async function Footer() {
                 YouTube
               </a>
             )}
-            <Link href="/admin" className="hover:text-white/80">
-              Admin
-            </Link>
           </div>
         </div>
       </div>
