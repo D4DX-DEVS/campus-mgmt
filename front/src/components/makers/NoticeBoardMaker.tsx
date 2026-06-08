@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toBlob, toPng } from "html-to-image";
 import { addImageToGalleryAction, uploadMakerImage } from "@/lib/actions";
-import { getMakerBranding } from "@/lib/makerBranding";
+import { getMakerBranding, brandSlug } from "@/lib/makerBranding";
 
 /**
  * School "Notice Board" maker (admin only).
@@ -32,8 +32,8 @@ const WHITE_LOGO = getMakerBranding().whiteLogo;
 const DARK_LOGO = getMakerBranding().logo;
 
 const SCHOOL = getMakerBranding().schoolName;
-const TAGLINE = "Knowledge · Character · Excellence";
-const DOMAIN = "www.zenithiaglobalschool.com";
+const TAGLINE = getMakerBranding().tagline;
+const DOMAIN = getMakerBranding().website;
 
 /* ----------------------------- Templates ------------------------------ */
 
@@ -489,7 +489,7 @@ export default function NoticeBoardMaker() {
         backgroundColor: NOTICE_BG[design],
       });
       const a = document.createElement("a");
-      a.download = `zenithia-notice-d${design}-${slugify(title)}.png`;
+      a.download = `${brandSlug()}-notice-d${design}-${slugify(title)}.png`;
       a.href = dataUrl;
       a.click();
     } catch (err) {

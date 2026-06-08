@@ -7,7 +7,7 @@ import * as XLSX from "xlsx";
 import StudentPicker from "@/components/admin/StudentPicker";
 import SignatoryPicker from "@/components/admin/SignatoryPicker";
 import type { StudentDTO, StaffDTO } from "@/lib/actions";
-import { getMakerBranding } from "@/lib/makerBranding";
+import { getMakerBranding, brandSlug } from "@/lib/makerBranding";
 
 /**
  * ID card maker / downloader (admin only).
@@ -297,7 +297,7 @@ export default function IdCardMaker({
     try {
       const dataUrl = await capturePng();
       const a = document.createElement("a");
-      a.download = `zenithia-id-${slugify(name)}.png`;
+      a.download = `${brandSlug()}-id-${slugify(name)}.png`;
       a.href = dataUrl;
       a.click();
     } catch (err) {
@@ -319,7 +319,7 @@ export default function IdCardMaker({
     const ws = XLSX.utils.aoa_to_sheet(student);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "ID Cards");
-    XLSX.writeFile(wb, "zenithia-id-cards-sample.xlsx");
+    XLSX.writeFile(wb, "id-cards-sample.xlsx");
   }, []);
 
   const onExcel = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -405,7 +405,7 @@ export default function IdCardMaker({
         await sleep(60);
         const dataUrl = await capturePng();
         const a = document.createElement("a");
-        a.download = `zenithia-id-${String(i + 1).padStart(2, "0")}-${slugify(r.name)}.png`;
+        a.download = `${brandSlug()}-id-${String(i + 1).padStart(2, "0")}-${slugify(r.name)}.png`;
         a.href = dataUrl;
         a.click();
         await sleep(140);

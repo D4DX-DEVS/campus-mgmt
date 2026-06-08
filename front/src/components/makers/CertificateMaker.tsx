@@ -7,7 +7,7 @@ import * as XLSX from "xlsx";
 import StudentPicker from "@/components/admin/StudentPicker";
 import SignatoryPicker from "@/components/admin/SignatoryPicker";
 import type { StudentDTO, StaffDTO } from "@/lib/actions";
-import { getMakerBranding } from "@/lib/makerBranding";
+import { getMakerBranding, brandSlug } from "@/lib/makerBranding";
 
 /**
  * Certificate maker / downloader (admin only).
@@ -77,6 +77,7 @@ const CERT_BG: Record<DesignId, string> = {
 
 const LOGO = getMakerBranding().logo;
 const WHITE_LOGO = getMakerBranding().whiteLogo;
+const SCHOOL = getMakerBranding().schoolName;
 const SEAL = getMakerBranding().seal;
 
 const CATEGORY_SUGGESTIONS = [
@@ -254,7 +255,7 @@ function CertificateCard({ data }: { data: CertData }) {
 
       <div className="cbody">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="clogo" src={d === 4 ? WHITE_LOGO : LOGO} alt="Zenithia Global School" />
+        <img className="clogo" src={d === 4 ? WHITE_LOGO : LOGO} alt={SCHOOL} />
 
         <div className="ctitle">CERTIFICATE</div>
         <div className="csub">{subtitle}</div>
@@ -473,7 +474,7 @@ export default function CertificateMaker() {
     try {
       const dataUrl = await capturePng();
       const a = document.createElement("a");
-      a.download = `zenithia-certificate-${slugify(studentName)}.png`;
+      a.download = `${brandSlug()}-certificate-${slugify(studentName)}.png`;
       a.href = dataUrl;
       a.click();
     } catch (err) {
@@ -496,7 +497,7 @@ export default function CertificateMaker() {
     const ws = XLSX.utils.aoa_to_sheet([headers, ...sample]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Certificates");
-    XLSX.writeFile(wb, "zenithia-certificates-sample.xlsx");
+    XLSX.writeFile(wb, "certificates-sample.xlsx");
   }, []);
 
   const onExcel = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -566,7 +567,7 @@ export default function CertificateMaker() {
         await sleep(60);
         const dataUrl = await capturePng();
         const a = document.createElement("a");
-        a.download = `zenithia-certificate-${String(i + 1).padStart(2, "0")}-${slugify(r.name)}.png`;
+        a.download = `${brandSlug()}-certificate-${String(i + 1).padStart(2, "0")}-${slugify(r.name)}.png`;
         a.href = dataUrl;
         a.click();
         await sleep(140);

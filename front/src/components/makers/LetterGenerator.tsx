@@ -5,7 +5,7 @@ import { toPng } from "html-to-image";
 import StudentPicker from "@/components/admin/StudentPicker";
 import SignatoryPicker from "@/components/admin/SignatoryPicker";
 import type { StudentDTO, StaffDTO } from "@/lib/actions";
-import { getMakerBranding } from "@/lib/makerBranding";
+import { getMakerBranding, brandSlug } from "@/lib/makerBranding";
 
 /**
  * Letter / certificate generator (admin only).
@@ -383,7 +383,7 @@ export default function LetterGenerator({
     try {
       const dataUrl = await capturePng();
       const a = document.createElement("a");
-      a.download = `zenithia-${docType}-${slugify(name)}.png`;
+      a.download = `${brandSlug()}-${docType}-${slugify(name)}.png`;
       a.href = dataUrl;
       a.click();
     } catch (err) {

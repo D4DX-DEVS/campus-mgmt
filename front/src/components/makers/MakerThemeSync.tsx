@@ -20,6 +20,8 @@ export default function MakerThemeSync() {
           name?: string;
           code?: string;
           logo?: string;
+          tagline?: string;
+          website?: string;
           address?: string;
           phone?: string;
           email?: string;
@@ -27,10 +29,12 @@ export default function MakerThemeSync() {
         if (!active || !org) return;
 
         let primaryColor: string | undefined;
+        let tagline: string | undefined = org.tagline;
         try {
           if (org.code) {
             const b = await apiClient.get(`/organizations/by-code/${org.code}/branding`);
             primaryColor = (b.data?.data?.primaryColor as string) || undefined;
+            tagline = tagline || (b.data?.data?.tagline as string) || undefined;
           }
         } catch {
           /* branding endpoint optional */
@@ -38,6 +42,11 @@ export default function MakerThemeSync() {
 
         const patch: Partial<MakerBranding> = {};
         if (org.name) patch.schoolName = org.name;
+        if (typeof tagline === 'string' && tagline.trim()) patch.tagline = tagline;
+        if (typeof org.website === 'string' && org.website.trim()) {
+          // Display a bare host (strip protocol + trailing slash) on artwork.
+          patch.website = org.website.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+        }
         if (org.logo) {
           patch.logo = org.logo;
           patch.whiteLogo = org.logo;

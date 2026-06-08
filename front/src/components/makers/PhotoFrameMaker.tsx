@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toBlob, toPng } from "html-to-image";
 import { addImageToGalleryAction, uploadMakerImage } from "@/lib/actions";
-import { getMakerBranding } from "@/lib/makerBranding";
+import { getMakerBranding, brandSlug } from "@/lib/makerBranding";
 
 /**
  * Program "Photo Frame" maker (admin only).
@@ -203,6 +203,8 @@ type FrameProps = { name: string; sub: string; photo: string | null };
 
 const WHITE_LOGO = getMakerBranding().whiteLogo;
 const DARK_LOGO = getMakerBranding().logo;
+const SCHOOL = getMakerBranding().schoolName;
+const TAGLINE = getMakerBranding().tagline;
 
 function Photo({ photo }: { photo: string | null }) {
   if (photo) {
@@ -226,7 +228,7 @@ function Frame1({ name, sub, photo }: FrameProps) {
       <div className="photo"><Photo photo={photo} /></div>
       <div className="bar">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={WHITE_LOGO} alt="Zenithia Global School" />
+        <img src={WHITE_LOGO} alt={SCHOOL} />
         <div className="txt">
           <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
           {sub ? <div className="psub">{sub}</div> : null}
@@ -248,7 +250,7 @@ function Frame2({ name, sub, photo }: FrameProps) {
       <div className="corner br">{cornerSvg}</div>
       <div className="logo">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={WHITE_LOGO} alt="Zenithia Global School" />
+        <img src={WHITE_LOGO} alt={SCHOOL} />
       </div>
       <div className="foot">
         <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
@@ -267,9 +269,9 @@ function Frame3({ name, sub, photo }: FrameProps) {
       <div className="band" />
       <div className="row">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={WHITE_LOGO} alt="Zenithia Global School" />
+        <img src={WHITE_LOGO} alt={SCHOOL} />
         <div className="txt">
-          <div className="kick">Zenithia Global School</div>
+          <div className="kick">{SCHOOL}</div>
           <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
           {sub ? <div className="psub">{sub}</div> : null}
         </div>
@@ -284,7 +286,7 @@ function Frame4({ name, sub, photo }: FrameProps) {
     <>
       <div className="top">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={WHITE_LOGO} alt="Zenithia Global School" />
+        <img src={WHITE_LOGO} alt={SCHOOL} />
         <div className="txt">
           <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
           {sub ? <div className="psub">{sub}</div> : null}
@@ -302,13 +304,13 @@ function Frame5({ name, sub, photo }: FrameProps) {
     <>
       <div className="panel">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={WHITE_LOGO} alt="Zenithia Global School" />
+        <img src={WHITE_LOGO} alt={SCHOOL} />
         <div className="mid">
-          <div className="kick">Zenithia Global School</div>
+          <div className="kick">{SCHOOL}</div>
           <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
           {sub ? <div className="psub">{sub}</div> : null}
         </div>
-        <div className="tag">Knowledge &bull; Character &bull; Excellence</div>
+        <div className="tag">{TAGLINE}</div>
       </div>
       <div className="rule" />
       <div className="photo"><Photo photo={photo} /></div>
@@ -322,8 +324,8 @@ function Frame6({ name, sub, photo }: FrameProps) {
     <>
       <div className="top">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={WHITE_LOGO} alt="Zenithia Global School" />
-        <span className="nm">Zenithia Global School</span>
+        <img src={WHITE_LOGO} alt={SCHOOL} />
+        <span className="nm">{SCHOOL}</span>
       </div>
       <div className="photo"><Photo photo={photo} /></div>
       <div className="bot">
@@ -343,7 +345,7 @@ function Frame7({ name, sub, photo }: FrameProps) {
       <div className="photo"><Photo photo={photo} /></div>
       <div className="cap">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={DARK_LOGO} alt="Zenithia Global School" />
+        <img src={DARK_LOGO} alt={SCHOOL} />
         <div className="bar" />
         <div className="txt">
           <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
@@ -365,7 +367,7 @@ function Frame8({ name, sub, photo }: FrameProps) {
       <div className="corner br">{cornerSvg}</div>
       <div className="logo">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={WHITE_LOGO} alt="Zenithia Global School" />
+        <img src={WHITE_LOGO} alt={SCHOOL} />
       </div>
       <div className="photo"><Photo photo={photo} /></div>
       <div className="ribbon">
@@ -440,7 +442,7 @@ export default function PhotoFrameMaker() {
         backgroundColor: FRAME_BG[frame],
       });
       const a = document.createElement("a");
-      a.download = `zenithia-frame-f${frame}-${orient === "portrait" ? "portrait" : "landscape"}-${slugify(name)}.png`;
+      a.download = `${brandSlug()}-frame-f${frame}-${orient === "portrait" ? "portrait" : "landscape"}-${slugify(name)}.png`;
       a.href = dataUrl;
       a.click();
     } catch (err) {

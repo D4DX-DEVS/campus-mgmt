@@ -13,6 +13,8 @@
 
 export interface MakerBranding {
   schoolName: string;
+  tagline: string;
+  website: string;
   logo: string;
   whiteLogo: string;
   seal: string;
@@ -24,6 +26,8 @@ export interface MakerBranding {
 
 const ZGS_FALLBACK: MakerBranding = {
   schoolName: 'Zenithia Global School',
+  tagline: 'Knowledge · Character · Excellence',
+  website: 'zenithiaglobalschool.com',
   logo: '/brand/logo-full.png',
   whiteLogo: '/brand/logo-full-white.png',
   seal: '/brand/logo-mark.png',
@@ -49,6 +53,15 @@ let current: MakerBranding = seed();
 
 export function getMakerBranding(): MakerBranding {
   return current;
+}
+
+/** Slugify the org name for download filenames (e.g. "zenithia-global-school"). */
+export function brandSlug(): string {
+  const s = (current.schoolName || 'school')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return s || 'school';
 }
 
 /** Convert "#rrggbb" to a Tailwind-friendly "R G B" channel string. */

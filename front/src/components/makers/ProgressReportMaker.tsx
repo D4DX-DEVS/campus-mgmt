@@ -12,7 +12,7 @@ import {
   type StudentDTO,
 } from "@/lib/actions";
 import StudentPicker from "@/components/admin/StudentPicker";
-import { getMakerBranding } from "@/lib/makerBranding";
+import { getMakerBranding, brandSlug } from "@/lib/makerBranding";
 
 /**
  * Progress Report card maker (admin only).
@@ -81,8 +81,9 @@ const REPORT_BG: Record<DesignId, string> = { 1: "#FFFFFF", 2: "#F4EEE3" };
 
 const WHITE_LOGO = getMakerBranding().whiteLogo;
 const DARK_LOGO = getMakerBranding().logo;
-const TAGLINE = "Knowledge · Character · Excellence";
-const DOMAIN = "www.zenithiaglobalschool.com";
+const SCHOOL = getMakerBranding().schoolName;
+const TAGLINE = getMakerBranding().tagline;
+const DOMAIN = getMakerBranding().website;
 
 const DEFAULT_SUBJECTS = [
   "English",
@@ -173,7 +174,7 @@ function ReportCard({ data }: { data: ReportData }) {
 
       <div className="head">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo} alt="Zenithia Global School" />
+        <img src={logo} alt={SCHOOL} />
         <div className="rtitle">PROGRESS REPORT CARD</div>
         <div className="rsub">
           <ExamLabel exam={data.exam} />
@@ -650,7 +651,7 @@ export default function ProgressReportMaker() {
     try {
       const dataUrl = await capturePng();
       const a = document.createElement("a");
-      a.download = `zenithia-report-${slugify(studentName)}.png`;
+      a.download = `${brandSlug()}-report-${slugify(studentName)}.png`;
       a.href = dataUrl;
       a.click();
     } catch (err) {
@@ -674,7 +675,7 @@ export default function ProgressReportMaker() {
     const ws = XLSX.utils.aoa_to_sheet([headers, sample]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Students");
-    XLSX.writeFile(wb, "zenithia-report-template.xlsx");
+    XLSX.writeFile(wb, "report-template.xlsx");
   }, [subjectNames]);
 
   const downloadSample = useCallback(() => {
@@ -696,7 +697,7 @@ export default function ProgressReportMaker() {
     const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Students");
-    XLSX.writeFile(wb, "zenithia-report-sample.xlsx");
+    XLSX.writeFile(wb, "report-sample.xlsx");
   }, [subjectNames]);
 
   const onExcel = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -777,7 +778,7 @@ export default function ProgressReportMaker() {
         await sleep(60);
         const dataUrl = await capturePng();
         const a = document.createElement("a");
-        a.download = `zenithia-report-${String(i + 1).padStart(2, "0")}-${slugify(s.name)}.png`;
+        a.download = `${brandSlug()}-report-${String(i + 1).padStart(2, "0")}-${slugify(s.name)}.png`;
         a.href = dataUrl;
         a.click();
         await sleep(180);

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toPng } from "html-to-image";
 import StudentPicker from "@/components/admin/StudentPicker";
 import type { StudentDTO } from "@/lib/actions";
-import { getMakerBranding } from "@/lib/makerBranding";
+import { getMakerBranding, brandSlug } from "@/lib/makerBranding";
 
 /**
  * "Student of the Month" poster maker (admin only).
@@ -14,6 +14,9 @@ import { getMakerBranding } from "@/lib/makerBranding";
 
 const LOGO = getMakerBranding().logo;
 const WHITE_LOGO = getMakerBranding().whiteLogo;
+const SCHOOL = getMakerBranding().schoolName;
+const TAGLINE = getMakerBranding().tagline;
+const WEBSITE = getMakerBranding().website;
 
 type DesignId = 1 | 2 | 3 | 4;
 
@@ -265,7 +268,7 @@ function Design1({ month, name, klass, photo }: PosterProps) {
       <div className="page">
         <div className="head">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={WHITE_LOGO} alt="Zenithia Global School" />
+          <img src={WHITE_LOGO} alt={SCHOOL} />
         </div>
         <div className="rosette">
           <svg viewBox="0 0 100 100">
@@ -333,8 +336,8 @@ function Design1({ month, name, klass, photo }: PosterProps) {
             <span className="foil">&#10038;</span>
             <span className="seg" />
           </div>
-          <div className="url foil">zenithiaglobalschool.com</div>
-          <div className="tag">Knowledge &bull; Character &bull; Excellence</div>
+          <div className="url foil">{WEBSITE}</div>
+          <div className="tag">{TAGLINE}</div>
         </div>
       </div>
     </>
@@ -356,7 +359,7 @@ function Design2({ month, name, klass, photo }: PosterProps) {
       <div className="page">
         <div className="head">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={LOGO} alt="Zenithia Global School" />
+          <img src={LOGO} alt={SCHOOL} />
         </div>
         <div className="eyebrow">Certificate of Recognition</div>
         <div className="title">Student of the Month</div>
@@ -375,8 +378,8 @@ function Design2({ month, name, klass, photo }: PosterProps) {
         <div className={`name${name ? "" : " ghost"}`}>{name || "[ Student Name ]"}</div>
         <div className={`klass${klass ? "" : " ghost"}`}>{klass || "Class / Division"}</div>
         <div className="foot">
-          <div className="url">zenithiaglobalschool.com</div>
-          <div className="tag">Knowledge &bull; Character &bull; Excellence</div>
+          <div className="url">{WEBSITE}</div>
+          <div className="tag">{TAGLINE}</div>
         </div>
       </div>
     </>
@@ -401,7 +404,7 @@ function Design3({ month, name, klass, photo }: PosterProps) {
       </div>
       <div className="head">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={WHITE_LOGO} alt="Zenithia Global School" />
+        <img src={WHITE_LOGO} alt={SCHOOL} />
         <span className="badge">Celebrating Excellence</span>
       </div>
       <div className={`bigmonth foil${month ? "" : " ghost"}`}>{month || "Month Year"}</div>
@@ -411,7 +414,7 @@ function Design3({ month, name, klass, photo }: PosterProps) {
         <div className={`name${name ? "" : " ghost"}`}>{name || "[ Student Name ]"}</div>
         <div className={`klass${klass ? "" : " ghost"}`}>{klass || "Class / Division"}</div>
         <div className="foot">
-          <div className="url">zenithiaglobalschool.com</div>
+          <div className="url">{WEBSITE}</div>
           <span className="seg" />
         </div>
       </div>
@@ -430,7 +433,7 @@ function Design4({ month, name, klass, photo }: PosterProps) {
       <div className="page">
         <div className="head">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={WHITE_LOGO} alt="Zenithia Global School" />
+          <img src={WHITE_LOGO} alt={SCHOOL} />
         </div>
         <div className="eyebrow">Celebrating Excellence</div>
         <div className="title">Student of the Month</div>
@@ -446,8 +449,8 @@ function Design4({ month, name, klass, photo }: PosterProps) {
         <div className={`name foil${name ? "" : " ghost"}`}>{name || "[ Student Name ]"}</div>
         <div className={`klass${klass ? "" : " ghost"}`}>{klass || "Class / Division"}</div>
         <div className="foot">
-          <div className="url">zenithiaglobalschool.com</div>
-          <div className="tag">Knowledge &bull; Character &bull; Excellence</div>
+          <div className="url">{WEBSITE}</div>
+          <div className="tag">{TAGLINE}</div>
         </div>
       </div>
     </>
@@ -515,7 +518,7 @@ export default function PosterGenerator() {
         backgroundColor: DESIGN_BG[design],
       });
       const a = document.createElement("a");
-      a.download = `zenithia-student-of-month-d${design}-${slugify(name)}.png`;
+      a.download = `${brandSlug()}-student-of-month-d${design}-${slugify(name)}.png`;
       a.href = dataUrl;
       a.click();
     } catch (err) {
