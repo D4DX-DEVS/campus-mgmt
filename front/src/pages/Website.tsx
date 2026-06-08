@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Edit, Trash2, Loader2, Save, Mail, MailOpen } from 'lucide-react';
+import { Plus, Edit, Trash2, Loader2, Save, Mail, MailOpen, ArrowUp, ArrowDown, Eye, EyeOff } from 'lucide-react';
 import websiteService, {
   WebsiteContent,
   WebsiteFacility,
@@ -68,6 +68,7 @@ const Website = () => {
         <Tabs defaultValue="content" className="w-full">
           <TabsList className="flex flex-wrap h-auto">
             <TabsTrigger value="content">Content</TabsTrigger>
+            <TabsTrigger value="layout">Layout</TabsTrigger>
             <TabsTrigger value="facilities">Facilities</TabsTrigger>
             <TabsTrigger value="features">Features</TabsTrigger>
             <TabsTrigger value="programs">Programs</TabsTrigger>
@@ -77,6 +78,9 @@ const Website = () => {
 
           <TabsContent value="content" className="mt-4">
             <ContentTab toast={toast} />
+          </TabsContent>
+          <TabsContent value="layout" className="mt-4">
+            <LayoutTab toast={toast} />
           </TabsContent>
           <TabsContent value="facilities" className="mt-4">
             <FacilitiesTab toast={toast} confirm={confirm} />
@@ -240,6 +244,167 @@ function ContentTab({ toast }: { toast: Toast }) {
         <Button onClick={handleSave} disabled={saving}>
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
           Save Content
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Layout tab (homepage section order + visibility) ───────────────────────
+const SECTION_CATALOG: { key: string; label: string }[] = [
+  { key: 'hero', label: 'Hero Banner' },
+  { key: 'stats', label: 'Stats' },
+  { key: 'about', label: 'About / Vision / Mission' },
+  { key: 'facilities', label: 'Facilities' },
+  { key: 'programs', label: 'Programs & Events' },
+  { key: 'gallery', label: 'Gallery' },
+  { key: 'cta', label: 'Admission Call-to-Action' },
+];
+const DEFAULT_SECTION_ORDER = SECTION_CATALOG.map((s) => s.key);
+
+interface SectionRow {
+  key: string;
+  label: string;
+  visible: boolean;
+}
+
+function buildRows(sectionOrder?: string[]): SectionRow[] {
+  const labelOf = (k: string) =>
+    SECTION_CATALOG.find((s) => s.key === k)?.label ?? k;
+  if (!sectionOrder || sectionOrder.length === 0) {
+    return SECTION_CATALOG.map((s) => ({ ...s, visible: true }));
+  }
+  const known = new Set(SECTION_CATALOG.map((s) => s.key));
+  const rows: SectionRow[] = sectionOrder
+    .filter((k) => known.has(k))
+    .map((k) => ({ key: k, label: labelOf(k), visible: true }));
+  // Append any catalog sections not present (hidden), so they can be re-enabled.
+  for (const s of SECTION_CATALOG) {
+    if (!rows.some((r) => r.key === s.key)) {
+      rows.push({ key: s.key, label: s.label, visible: false });
+    }
+  }
+  return rows;
+}
+
+function LayoutTab({ toast }: { toast: Toast }) {
+  const [rows, setRows] = useState<SectionRow[]>(buildRows());
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    websiteService
+      .getContent()
+      .then((res) => setRows(buildRows(res.data?.sectionOrder)))
+      .catch((err) => showError(toast, err, 'Failed to load layout'))
+      .finally(() => setLoading(false));
+  }, [toast]);
+
+  const move = (index: number, dir: -1 | 1) => {
+    setRows((prev) => {
+      const next = [...prev];
+      const target = index + dir;
+      if (target < 0 || target >= next.length) return prev;
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
+  const toggle = (index: number) =>
+    setRows((prev) =>
+      prev.map((r, i) => (i === index ? { ...r, visible: !r.visible } : r))
+    );
+
+  const reset = () => setRows(buildRows());
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const sectionOrder = rows.filter((r) => r.visible).map((r) => r.key);
+      await websiteService.updateContent({ sectionOrder });
+      toast({ title: 'Saved', description: 'Homepage layout updated.' });
+    } catch (err) {
+      showError(toast, err, 'Failed to save layout');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Homepage Sections</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Reorder sections with the arrows and toggle visibility. Hidden
+            sections are removed from the public homepage.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {rows.map((row, i) => (
+            <div
+              key={row.key}
+              className={`flex items-center gap-3 rounded-md border p-3 ${
+                row.visible ? 'bg-background' : 'bg-muted/40 opacity-70'
+              }`}
+            >
+              <div className="flex flex-col">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6"
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                  aria-label="Move up"
+                >
+                  <ArrowUp className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6"
+                  disabled={i === rows.length - 1}
+                  onClick={() => move(i, 1)}
+                  aria-label="Move down"
+                >
+                  <ArrowDown className="h-4 w-4" />
+                </Button>
+              </div>
+              <span className="w-6 text-center text-sm text-muted-foreground">
+                {i + 1}
+              </span>
+              <span className="flex-1 font-medium">{row.label}</span>
+              <span className="flex items-center gap-2">
+                {row.visible ? (
+                  <Eye className="h-4 w-4 text-green-600" />
+                ) : (
+                  <EyeOff className="h-4 w-4 text-muted-foreground" />
+                )}
+                <Switch
+                  checked={row.visible}
+                  onCheckedChange={() => toggle(i)}
+                />
+              </span>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-between">
+        <Button variant="outline" onClick={reset} disabled={saving}>
+          Reset to default
+        </Button>
+        <Button onClick={handleSave} disabled={saving}>
+          {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+          Save Layout
         </Button>
       </div>
     </div>

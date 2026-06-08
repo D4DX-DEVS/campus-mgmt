@@ -50,6 +50,8 @@ export interface SiteContent {
   statTeachers: string;
   statYears: string;
   statAwards: string;
+  /** Homepage section order + visibility. Empty/undefined → default order. */
+  sectionOrder?: string[];
 }
 
 export interface FacilityItem {
@@ -115,6 +117,7 @@ const DEFAULT_SETTINGS: SiteContent = {
   statTeachers: "10+",
   statYears: "7+",
   statAwards: "2+",
+  sectionOrder: [],
 };
 
 /** Returns the resolved Mongo organizationId, or null to use the Postgres fallback. */
@@ -170,6 +173,7 @@ const getSettingsFromOrg = unstable_cache(
       statTeachers: (d.statTeachers as string) ?? DEFAULT_SETTINGS.statTeachers,
       statYears: (d.statYears as string) ?? DEFAULT_SETTINGS.statYears,
       statAwards: (d.statAwards as string) ?? DEFAULT_SETTINGS.statAwards,
+      sectionOrder: Array.isArray(d.sectionOrder) ? (d.sectionOrder as string[]) : [],
     };
   },
   ["web-site-settings"],

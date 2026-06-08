@@ -2,6 +2,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ScrollTop from "@/components/ScrollTop";
 import { getSiteSettings } from "@/lib/data";
+import { getOrgContext } from "@/lib/org";
 import { SITE_URL } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +12,22 @@ export default async function SiteLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const s = await getSiteSettings();
+  const [s, org] = await Promise.all([getSiteSettings(), getOrgContext()]);
+
+  // When a real organization is resolved but its public website is explicitly
+  // turned off, show a minimal placeholder instead of the full site.
+  if (org.resolved && org.branding.websiteEnabled === false) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-white px-6 text-center">
+        <h1 className="font-display text-3xl font-bold text-brand">
+          {s.schoolName}
+        </h1>
+        <p className="mt-3 max-w-md text-ink/60">
+          Our website is coming soon. Please check back later.
+        </p>
+      </div>
+    );
+  }
 
   const jsonLd = {
     "@context": "https://schema.org",

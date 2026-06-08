@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import type { Metadata } from "next";
 import SafeImage from "@/components/SafeImage";
 import HeroBanner from "@/components/HeroBanner";
@@ -40,14 +41,14 @@ export default async function HomePage() {
     { label: "Awards", value: s.statAwards },
   ];
 
-  return (
-    <>
-      {/* HERO BANNERS */}
-      <HeroBanner
-        images={["/brand/banner-1.png", "/brand/banner-2.png"]}
-      />
+  const sections: Record<string, React.ReactNode> = {
+    // HERO BANNERS
+    hero: (
+      <HeroBanner images={["/brand/banner-1.png", "/brand/banner-2.png"]} />
+    ),
 
-      {/* STATS */}
+    // STATS
+    stats: (
       <section className="border-b border-black/5 bg-white">
         <div className="container-page grid grid-cols-2 gap-6 py-8 md:grid-cols-4 md:py-10">
           {stats.map((st) => (
@@ -62,8 +63,10 @@ export default async function HomePage() {
           ))}
         </div>
       </section>
+    ),
 
-      {/* ABOUT PREVIEW */}
+    // ABOUT PREVIEW
+    about: (
       <section className="section">
         <div className="container-page grid items-center gap-12 lg:grid-cols-2">
           <div className="relative aspect-[4/3] overflow-hidden rounded-3xl">
@@ -107,9 +110,11 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+    ),
 
-      {/* FACILITIES */}
-      {facilities.length > 0 && (
+    // FACILITIES
+    facilities:
+      facilities.length > 0 ? (
         <section className="section">
           <div className="container-page">
             <div className="flex flex-wrap items-end justify-between gap-4">
@@ -146,10 +151,11 @@ export default async function HomePage() {
             </div>
           </div>
         </section>
-      )}
+      ) : null,
 
-      {/* PROGRAMS */}
-      {programs.length > 0 && (
+    // PROGRAMS
+    programs:
+      programs.length > 0 ? (
         <section className="section bg-brand-900 text-white">
           <div className="container-page">
             <div className="flex flex-wrap items-end justify-between gap-4">
@@ -197,10 +203,11 @@ export default async function HomePage() {
             </div>
           </div>
         </section>
-      )}
+      ) : null,
 
-      {/* GALLERY */}
-      {gallery.length > 0 && (
+    // GALLERY
+    gallery:
+      gallery.length > 0 ? (
         <section className="section">
           <div className="container-page">
             <div className="flex flex-wrap items-end justify-between gap-4">
@@ -230,9 +237,10 @@ export default async function HomePage() {
             </div>
           </div>
         </section>
-      )}
+      ) : null,
 
-      {/* CTA */}
+    // CTA
+    cta: (
       <section className="section">
         <div className="container-page">
           <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-brand to-brand-700 px-8 py-14 text-center text-white md:px-16 md:py-20">
@@ -260,6 +268,28 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+    ),
+  };
+
+  const DEFAULT_ORDER = [
+    "hero",
+    "stats",
+    "about",
+    "facilities",
+    "programs",
+    "gallery",
+    "cta",
+  ];
+  const order =
+    Array.isArray(s.sectionOrder) && s.sectionOrder.length > 0
+      ? s.sectionOrder
+      : DEFAULT_ORDER;
+
+  return (
+    <>
+      {order.map((key) =>
+        sections[key] ? <Fragment key={key}>{sections[key]}</Fragment> : null
+      )}
     </>
   );
 }

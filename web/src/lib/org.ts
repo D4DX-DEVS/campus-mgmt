@@ -44,6 +44,7 @@ const DEFAULT_BRANDING: OrgBranding = {
   bgColor: "#ffffff",
   textColor: "#1c1117",
   themePreset: 1,
+  websiteEnabled: true,
 };
 
 /** Normalize a Host header into a bare hostname (no port, no leading www). */
@@ -105,6 +106,8 @@ function brandingFromOrg(org: Record<string, unknown>): OrgBranding {
       twitter: social.twitter,
       linkedin: social.linkedin,
     },
+    // Treat a missing flag as enabled; only an explicit false disables the site.
+    websiteEnabled: org.websiteEnabled !== false,
   };
 }
 

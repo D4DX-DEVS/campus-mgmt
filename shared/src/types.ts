@@ -96,4 +96,6 @@ export interface OrgBranding {
   metaDescription?: string;
   ogImage?: string;
   socialLinks?: SocialLinks;
+  /** Whether the public website is turned on. Only an explicit false disables it. */
+  websiteEnabled?: boolean;
 }
