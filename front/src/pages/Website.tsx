@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { useParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -6,7 +7,6 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Dialog,
   DialogContent,
@@ -53,69 +53,65 @@ const EMPTY_CONTENT: WebsiteContent = {
   statAwards: '',
 };
 
+const WEBSITE_SECTIONS: Record<string, { title: string; desc: string }> = {
+  content: { title: 'Content', desc: 'Identity, hero, about, vision/mission and contact details.' },
+  theme: { title: 'Theme & Branding', desc: 'Colours, logo, favicon and public-site visibility.' },
+  menu: { title: 'Menu', desc: 'Navigation links shown in the website header.' },
+  banners: { title: 'Banners', desc: 'Hero slideshow images on the homepage.' },
+  layout: { title: 'Layout', desc: 'Order and visibility of homepage sections.' },
+  facilities: { title: 'Facilities', desc: 'Campus facilities shown on the website.' },
+  features: { title: 'Features', desc: 'Why-choose-us highlights.' },
+  programs: { title: 'Programs & Events', desc: 'Programs and events listed on the website.' },
+  gallery: { title: 'Gallery', desc: 'Photo gallery images.' },
+  testimonials: { title: 'Testimonials', desc: 'Reviews and quotes from your community.' },
+  messages: { title: 'Messages', desc: 'Contact form submissions (leads).' },
+};
+
 const Website = () => {
   const { toast } = useToast();
   const { confirm, ConfirmationComponent } = useConfirmation();
+  const params = useParams<{ section?: string }>();
+  const section =
+    params.section && WEBSITE_SECTIONS[params.section] ? params.section : 'content';
+  const meta = WEBSITE_SECTIONS[section];
+
+  const renderPanel = () => {
+    switch (section) {
+      case 'theme':
+        return <ThemeTab toast={toast} />;
+      case 'menu':
+        return <MenuTab toast={toast} />;
+      case 'banners':
+        return <BannersTab toast={toast} />;
+      case 'layout':
+        return <LayoutTab toast={toast} />;
+      case 'facilities':
+        return <FacilitiesTab toast={toast} confirm={confirm} />;
+      case 'features':
+        return <FeaturesTab toast={toast} confirm={confirm} />;
+      case 'programs':
+        return <ProgramsTab toast={toast} confirm={confirm} />;
+      case 'gallery':
+        return <GalleryTab toast={toast} confirm={confirm} />;
+      case 'testimonials':
+        return <TestimonialsTab toast={toast} confirm={confirm} />;
+      case 'messages':
+        return <MessagesTab toast={toast} confirm={confirm} />;
+      case 'content':
+      default:
+        return <ContentTab toast={toast} />;
+    }
+  };
 
   return (
     <AppLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold">Website</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage the public marketing website content for your organization.
-          </p>
+          <h1 className="text-2xl font-bold">{meta.title}</h1>
+          <p className="text-sm text-muted-foreground">{meta.desc}</p>
         </div>
 
-        <Tabs defaultValue="content" className="w-full">
-          <TabsList className="flex flex-wrap h-auto">
-            <TabsTrigger value="content">Content</TabsTrigger>
-            <TabsTrigger value="theme">Theme</TabsTrigger>
-            <TabsTrigger value="menu">Menu</TabsTrigger>
-            <TabsTrigger value="banners">Banners</TabsTrigger>
-            <TabsTrigger value="layout">Layout</TabsTrigger>
-            <TabsTrigger value="facilities">Facilities</TabsTrigger>
-            <TabsTrigger value="features">Features</TabsTrigger>
-            <TabsTrigger value="programs">Programs</TabsTrigger>
-            <TabsTrigger value="gallery">Gallery</TabsTrigger>
-            <TabsTrigger value="testimonials">Testimonials</TabsTrigger>
-            <TabsTrigger value="messages">Messages</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="content" className="mt-4">
-            <ContentTab toast={toast} />
-          </TabsContent>
-          <TabsContent value="theme" className="mt-4">
-            <ThemeTab toast={toast} />
-          </TabsContent>
-          <TabsContent value="menu" className="mt-4">
-            <MenuTab toast={toast} />
-          </TabsContent>
-          <TabsContent value="banners" className="mt-4">
-            <BannersTab toast={toast} />
-          </TabsContent>
-          <TabsContent value="layout" className="mt-4">
-            <LayoutTab toast={toast} />
-          </TabsContent>
-          <TabsContent value="facilities" className="mt-4">
-            <FacilitiesTab toast={toast} confirm={confirm} />
-          </TabsContent>
-          <TabsContent value="features" className="mt-4">
-            <FeaturesTab toast={toast} confirm={confirm} />
-          </TabsContent>
-          <TabsContent value="programs" className="mt-4">
-            <ProgramsTab toast={toast} confirm={confirm} />
-          </TabsContent>
-          <TabsContent value="gallery" className="mt-4">
-            <GalleryTab toast={toast} confirm={confirm} />
-          </TabsContent>
-          <TabsContent value="testimonials" className="mt-4">
-            <TestimonialsTab toast={toast} confirm={confirm} />
-          </TabsContent>
-          <TabsContent value="messages" className="mt-4">
-            <MessagesTab toast={toast} confirm={confirm} />
-          </TabsContent>
-        </Tabs>
+        {renderPanel()}
       </div>
       <ConfirmationComponent />
     </AppLayout>

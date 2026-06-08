@@ -533,6 +533,14 @@ const App = () => (
               }
             />
             <Route
+              path="/website/:section"
+              element={
+                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
+                  <Website />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/makers/certificate"
               element={
                 <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>

@@ -81,6 +81,8 @@ import {
   Stamp,
   Palette,
   Image as ImageIcon,
+  Mail,
+  Quote,
 } from 'lucide-react';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -135,7 +137,6 @@ const platformAdminItems: MenuItem[] = [
   { icon: School, label: 'Org Templates', path: '/org-templates', permission: { roles: ['platform_admin'] } },
   { icon: Download, label: 'Import to Branch', path: '/branch-import', permission: { roles: ['platform_admin'] } },
   { icon: Globe, label: 'Domain Management', path: '/domain-management', permission: { roles: ['platform_admin'] } },
-  { icon: Globe2, label: 'Website', path: '/website', permission: { roles: ['platform_admin'] } },
   { icon: UserCog, label: 'User Access', path: '/user-access', permission: { roles: ['platform_admin'] } },
   { icon: Activity, label: 'Activity Log', path: '/activity-log', permission: { roles: ['platform_admin'] } },
 ];
@@ -146,8 +147,22 @@ const orgAdminItems: MenuItem[] = [
   { icon: School, label: 'Org Templates', path: '/org-templates', permission: { roles: ['org_admin'] } },
   { icon: Download, label: 'Import to Branch', path: '/branch-import', permission: { roles: ['org_admin'] } },
   { icon: Globe, label: 'Domain Management', path: '/domain-management', permission: { roles: ['org_admin'] } },
-  { icon: Globe2, label: 'Website', path: '/website', permission: { roles: ['org_admin'] } },
   { icon: UserCog, label: 'User Access', path: '/user-access', permission: { roles: ['org_admin'] } },
+];
+
+// Website (public marketing site) — platform & org admins
+const websiteItems: MenuItem[] = [
+  { icon: FileText, label: 'Content', path: '/website/content', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Palette, label: 'Theme', path: '/website/theme', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: ListChecks, label: 'Menu', path: '/website/menu', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: ImageIcon, label: 'Banners', path: '/website/banners', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Layers, label: 'Layout', path: '/website/layout', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Building2, label: 'Facilities', path: '/website/facilities', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Grid3X3, label: 'Features', path: '/website/features', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Calendar, label: 'Programs', path: '/website/programs', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Frame, label: 'Gallery', path: '/website/gallery', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Quote, label: 'Testimonials', path: '/website/testimonials', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Mail, label: 'Messages', path: '/website/messages', permission: { roles: ['platform_admin', 'org_admin'] } },
 ];
 
 // Design Studio (maker tools) — platform & org admins
@@ -286,7 +301,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   const [isReportsOpen, setIsReportsOpen] = useState(() => getStoredBoolean('sidebar:reports', false));
   const [isAdminOpen, setIsAdminOpen] = useState(() => getStoredBoolean('sidebar:admin', false));
   const [isDesignStudioOpen, setIsDesignStudioOpen] = useState(() => getStoredBoolean('sidebar:designStudio', false));
-  const [isLmsOpen, setIsLmsOpen] = useState(() => getStoredBoolean('sidebar:lms', false));
+  const [isWebsiteOpen, setIsWebsiteOpen] = useState(() => getStoredBoolean('sidebar:website', false));  const [isLmsOpen, setIsLmsOpen] = useState(() => getStoredBoolean('sidebar:lms', false));
   const [isStudentSelfOpen, setIsStudentSelfOpen] = useState(() => getStoredBoolean('sidebar:studentSelf', false));
   const [commandOpen, setCommandOpen] = useState(false);
   const sidebarScrollRef = useRef<HTMLDivElement>(null);
@@ -378,6 +393,9 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
     if (designStudioItems.some((i) => i.path === path) && !isDesignStudioOpen) {
       setIsDesignStudioOpen(true); setStoredBoolean('sidebar:designStudio', true);
     }
+    if (websiteItems.some((i) => i.path === path) && !isWebsiteOpen) {
+      setIsWebsiteOpen(true); setStoredBoolean('sidebar:website', true);
+    }
     if ([...lmsTeacherItems, ...lmsStudentItems].some((i) => i.path === path) && !isLmsOpen) {
       setIsLmsOpen(true); setStoredBoolean('sidebar:lms', true);
     }
@@ -416,6 +434,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   const filteredReportsItems = useMemo(() => filterMenuItems(reportsItems), [user, isModuleEnabled]);
   const filteredAdminItems = useMemo(() => filterMenuItems(adminItems), [user, isModuleEnabled]);
   const filteredDesignStudioItems = useMemo(() => filterMenuItems(designStudioItems), [user, isModuleEnabled]);
+  const filteredWebsiteItems = useMemo(() => filterMenuItems(websiteItems), [user, isModuleEnabled]);
   const filteredLmsItems = useMemo(() => filterMenuItems([...lmsTeacherItems, ...lmsStudentItems]), [user, isModuleEnabled]);
   const filteredStudentSelfItems = useMemo(() => filterMenuItems(studentSelfServiceItems), [user, isModuleEnabled]);
 
@@ -433,6 +452,9 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
     if ((isPlatformAdmin || isOrgAdmin) && filteredDesignStudioItems.length > 0) {
       groups.push({ heading: 'Design Studio', items: filteredDesignStudioItems });
     }
+    if ((isPlatformAdmin || isOrgAdmin) && filteredWebsiteItems.length > 0) {
+      groups.push({ heading: 'Website', items: filteredWebsiteItems });
+    }
     if (showBranchMenus) {
       if (filteredPeopleItems.length > 0) groups.push({ heading: 'People', items: filteredPeopleItems });
       if (filteredAcademicSetupItems.length > 0) groups.push({ heading: 'Academics', items: filteredAcademicSetupItems });
@@ -446,7 +468,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
       if (filteredAdminItems.length > 0) groups.push({ heading: 'Administration', items: filteredAdminItems });
     }
     return groups;
-  }, [user, isPlatformAdmin, isOrgAdmin, isInBranchContext, showBranchMenus, filteredPlatformAdminItems, filteredOrgAdminItems, filteredDesignStudioItems, filteredPeopleItems, filteredAcademicSetupItems, filteredExamItems, filteredAttendanceItems, filteredLmsItems, filteredFinanceItems, filteredAccountingItems, filteredStudentSelfItems, filteredReportsItems, filteredAdminItems]);
+  }, [user, isPlatformAdmin, isOrgAdmin, isInBranchContext, showBranchMenus, filteredPlatformAdminItems, filteredOrgAdminItems, filteredDesignStudioItems, filteredWebsiteItems, filteredPeopleItems, filteredAcademicSetupItems, filteredExamItems, filteredAttendanceItems, filteredLmsItems, filteredFinanceItems, filteredAccountingItems, filteredStudentSelfItems, filteredReportsItems, filteredAdminItems]);
 
   const renderNavButton = (item: MenuItem) => {
     const Icon = item.icon;
@@ -624,6 +646,14 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
                 <div className="pt-3 border-t border-sidebar-border/20">
                   <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">DESIGN STUDIO</p>
                   {renderSection('Maker Tools', Palette, filteredDesignStudioItems, isDesignStudioOpen, setIsDesignStudioOpen, 'sidebar:designStudio', isDesignStudioOpen)}
+                </div>
+              )}
+
+              {/* WEBSITE (public marketing site) */}
+              {(isPlatformAdmin || isOrgAdmin) && filteredWebsiteItems.length > 0 && (
+                <div className="pt-3 border-t border-sidebar-border/20">
+                  <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">WEBSITE</p>
+                  {renderSection('Website', Globe2, filteredWebsiteItems, isWebsiteOpen, setIsWebsiteOpen, 'sidebar:website', isWebsiteOpen)}
                 </div>
               )}
 
