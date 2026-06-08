@@ -76,6 +76,7 @@ import communicationRoutes from './routes/communication';
 import parentPortalRoutes from './routes/parentPortal';
 import libraryRoutes from './routes/library';
 import formRoutes from './routes/forms';
+import chatRoutes from './routes/chat';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -223,6 +224,7 @@ app.use('/api/communication', communicationRoutes);
 app.use('/api/parent-portal', parentPortalRoutes);
 app.use('/api/library', libraryRoutes);
 app.use('/api/forms', formRoutes);
+app.use('/api/chat', chatRoutes);
 
 // Error handling middleware
 app.use(notFound);
