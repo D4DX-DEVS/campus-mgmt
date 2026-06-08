@@ -21,9 +21,19 @@ export interface User {
   lastLogin?: string;
 }
 
+export interface AccessibleOrg {
+  organizationId: string;
+  name: string;
+  code: string;
+  logo?: string;
+  role: string;
+  isHome: boolean;
+}
+
 export interface LoginResponse {
   token: string;
   user: User;
+  organizations?: AccessibleOrg[];
 }
 
 export interface RegisterData {
@@ -49,6 +59,9 @@ export const authService = {
       // Store token and user data
       localStorage.setItem('auth_token', response.data.data.token);
       localStorage.setItem('auth_user', JSON.stringify(response.data.data.user));
+      if (response.data.data.organizations) {
+        localStorage.setItem('auth_orgs', JSON.stringify(response.data.data.organizations));
+      }
       return response.data.data;
     }
     
@@ -100,7 +113,36 @@ export const authService = {
       // Clear local storage
       localStorage.removeItem('auth_token');
       localStorage.removeItem('auth_user');
+      localStorage.removeItem('auth_orgs');
     }
+  },
+
+  // List organizations this account can access
+  getOrganizations: async (): Promise<AccessibleOrg[]> => {
+    const response = await apiClient.get<{ organizations: AccessibleOrg[] }>('/auth/organizations');
+    if (response.data.success && response.data.data) {
+      const orgs = response.data.data.organizations || [];
+      localStorage.setItem('auth_orgs', JSON.stringify(orgs));
+      return orgs;
+    }
+    throw new Error(response.data.message || 'Failed to load organizations');
+  },
+
+  // Stored organizations (from last login / fetch)
+  getStoredOrganizations: (): AccessibleOrg[] => {
+    const data = localStorage.getItem('auth_orgs');
+    return data ? JSON.parse(data) : [];
+  },
+
+  // Switch the active organization (re-issues the token)
+  switchOrg: async (organizationId: string): Promise<LoginResponse> => {
+    const response = await apiClient.post<LoginResponse>('/auth/switch-org', { organizationId });
+    if (response.data.success && response.data.data) {
+      localStorage.setItem('auth_token', response.data.data.token);
+      localStorage.setItem('auth_user', JSON.stringify(response.data.data.user));
+      return response.data.data;
+    }
+    throw new Error(response.data.message || 'Failed to switch organization');
   },
 
   // Get stored user data

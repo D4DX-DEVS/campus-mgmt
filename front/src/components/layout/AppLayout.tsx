@@ -271,7 +271,7 @@ const adminItems: MenuItem[] = [
 export const AppLayout = ({ children }: AppLayoutProps) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, logout } = useAuth();
+  const { user, logout, organizations, switchOrg } = useAuth();
   const { branches, selectedBranch, selectedBranchId, switchBranch } = useBranchContext();
   const { branding } = useOrgBranding();
   const { isModuleEnabled } = useFeatureAccess();
@@ -709,6 +709,29 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
 
           {/* User Info & Logout */}
           <div className="px-4 py-3 border-t border-sidebar-border">
+            {organizations.length > 1 && (
+              <div className="mb-3">
+                <p className="text-[11px] uppercase tracking-wide text-sidebar-foreground/70 mb-1 px-1">Organization</p>
+                <Select
+                  value={user?.organizationId || undefined}
+                  onValueChange={(val) => { if (val !== user?.organizationId) switchOrg(val); }}
+                >
+                  <SelectTrigger className="w-full h-9 bg-sidebar-accent/30 border-sidebar-border/60 text-sidebar-foreground">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Building2 className="w-4 h-4 flex-shrink-0" />
+                      <SelectValue placeholder="Select organization" />
+                    </div>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {organizations.map((org) => (
+                      <SelectItem key={org.organizationId} value={org.organizationId}>
+                        {org.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="mb-2 px-3">
               <p className="text-sm font-semibold text-sidebar-foreground">{user?.name}</p>
               <p className="text-xs text-sidebar-foreground/80">{user?.email}</p>

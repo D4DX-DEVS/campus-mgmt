@@ -15,6 +15,7 @@
     "remove-receipt-permission": "ts-node src/utils/removeReceiptPermission.ts",
     "add-accounting-permissions": "ts-node src/scripts/addAccountingPermissions.ts",
     "migrate:org": "ts-node src/migrations/migrate-organization.ts",
+    "backfill:memberships": "ts-node src/migrations/backfill-org-memberships.ts",
     "seed:platform-admin": "ts-node src/seeds/seed-platform-admin.ts",
     "seed:zgs": "ts-node src/scripts/seed-zgs-org.ts"
   },

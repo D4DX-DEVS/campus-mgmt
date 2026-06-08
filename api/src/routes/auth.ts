@@ -6,6 +6,7 @@ import { validate } from '../middleware/validation';
 import { authenticate, authorize } from '../middleware/auth';
 import { loginSchema, adminLoginSchema, registerSchema, changePasswordSchema } from '../validations/auth';
 import { AuthenticatedRequest, ApiResponse } from '../types';
+import { getAccessibleOrgs, resolveActiveContext } from '../utils/orgAccess';
 
 const router = express.Router();
 
@@ -71,10 +72,13 @@ router.post('/login', validate(loginSchema), async (req, res) => {
     }
     
     const token = jwt.sign(
-      { userId: user._id },
+      { userId: user._id, activeOrgId: user.organizationId },
       jwtSecret,
       { expiresIn: process.env.JWT_EXPIRES_IN || '7d' } as any
     );
+
+    // Organizations this account can access (home org + memberships)
+    const organizations = await getAccessibleOrgs(user);
 
     // Log activity
     await ActivityLog.create({
@@ -106,7 +110,8 @@ router.post('/login', validate(loginSchema), async (req, res) => {
           permissions: user.permissions,
           status: user.status,
           lastLogin: user.lastLogin
-        }
+        },
+        organizations
       }
     };
 
@@ -489,6 +494,112 @@ router.post('/logout', authenticate, async (req: AuthenticatedRequest, res) => {
       message: 'Something went wrong during logout. Please try again.'
     };
     res.status(500).json(response);
+  }
+});
+
+// @desc    List organizations the current account can access
+// @route   GET /api/auth/organizations
+// @access  Private
+router.get('/organizations', authenticate, async (req: AuthenticatedRequest, res) => {
+  try {
+    const organizations = await getAccessibleOrgs(req.user!);
+    const response: ApiResponse = {
+      success: true,
+      message: 'Organizations retrieved successfully',
+      data: { organizations }
+    };
+    res.json(response);
+  } catch (error) {
+    console.error('List organizations error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Something went wrong while loading your organizations. Please try again.'
+    });
+  }
+});
+
+// @desc    Switch the active organization for the current account
+// @route   POST /api/auth/switch-org
+// @access  Private
+router.post('/switch-org', authenticate, async (req: AuthenticatedRequest, res) => {
+  try {
+    const { organizationId } = req.body as { organizationId?: string };
+    if (!organizationId) {
+      return res.status(400).json({
+        success: false,
+        message: 'organizationId is required.'
+      });
+    }
+
+    const user = req.user!;
+
+    // platform_admin has global access and no single active org to switch.
+    if (user.role === 'platform_admin') {
+      return res.status(400).json({
+        success: false,
+        message: 'Platform administrators have global access and cannot switch organizations.'
+      });
+    }
+
+    // Verify the user is allowed to access the requested org (home org or active membership).
+    const context = await resolveActiveContext(user, organizationId);
+    if (!context) {
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have access to that organization.'
+      });
+    }
+
+    const jwtSecret = process.env.JWT_SECRET;
+    if (!jwtSecret) {
+      throw new Error('JWT_SECRET is not defined');
+    }
+
+    const token = jwt.sign(
+      { userId: user._id, activeOrgId: organizationId },
+      jwtSecret,
+      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' } as any
+    );
+
+    await ActivityLog.create({
+      userId: user._id,
+      userName: user.name,
+      userRole: context.role,
+      action: 'UPDATE',
+      module: 'Authentication',
+      details: 'Switched active organization',
+      ipAddress: req.ip,
+      organizationId: context.organizationId,
+      branchId: context.branchId
+    });
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Organization switched successfully',
+      data: {
+        token,
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          mobile: user.mobile,
+          role: context.role,
+          organizationId: context.organizationId,
+          branchId: context.branchId,
+          permissions: context.permissions,
+          status: user.status,
+          lastLogin: user.lastLogin
+        }
+      }
+    };
+
+    res.json(response);
+  } catch (error) {
+    console.error('Switch organization error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Something went wrong while switching organizations. Please try again.'
+    });
   }
 });
 
