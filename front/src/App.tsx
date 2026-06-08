@@ -86,6 +86,14 @@ import MyFees from './pages/MyFees';
 import StaffLeaveRequests from './pages/StaffLeaveRequests';
 import Announcements from './pages/Announcements';
 import Website from './pages/Website';
+import CertificateMakerPage from './pages/makers/CertificateMakerPage';
+import IdCardMakerPage from './pages/makers/IdCardMakerPage';
+import LetterGeneratorPage from './pages/makers/LetterGeneratorPage';
+import PosterGeneratorPage from './pages/makers/PosterGeneratorPage';
+import ProgressReportMakerPage from './pages/makers/ProgressReportMakerPage';
+import NoticeBoardMakerPage from './pages/makers/NoticeBoardMakerPage';
+import PhotoFrameMakerPage from './pages/makers/PhotoFrameMakerPage';
+import Signatories from './pages/Signatories';
 import HomeworkManagement from './pages/HomeworkManagement';
 import MyHomework from './pages/MyHomework';
 import TeacherAllocations from './pages/TeacherAllocations';
@@ -521,6 +529,70 @@ const App = () => (
               element={
                 <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
                   <Website />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/makers/certificate"
+              element={
+                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
+                  <CertificateMakerPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/makers/id-card"
+              element={
+                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
+                  <IdCardMakerPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/makers/letter"
+              element={
+                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
+                  <LetterGeneratorPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/makers/poster"
+              element={
+                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
+                  <PosterGeneratorPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/makers/progress-report"
+              element={
+                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
+                  <ProgressReportMakerPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/makers/notice-board"
+              element={
+                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
+                  <NoticeBoardMakerPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/makers/photo-frame"
+              element={
+                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
+                  <PhotoFrameMakerPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/signatories"
+              element={
+                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
+                  <Signatories />
                 </ProtectedRoute>
               }
             />

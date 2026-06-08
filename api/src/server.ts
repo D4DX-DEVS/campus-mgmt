@@ -64,6 +64,7 @@ import featureRoutes from './routes/features';
 import openingBalanceRoutes from './routes/openingBalance';
 import publicRoutes from './routes/public';
 import websiteRoutes from './routes/website';
+import signatoryRoutes from './routes/signatories';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -199,6 +200,7 @@ app.use('/api/features', featureRoutes);
 app.use('/api/opening-balance', openingBalanceRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/website', websiteRoutes);
+app.use('/api/signatories', signatoryRoutes);
 
 // Error handling middleware
 app.use(notFound);

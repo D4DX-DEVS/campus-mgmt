@@ -73,6 +73,14 @@ import {
   NotebookPen,
   UserCheck,
   Globe2,
+  Award,
+  IdCard,
+  FileSignature,
+  Newspaper,
+  Frame,
+  Stamp,
+  Palette,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -140,6 +148,18 @@ const orgAdminItems: MenuItem[] = [
   { icon: Globe, label: 'Domain Management', path: '/domain-management', permission: { roles: ['org_admin'] } },
   { icon: Globe2, label: 'Website', path: '/website', permission: { roles: ['org_admin'] } },
   { icon: UserCog, label: 'User Access', path: '/user-access', permission: { roles: ['org_admin'] } },
+];
+
+// Design Studio (maker tools) — platform & org admins
+const designStudioItems: MenuItem[] = [
+  { icon: Award, label: 'Certificate Maker', path: '/makers/certificate', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: IdCard, label: 'ID Card Maker', path: '/makers/id-card', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: FileSignature, label: 'Letter / TC', path: '/makers/letter', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: ImageIcon, label: 'Poster Maker', path: '/makers/poster', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: FileCheck, label: 'Progress Report', path: '/makers/progress-report', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Newspaper, label: 'Notice Board', path: '/makers/notice-board', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Frame, label: 'Photo Frame', path: '/makers/photo-frame', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Stamp, label: 'Signatories', path: '/signatories', permission: { roles: ['platform_admin', 'org_admin'] } },
 ];
 
 // ── SCHOOL MANAGEMENT ────────────────────────────────────────────────
@@ -265,6 +285,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   const [isAccountingOpen, setIsAccountingOpen] = useState(() => getStoredBoolean('sidebar:accounting', false));
   const [isReportsOpen, setIsReportsOpen] = useState(() => getStoredBoolean('sidebar:reports', false));
   const [isAdminOpen, setIsAdminOpen] = useState(() => getStoredBoolean('sidebar:admin', false));
+  const [isDesignStudioOpen, setIsDesignStudioOpen] = useState(() => getStoredBoolean('sidebar:designStudio', false));
   const [isLmsOpen, setIsLmsOpen] = useState(() => getStoredBoolean('sidebar:lms', false));
   const [isStudentSelfOpen, setIsStudentSelfOpen] = useState(() => getStoredBoolean('sidebar:studentSelf', false));
   const [commandOpen, setCommandOpen] = useState(false);
@@ -354,6 +375,9 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
     if (adminItems.some((i) => i.path === path) && !isAdminOpen) {
       setIsAdminOpen(true); setStoredBoolean('sidebar:admin', true);
     }
+    if (designStudioItems.some((i) => i.path === path) && !isDesignStudioOpen) {
+      setIsDesignStudioOpen(true); setStoredBoolean('sidebar:designStudio', true);
+    }
     if ([...lmsTeacherItems, ...lmsStudentItems].some((i) => i.path === path) && !isLmsOpen) {
       setIsLmsOpen(true); setStoredBoolean('sidebar:lms', true);
     }
@@ -391,6 +415,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   const filteredAccountingItems = useMemo(() => filterMenuItems(accountingItems), [user, isModuleEnabled]);
   const filteredReportsItems = useMemo(() => filterMenuItems(reportsItems), [user, isModuleEnabled]);
   const filteredAdminItems = useMemo(() => filterMenuItems(adminItems), [user, isModuleEnabled]);
+  const filteredDesignStudioItems = useMemo(() => filterMenuItems(designStudioItems), [user, isModuleEnabled]);
   const filteredLmsItems = useMemo(() => filterMenuItems([...lmsTeacherItems, ...lmsStudentItems]), [user, isModuleEnabled]);
   const filteredStudentSelfItems = useMemo(() => filterMenuItems(studentSelfServiceItems), [user, isModuleEnabled]);
 
@@ -405,6 +430,9 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
     if (isOrgAdmin && !isInBranchContext && filteredOrgAdminItems.length > 0) {
       groups.push({ heading: 'Organization', items: filteredOrgAdminItems });
     }
+    if ((isPlatformAdmin || isOrgAdmin) && filteredDesignStudioItems.length > 0) {
+      groups.push({ heading: 'Design Studio', items: filteredDesignStudioItems });
+    }
     if (showBranchMenus) {
       if (filteredPeopleItems.length > 0) groups.push({ heading: 'People', items: filteredPeopleItems });
       if (filteredAcademicSetupItems.length > 0) groups.push({ heading: 'Academics', items: filteredAcademicSetupItems });
@@ -418,7 +446,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
       if (filteredAdminItems.length > 0) groups.push({ heading: 'Administration', items: filteredAdminItems });
     }
     return groups;
-  }, [user, isPlatformAdmin, isOrgAdmin, isInBranchContext, showBranchMenus, filteredPlatformAdminItems, filteredOrgAdminItems, filteredPeopleItems, filteredAcademicSetupItems, filteredExamItems, filteredAttendanceItems, filteredLmsItems, filteredFinanceItems, filteredAccountingItems, filteredStudentSelfItems, filteredReportsItems, filteredAdminItems]);
+  }, [user, isPlatformAdmin, isOrgAdmin, isInBranchContext, showBranchMenus, filteredPlatformAdminItems, filteredOrgAdminItems, filteredDesignStudioItems, filteredPeopleItems, filteredAcademicSetupItems, filteredExamItems, filteredAttendanceItems, filteredLmsItems, filteredFinanceItems, filteredAccountingItems, filteredStudentSelfItems, filteredReportsItems, filteredAdminItems]);
 
   const renderNavButton = (item: MenuItem) => {
     const Icon = item.icon;
@@ -588,6 +616,14 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
                 <div className="pt-3 border-t border-sidebar-border/20">
                   <p className="px-3 text-[11px] font-semibold tracking-wide text-sidebar-foreground/70 mb-2">ORGANIZATION</p>
                   {filteredOrgAdminItems.map(renderNavButton)}
+                </div>
+              )}
+
+              {/* DESIGN STUDIO (maker tools) */}
+              {(isPlatformAdmin || isOrgAdmin) && filteredDesignStudioItems.length > 0 && (
+                <div className="pt-3 border-t border-sidebar-border/20">
+                  <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">DESIGN STUDIO</p>
+                  {renderSection('Maker Tools', Palette, filteredDesignStudioItems, isDesignStudioOpen, setIsDesignStudioOpen, 'sidebar:designStudio', isDesignStudioOpen)}
                 </div>
               )}
 
