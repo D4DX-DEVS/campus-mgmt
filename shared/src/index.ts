@@ -12,12 +12,14 @@ export {
   WebsiteFeature,
   WebsiteProgram,
   WebsiteGallery,
+  WebsiteTestimonial,
 } from './models/WebsiteSections';
 export type {
   ISharedWebsiteFacility,
   ISharedWebsiteFeature,
   ISharedWebsiteProgram,
   ISharedWebsiteGallery,
+  ISharedWebsiteTestimonial,
 } from './models/WebsiteSections';
 
 export { ContactMessage } from './models/ContactMessage';

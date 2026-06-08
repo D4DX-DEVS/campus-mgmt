@@ -47,6 +47,17 @@ export interface ISharedWebsiteGallery extends Document {
   published: boolean;
 }
 
+export interface ISharedWebsiteTestimonial extends Document {
+  organizationId: mongoose.Types.ObjectId;
+  name: string;
+  role?: string;
+  message?: string;
+  imageUrl?: string;
+  rating?: number;
+  order: number;
+  published: boolean;
+}
+
 const FacilitySchema = new Schema<ISharedWebsiteFacility>(
   {
     organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true, index: true },
@@ -101,6 +112,21 @@ const GallerySchema = new Schema<ISharedWebsiteGallery>(
 );
 GallerySchema.index({ organizationId: 1, published: 1, order: 1 });
 
+const TestimonialSchema = new Schema<ISharedWebsiteTestimonial>(
+  {
+    organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true, index: true },
+    name: { type: String, required: true, trim: true },
+    role: String,
+    message: String,
+    imageUrl: String,
+    rating: Number,
+    order: { type: Number, default: 0 },
+    published: { type: Boolean, default: true },
+  },
+  { timestamps: true, collection: 'websitetestimonials', strict: false }
+);
+TestimonialSchema.index({ organizationId: 1, published: 1, order: 1 });
+
 export const WebsiteFacility =
   (mongoose.models.WebsiteFacility as mongoose.Model<ISharedWebsiteFacility>) ||
   mongoose.model<ISharedWebsiteFacility>('WebsiteFacility', FacilitySchema);
@@ -116,3 +142,7 @@ export const WebsiteProgram =
 export const WebsiteGallery =
   (mongoose.models.WebsiteGallery as mongoose.Model<ISharedWebsiteGallery>) ||
   mongoose.model<ISharedWebsiteGallery>('WebsiteGallery', GallerySchema);
+
+export const WebsiteTestimonial =
+  (mongoose.models.WebsiteTestimonial as mongoose.Model<ISharedWebsiteTestimonial>) ||
+  mongoose.model<ISharedWebsiteTestimonial>('WebsiteTestimonial', TestimonialSchema);

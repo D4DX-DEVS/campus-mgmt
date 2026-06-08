@@ -73,6 +73,18 @@ export interface WebsiteGalleryImage {
   published: boolean;
 }
 
+export interface WebsiteTestimonial {
+  _id: string;
+  organizationId: string;
+  name: string;
+  role: string;
+  message: string;
+  imageUrl?: string;
+  rating?: number;
+  order: number;
+  published: boolean;
+}
+
 export interface WebsiteMessage {
   _id: string;
   organizationId: string;
@@ -126,6 +138,15 @@ const websiteService = {
     api.put(`/website/gallery/${id}`, data).then((r) => r.data),
   deleteGalleryImage: (id: string) =>
     api.delete(`/website/gallery/${id}`).then((r) => r.data),
+
+  // Testimonials
+  getTestimonials: () => api.get('/website/testimonials').then((r) => r.data),
+  createTestimonial: (data: Partial<WebsiteTestimonial>) =>
+    api.post('/website/testimonials', data).then((r) => r.data),
+  updateTestimonial: (id: string, data: Partial<WebsiteTestimonial>) =>
+    api.put(`/website/testimonials/${id}`, data).then((r) => r.data),
+  deleteTestimonial: (id: string) =>
+    api.delete(`/website/testimonials/${id}`).then((r) => r.data),
 
   // Contact messages (leads)
   getMessages: (params?: { read?: boolean }) =>

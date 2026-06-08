@@ -10,6 +10,7 @@ import {
   WebsiteFeature,
   WebsiteProgram,
   WebsiteGallery,
+  WebsiteTestimonial,
 } from '../models/WebsiteSections';
 import { ContactMessage } from '../models/ContactMessage';
 import { revalidateWebsite } from '../utils/revalidateWebsite';
@@ -123,7 +124,8 @@ type SectionModel =
   | typeof WebsiteFacility
   | typeof WebsiteFeature
   | typeof WebsiteProgram
-  | typeof WebsiteGallery;
+  | typeof WebsiteGallery
+  | typeof WebsiteTestimonial;
 
 function registerSection(
   path: string,
@@ -238,10 +240,22 @@ const gallerySchema = Joi.object({
   published: Joi.boolean().default(true),
 });
 
+const testimonialSchema = Joi.object({
+  organizationId: Joi.string().optional(),
+  name: Joi.string().min(1).max(200).required(),
+  role: Joi.string().allow('').max(200),
+  message: Joi.string().allow('').max(5000),
+  imageUrl: Joi.string().allow('').max(1000),
+  rating: Joi.number().min(0).max(5).allow(null),
+  order: Joi.number().integer().default(0),
+  published: Joi.boolean().default(true),
+});
+
 registerSection('facilities', WebsiteFacility, facilitySchema, { order: 1, createdAt: 1 });
 registerSection('features', WebsiteFeature, featureSchema, { order: 1, createdAt: 1 });
 registerSection('programs', WebsiteProgram, programSchema, { date: 1, createdAt: -1 });
 registerSection('gallery', WebsiteGallery, gallerySchema, { order: 1, createdAt: -1 });
+registerSection('testimonials', WebsiteTestimonial, testimonialSchema, { order: 1, createdAt: -1 });
 
 // ─── Contact messages (leads) ─────────────────────────────────────────────
 router.get('/messages', async (req: AuthenticatedRequest, res) => {

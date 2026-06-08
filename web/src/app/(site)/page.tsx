@@ -8,6 +8,7 @@ import {
   getFacilities,
   getPrograms,
   getGallery,
+  getTestimonials,
 } from "@/lib/data";
 
 export const metadata: Metadata = {
@@ -27,11 +28,12 @@ function formatDate(d: Date | null) {
 }
 
 export default async function HomePage() {
-  const [s, facilities, programs, gallery] = await Promise.all([
+  const [s, facilities, programs, gallery, testimonials] = await Promise.all([
     getSiteSettings(),
     getFacilities(),
     getPrograms(),
     getGallery(),
+    getTestimonials(),
   ]);
 
   const stats = [
@@ -245,6 +247,62 @@ export default async function HomePage() {
         </section>
       ) : null,
 
+    // TESTIMONIALS
+    testimonials:
+      testimonials.length > 0 ? (
+        <section className="section bg-brand-50/40">
+          <div className="container-page">
+            <div className="max-w-xl">
+              <span className="eyebrow">Testimonials</span>
+              <h2 className="mt-3 h-title">What our community says</h2>
+            </div>
+            <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {testimonials.map((t) => (
+                <figure
+                  key={t.id}
+                  className="flex h-full flex-col rounded-2xl border border-black/5 bg-white p-6 shadow-sm"
+                >
+                  {t.rating ? (
+                    <div className="mb-3 text-gold-500" aria-label={`${t.rating} out of 5`}>
+                      {"\u2605".repeat(Math.round(t.rating))}
+                      <span className="text-black/15">
+                        {"\u2605".repeat(Math.max(0, 5 - Math.round(t.rating)))}
+                      </span>
+                    </div>
+                  ) : null}
+                  <blockquote className="flex-1 text-sm leading-relaxed text-black/70">
+                    {t.message}
+                  </blockquote>
+                  <figcaption className="mt-5 flex items-center gap-3">
+                    {t.imageUrl ? (
+                      <span className="relative h-11 w-11 overflow-hidden rounded-full">
+                        <SafeImage
+                          src={t.imageUrl}
+                          alt={t.name}
+                          fill
+                          className="object-cover"
+                          sizes="44px"
+                        />
+                      </span>
+                    ) : (
+                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand/10 font-semibold text-brand">
+                        {t.name.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <div>
+                      <div className="font-semibold text-black/80">{t.name}</div>
+                      {t.role ? (
+                        <div className="text-xs text-black/50">{t.role}</div>
+                      ) : null}
+                    </div>
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null,
+
     // CTA
     cta: (
       <section className="section">
@@ -284,6 +342,7 @@ export default async function HomePage() {
     "facilities",
     "programs",
     "gallery",
+    "testimonials",
     "cta",
   ];
   const order =

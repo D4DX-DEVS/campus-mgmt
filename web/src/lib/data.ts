@@ -98,6 +98,17 @@ export interface ProgramItem {
   published: boolean;
 }
 
+export interface TestimonialItem {
+  id: string;
+  name: string;
+  role: string;
+  message: string;
+  imageUrl: string | null;
+  rating: number | null;
+  order: number;
+  published: boolean;
+}
+
 const DEFAULT_SETTINGS: SiteContent = {
   id: SETTINGS_ID,
   schoolName: "Zenithia Global School",
@@ -289,6 +300,30 @@ const getProgramsFromOrg = unstable_cache(
   cacheOpts
 );
 
+const getTestimonialsFromOrg = unstable_cache(
+  async (orgId: string, onlyPublished: boolean): Promise<TestimonialItem[]> => {
+    const { WebsiteTestimonial } = await import("@campus/shared");
+    const query: Record<string, unknown> = { organizationId: orgId };
+    if (onlyPublished) query.published = true;
+    const docs = await WebsiteTestimonial.find(query).sort({ order: 1, createdAt: -1 }).lean();
+    return docs.map((d) => {
+      const x = d as Record<string, unknown>;
+      return {
+        id: String(x._id),
+        name: (x.name as string) ?? "",
+        role: (x.role as string) ?? "",
+        message: (x.message as string) ?? "",
+        imageUrl: (x.imageUrl as string) ?? null,
+        rating: typeof x.rating === "number" ? (x.rating as number) : null,
+        order: (x.order as number) ?? 0,
+        published: (x.published as boolean) ?? true,
+      };
+    });
+  },
+  ["web-testimonials"],
+  cacheOpts
+);
+
 // ---- Public API -------------------------------------------------------------
 
 /** Returns the org's settings from Mongo, or defaults when no org/content. */
@@ -322,4 +357,10 @@ export async function getPrograms(onlyPublished = true): Promise<ProgramItem[]> 
   const orgId = await resolveOrgId();
   if (!orgId) return [];
   return getProgramsFromOrg(orgId, onlyPublished);
+}
+
+export async function getTestimonials(onlyPublished = true): Promise<TestimonialItem[]> {
+  const orgId = await resolveOrgId();
+  if (!orgId) return [];
+  return getTestimonialsFromOrg(orgId, onlyPublished);
 }

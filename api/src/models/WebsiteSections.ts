@@ -117,3 +117,37 @@ const WebsiteGallerySchema = new Schema<IWebsiteGallery>(
 WebsiteGallerySchema.index({ organizationId: 1, order: 1 });
 
 export const WebsiteGallery = mongoose.model<IWebsiteGallery>('WebsiteGallery', WebsiteGallerySchema);
+
+// ─── Testimonial ─────────────────────────────────────────────────────────
+export interface IWebsiteTestimonial extends Document {
+  organizationId: mongoose.Types.ObjectId;
+  name: string;
+  role: string;
+  message: string;
+  imageUrl?: string;
+  rating?: number;
+  order: number;
+  published: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const WebsiteTestimonialSchema = new Schema<IWebsiteTestimonial>(
+  {
+    organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true, index: true },
+    name: { type: String, required: true, trim: true },
+    role: { type: String, trim: true, default: '' },
+    message: { type: String, default: '' },
+    imageUrl: { type: String, trim: true },
+    rating: { type: Number, min: 0, max: 5 },
+    order: { type: Number, default: 0 },
+    published: { type: Boolean, default: true },
+  },
+  { timestamps: true }
+);
+WebsiteTestimonialSchema.index({ organizationId: 1, order: 1 });
+
+export const WebsiteTestimonial = mongoose.model<IWebsiteTestimonial>(
+  'WebsiteTestimonial',
+  WebsiteTestimonialSchema
+);

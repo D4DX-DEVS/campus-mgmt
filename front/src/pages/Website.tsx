@@ -23,6 +23,7 @@ import websiteService, {
   WebsiteFeature,
   WebsiteProgram,
   WebsiteGalleryImage,
+  WebsiteTestimonial,
   WebsiteMessage,
 } from '@/services/websiteService';
 import { organizationsApi } from '@/services/organizations';
@@ -77,6 +78,7 @@ const Website = () => {
             <TabsTrigger value="features">Features</TabsTrigger>
             <TabsTrigger value="programs">Programs</TabsTrigger>
             <TabsTrigger value="gallery">Gallery</TabsTrigger>
+            <TabsTrigger value="testimonials">Testimonials</TabsTrigger>
             <TabsTrigger value="messages">Messages</TabsTrigger>
           </TabsList>
 
@@ -106,6 +108,9 @@ const Website = () => {
           </TabsContent>
           <TabsContent value="gallery" className="mt-4">
             <GalleryTab toast={toast} confirm={confirm} />
+          </TabsContent>
+          <TabsContent value="testimonials" className="mt-4">
+            <TestimonialsTab toast={toast} confirm={confirm} />
           </TabsContent>
           <TabsContent value="messages" className="mt-4">
             <MessagesTab toast={toast} confirm={confirm} />
@@ -793,6 +798,7 @@ const SECTION_CATALOG: { key: string; label: string }[] = [
   { key: 'facilities', label: 'Facilities' },
   { key: 'programs', label: 'Programs & Events' },
   { key: 'gallery', label: 'Gallery' },
+  { key: 'testimonials', label: 'Testimonials' },
   { key: 'cta', label: 'Admission Call-to-Action' },
 ];
 const DEFAULT_SECTION_ORDER = SECTION_CATALOG.map((s) => s.key);
@@ -1349,6 +1355,110 @@ function GalleryTab({ toast, confirm }: { toast: Toast; confirm: Confirm }) {
             <LabeledInput label="Image URL" value={form.imageUrl} onChange={(v) => setForm({ ...form, imageUrl: v })} />
             <LabeledInput label="Title" value={form.title} onChange={(v) => setForm({ ...form, title: v })} />
             <LabeledInput label="Category" value={form.category} onChange={(v) => setForm({ ...form, category: v })} />
+            <LabeledNumber label="Order" value={form.order} onChange={(v) => setForm({ ...form, order: v })} />
+            <PublishedToggle value={form.published} onChange={(v) => setForm({ ...form, published: v })} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button onClick={save}>Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </SectionShell>
+  );
+}
+
+// ─── Testimonials tab ────────────────────────────────────────────────────────
+function TestimonialsTab({ toast, confirm }: { toast: Toast; confirm: Confirm }) {
+  const [items, setItems] = useState<WebsiteTestimonial[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<WebsiteTestimonial | null>(null);
+  const [form, setForm] = useState({ name: '', role: '', message: '', imageUrl: '', rating: 5, order: 0, published: true });
+
+  const load = useCallback(() => {
+    setLoading(true);
+    websiteService
+      .getTestimonials()
+      .then((res) => setItems(res.data || []))
+      .catch((err) => showError(toast, err, 'Failed to load testimonials'))
+      .finally(() => setLoading(false));
+  }, [toast]);
+
+  useEffect(() => load(), [load]);
+
+  const openNew = () => {
+    setEditing(null);
+    setForm({ name: '', role: '', message: '', imageUrl: '', rating: 5, order: 0, published: true });
+    setOpen(true);
+  };
+  const openEdit = (it: WebsiteTestimonial) => {
+    setEditing(it);
+    setForm({
+      name: it.name || '',
+      role: it.role || '',
+      message: it.message || '',
+      imageUrl: it.imageUrl || '',
+      rating: it.rating ?? 5,
+      order: it.order ?? 0,
+      published: it.published,
+    });
+    setOpen(true);
+  };
+
+  const save = async () => {
+    if (!form.name.trim()) {
+      toast({ title: 'Validation', description: 'Name is required.', variant: 'destructive' });
+      return;
+    }
+    try {
+      if (editing) await websiteService.updateTestimonial(editing._id, form);
+      else await websiteService.createTestimonial(form);
+      setOpen(false);
+      load();
+      toast({ title: 'Saved', description: 'Testimonial saved.' });
+    } catch (err) {
+      showError(toast, err, 'Failed to save testimonial');
+    }
+  };
+
+  const remove = (it: WebsiteTestimonial) => {
+    confirm({ title: 'Delete testimonial', description: 'Delete this testimonial?', variant: 'destructive' }, async () => {
+      try {
+        await websiteService.deleteTestimonial(it._id);
+        load();
+      } catch (err) {
+        showError(toast, err, 'Failed to delete');
+      }
+    });
+  };
+
+  return (
+    <SectionShell title="Testimonials" onAdd={openNew} loading={loading} empty={items.length === 0}>
+      {items.map((it) => (
+        <RowCard
+          key={it._id}
+          title={it.name}
+          subtitle={[it.role, it.rating ? `★ ${it.rating}` : ''].filter(Boolean).join(' · ')}
+          imageUrl={it.imageUrl}
+          published={it.published}
+          order={it.order}
+          onEdit={() => openEdit(it)}
+          onDelete={() => remove(it)}
+        />
+      ))}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editing ? 'Edit Testimonial' : 'New Testimonial'}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <LabeledInput label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
+            <LabeledInput label="Role / Designation" value={form.role} onChange={(v) => setForm({ ...form, role: v })} />
+            <LabeledTextarea label="Message" value={form.message} onChange={(v) => setForm({ ...form, message: v })} />
+            <LabeledInput label="Photo URL" value={form.imageUrl} onChange={(v) => setForm({ ...form, imageUrl: v })} />
+            <LabeledNumber label="Rating (0-5)" value={form.rating} onChange={(v) => setForm({ ...form, rating: v })} />
             <LabeledNumber label="Order" value={form.order} onChange={(v) => setForm({ ...form, order: v })} />
             <PublishedToggle value={form.published} onChange={(v) => setForm({ ...form, published: v })} />
           </div>
