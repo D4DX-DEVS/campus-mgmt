@@ -3,7 +3,8 @@ import Link from "next/link";
 import PageHero from "@/components/PageHero";
 import GalleryGrid from "@/components/GalleryGrid";
 import Pagination from "@/components/Pagination";
-import { getGalleryPage, getGalleryCategories, GALLERY_PAGE_SIZE } from "@/lib/data";
+import { getGalleryPage, getGalleryCategories, getSiteSettings, GALLERY_PAGE_SIZE } from "@/lib/data";
+import { pickPageDesign } from "../sections";
 
 export const metadata: Metadata = {
   title: "Gallery",
@@ -35,6 +36,8 @@ export default async function GalleryPage({
     GALLERY_PAGE_SIZE,
     activeCategory
   );
+  const settings = await getSiteSettings();
+  const galleryDesign = pickPageDesign(settings, "gallery");
 
   const catHref = (c: string | null) =>
     c ? `/gallery?category=${encodeURIComponent(c)}` : "/gallery";
@@ -84,6 +87,7 @@ export default async function GalleryPage({
           ) : (
             <>
               <GalleryGrid
+                layout={galleryDesign}
                 items={items.map((i) => ({
                   id: i.id,
                   title: i.title,

@@ -55,6 +55,9 @@ export interface IWebsiteContent extends Document {
   // Per-section design variant: { [sectionKey]: variantId }. Missing => default.
   sectionDesigns: Record<string, string>;
 
+  // Per-section design variant for the dedicated list pages (facilities/programs/gallery).
+  pageDesigns: Record<string, string>;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -105,6 +108,7 @@ const WebsiteContentSchema = new Schema<IWebsiteContent>(
     },
     bannerImages: { type: [String], default: undefined },
     sectionDesigns: { type: Schema.Types.Mixed, default: undefined },
+    pageDesigns: { type: Schema.Types.Mixed, default: undefined },
   },
   { timestamps: true }
 );

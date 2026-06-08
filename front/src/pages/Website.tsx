@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
@@ -28,6 +28,7 @@ import websiteService, {
 } from '@/services/websiteService';
 import { organizationsApi } from '@/services/organizations';
 import { domainService } from '@/services/domainService';
+import { useAuth } from '@/contexts/AuthContext';
 
 const EMPTY_CONTENT: WebsiteContent = {
   schoolName: '',
@@ -1017,242 +1018,148 @@ const DESIGN_CATALOG: { section: string; title: string; options: { id: string; l
   },
 ];
 
-// Schematic mini-layout so admins can visually identify each design without screenshots.
-function DesignPreview({ section, design }: { section: string; design: string }) {
-  const img = 'rounded-sm bg-primary/30';
-  const line = 'rounded-full bg-muted-foreground/40';
-  const card = 'rounded-sm border border-muted-foreground/20 bg-muted/40';
+// Resolve the public web base URL for live preview iframes:
+// explicit VITE_WEB_PREVIEW_URL > localhost dev (:3200) > the org's active domain.
+function useWebPreviewBase(): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const env = import.meta.env.VITE_WEB_PREVIEW_URL as string | undefined;
+      if (env) {
+        setUrl(env.replace(/\/$/, ''));
+        return;
+      }
+      const isLocal =
+        typeof window !== 'undefined' && window.location.hostname === 'localhost';
+      if (isLocal) {
+        setUrl('http://localhost:3200');
+        return;
+      }
+      try {
+        const domains = await domainService.getDomains();
+        if (!active) return;
+        const pick =
+          domains.find((d) => d.status === 'active' && d.isPrimary) ||
+          domains.find((d) => d.status === 'active') ||
+          domains[0];
+        if (pick) setUrl(`https://${pick.domain}`);
+      } catch {
+        /* no preview available */
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+  return url;
+}
 
-  const Lines = ({ n = 3, w = 'full' }: { n?: number; w?: string }) => (
-    <div className="flex flex-col gap-1">
-      {Array.from({ length: n }).map((_, i) => (
-        <div key={i} className={`h-1 ${line}`} style={{ width: i === n - 1 ? '60%' : w === 'full' ? '100%' : w }} />
-      ))}
-    </div>
-  );
+// Sections that also have a dedicated (paginated) public page with its own design.
+const PAGE_SECTIONS = new Set(['facilities', 'programs', 'gallery']);
 
-  const frame = 'flex h-24 w-full gap-2 overflow-hidden rounded-md border bg-background p-2';
+// Live, scaled iframe preview of a single section, rendered by the public site
+// with the organization's real (published) content.
+function LivePreview({
+  base,
+  section,
+  design,
+  context,
+  orgCode,
+}: {
+  base: string | null;
+  section: string;
+  design: string;
+  context: 'home' | 'page';
+  orgCode: string | null;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0.22);
+  const BASE_W = 1280;
+  const BASE_H = 760;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setScale(el.clientWidth / BASE_W);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
-  if (section === 'about') {
-    if (design === 'design1')
-      return (
-        <div className={frame}>
-          <div className={`${img} w-1/2`} />
-          <div className="flex w-1/2 flex-col justify-center"><Lines n={4} /></div>
-        </div>
-      );
-    if (design === 'design2')
-      return (
-        <div className={frame}>
-          <div className="flex w-1/2 flex-col justify-center"><Lines n={4} /></div>
-          <div className={`${img} w-1/2`} />
-        </div>
-      );
-    if (design === 'design3')
-      return (
-        <div className={`${frame} flex-col items-center justify-center`}>
-          <div className={`${img} h-10 w-1/3`} />
-          <div className="w-2/3"><Lines n={2} /></div>
-        </div>
-      );
+  if (!base || !orgCode) {
     return (
-      <div className={`${frame} flex-col`}>
-        <div className={`${img} h-10 w-full`} />
-        <Lines n={2} />
+      <div className="flex h-32 w-full items-center justify-center rounded-md border bg-muted/30 text-xs text-muted-foreground">
+        Preview loading…
       </div>
     );
   }
-
-  if (section === 'facilities') {
-    if (design === 'design1')
-      return (
-        <div className={frame}>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className={`${card} flex w-1/3 flex-col gap-1 p-1`}>
-              <div className={`${img} h-8 w-full`} />
-              <div className={`h-1 ${line}`} />
-            </div>
-          ))}
-        </div>
-      );
-    if (design === 'design2')
-      return (
-        <div className={`${frame} flex-col`}>
-          <div className="flex h-1/2 gap-2">
-            <div className={`${img} w-1/3`} />
-            <div className="flex flex-1 items-center"><Lines n={2} /></div>
-          </div>
-          <div className="flex h-1/2 gap-2">
-            <div className="flex flex-1 items-center"><Lines n={2} /></div>
-            <div className={`${img} w-1/3`} />
-          </div>
-        </div>
-      );
-    if (design === 'design3')
-      return (
-        <div className={`${frame} flex-col justify-center gap-1`}>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className={`${card} flex items-center gap-2 p-1`}>
-              <div className={`${img} h-4 w-4`} />
-              <div className={`h-1 flex-1 ${line}`} />
-            </div>
-          ))}
-        </div>
-      );
-    return (
-      <div className={frame}>
-        {[0, 1, 2].map((i) => (
-          <div key={i} className={`${img} relative flex w-1/3 items-end p-1`}>
-            <div className="h-1 w-2/3 rounded-full bg-background/70" />
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (section === 'programs') {
-    if (design === 'design1')
-      return (
-        <div className={`${frame} bg-slate-800`}>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="flex w-1/3 flex-col gap-1 rounded-sm bg-white/10 p-1">
-              <div className="h-8 w-full rounded-sm bg-white/20" />
-              <div className="h-1 w-2/3 rounded-full bg-white/40" />
-            </div>
-          ))}
-        </div>
-      );
-    if (design === 'design2')
-      return (
-        <div className={`${frame} flex-col justify-center gap-1 pl-4`}>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="relative flex items-center gap-2">
-              <div className="absolute -left-2 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-primary/50" />
-              <div className={`h-1 flex-1 ${line}`} />
-            </div>
-          ))}
-        </div>
-      );
-    if (design === 'design3')
-      return (
-        <div className={frame}>
-          <div className={`${img} w-2/5`} />
-          <div className="flex flex-1 flex-col justify-center gap-1">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className={`h-1 ${line}`} style={{ width: '90%' }} />
-            ))}
-          </div>
-        </div>
-      );
-    return (
-      <div className={`${frame} flex-col justify-center gap-1`}>
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="flex items-center gap-2">
-            <div className="h-4 w-6 rounded-sm bg-primary/30" />
-            <div className={`h-1 flex-1 ${line}`} />
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (section === 'gallery') {
-    if (design === 'design1')
-      return (
-        <div className={frame}>
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className={`${img} aspect-square h-full`} />
-          ))}
-        </div>
-      );
-    if (design === 'design2')
-      return (
-        <div className={frame}>
-          <div className="flex w-1/4 flex-col gap-2"><div className={`${img} h-2/3`} /><div className={`${img} h-1/3`} /></div>
-          <div className="flex w-1/4 flex-col gap-2"><div className={`${img} h-1/3`} /><div className={`${img} h-2/3`} /></div>
-          <div className="flex w-1/4 flex-col gap-2"><div className={`${img} h-2/3`} /><div className={`${img} h-1/3`} /></div>
-          <div className="flex w-1/4 flex-col gap-2"><div className={`${img} h-1/3`} /><div className={`${img} h-2/3`} /></div>
-        </div>
-      );
-    if (design === 'design3')
-      return (
-        <div className={frame}>
-          <div className={`${img} w-1/2`} />
-          <div className={`${img} w-1/2`} />
-        </div>
-      );
-    return (
-      <div className={`${frame} items-center`}>
-        {Array.from({ length: 8 }).map((_, i) => (
-          <div key={i} className={`${img} h-8 flex-1`} />
-        ))}
-      </div>
-    );
-  }
-
-  // testimonials
-  if (design === 'design1')
-    return (
-      <div className={frame}>
-        {[0, 1, 2].map((i) => (
-          <div key={i} className={`${card} flex w-1/3 flex-col gap-1 p-1`}>
-            <Lines n={2} />
-            <div className="mt-auto flex items-center gap-1"><div className={`${img} h-3 w-3 rounded-full`} /><div className={`h-1 w-1/2 ${line}`} /></div>
-          </div>
-        ))}
-      </div>
-    );
-  if (design === 'design2')
-    return (
-      <div className={`${frame} flex-col items-center justify-center gap-1`}>
-        <div className={`${img} h-5 w-5 rounded-full`} />
-        <div className="w-3/4"><Lines n={2} /></div>
-      </div>
-    );
-  if (design === 'design3')
-    return (
-      <div className={frame}>
-        {[0, 1].map((i) => (
-          <div key={i} className={`${card} flex w-1/2 flex-col gap-1 p-1`}>
-            <Lines n={2} />
-            <div className="mt-auto flex items-center gap-1"><div className={`${img} h-3 w-3 rounded-full`} /><div className={`h-1 w-1/2 ${line}`} /></div>
-          </div>
-        ))}
-      </div>
-    );
+  const src = `${base}/preview/${section}?context=${context}&design=${design}&org=${encodeURIComponent(
+    orgCode
+  )}`;
   return (
-    <div className={`${frame} flex-col justify-center gap-2`}>
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="flex items-center gap-2">
-          <div className={`${img} h-4 w-4 rounded-full`} />
-          <div className="flex-1"><Lines n={1} /></div>
-        </div>
-      ))}
+    <div
+      ref={ref}
+      className="relative w-full overflow-hidden rounded-md border bg-white"
+      style={{ height: BASE_H * scale }}
+    >
+      <iframe
+        src={src}
+        title={`${section} ${design} preview`}
+        loading="lazy"
+        scrolling="no"
+        className="pointer-events-none absolute left-0 top-0 border-0"
+        style={{
+          width: BASE_W,
+          height: BASE_H,
+          transform: `scale(${scale})`,
+          transformOrigin: 'top left',
+        }}
+      />
     </div>
   );
 }
 
 function DesignsTab({ toast }: { toast: Toast }) {
-  const [selected, setSelected] = useState<Record<string, string>>({});
+  const { user, organizations } = useAuth();
+  const webBase = useWebPreviewBase();
+  const orgCode =
+    organizations.find((o) => o.organizationId === user?.organizationId)?.code ||
+    organizations.find((o) => o.isHome)?.code ||
+    organizations[0]?.code ||
+    null;
+
+  const [context, setContext] = useState<'home' | 'page'>('home');
+  const [home, setHome] = useState<Record<string, string>>({});
+  const [pageSel, setPageSel] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     websiteService
       .getContent()
-      .then((res) => setSelected(res.data?.sectionDesigns || {}))
+      .then((res) => {
+        setHome(res.data?.sectionDesigns || {});
+        setPageSel(res.data?.pageDesigns || {});
+      })
       .catch((err) => showError(toast, err, 'Failed to load designs'))
       .finally(() => setLoading(false));
   }, [toast]);
 
+  const groups =
+    context === 'home'
+      ? DESIGN_CATALOG
+      : DESIGN_CATALOG.filter((g) => PAGE_SECTIONS.has(g.section));
+  const selected = context === 'home' ? home : pageSel;
+  const setSelected = context === 'home' ? setHome : setPageSel;
   const choose = (section: string, design: string) =>
     setSelected((prev) => ({ ...prev, [section]: design }));
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await websiteService.updateContent({ sectionDesigns: selected });
-      toast({ title: 'Saved', description: 'Section designs updated.' });
+      await websiteService.updateContent({ sectionDesigns: home, pageDesigns: pageSel });
+      toast({ title: 'Saved', description: 'Designs updated.' });
     } catch (err) {
       showError(toast, err, 'Failed to save designs');
     } finally {
@@ -1270,10 +1177,32 @@ function DesignsTab({ toast }: { toast: Toast }) {
 
   return (
     <div className="space-y-6">
-      {DESIGN_CATALOG.map((group) => {
+      <div className="inline-flex rounded-lg border bg-muted/30 p-1">
+        {(['home', 'page'] as const).map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => setContext(c)}
+            className={`rounded-md px-4 py-1.5 text-sm font-medium transition ${
+              context === c
+                ? 'bg-background text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {c === 'home' ? 'Home page' : 'Section pages'}
+          </button>
+        ))}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {context === 'home'
+          ? 'Choose how each section appears on the homepage.'
+          : 'Choose how the dedicated Facilities, Programs and Gallery pages display their full lists.'}
+      </p>
+
+      {groups.map((group) => {
         const current = selected[group.section] || 'design1';
         return (
-          <Card key={group.section}>
+          <Card key={`${context}-${group.section}`}>
             <CardHeader>
               <CardTitle>{group.title}</CardTitle>
               <p className="text-sm text-muted-foreground">
@@ -1302,7 +1231,13 @@ function DesignsTab({ toast }: { toast: Toast }) {
                           <Check className="h-3 w-3" />
                         </span>
                       )}
-                      <DesignPreview section={group.section} design={opt.id} />
+                      <LivePreview
+                        base={webBase}
+                        section={group.section}
+                        design={opt.id}
+                        context={context}
+                        orgCode={orgCode}
+                      />
                       <span className="text-sm font-medium">{opt.label}</span>
                     </button>
                   );

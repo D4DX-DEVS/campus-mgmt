@@ -188,3 +188,30 @@ export function themeVarsToCss(vars: Record<string, string>): string {
     .join(" ");
   return `:root { ${body} }`;
 }
+
+/**
+ * Resolve a single org's theme CSS variables by its `code`, for the admin
+ * design-preview route (which is org-by-code rather than host-based). Falls
+ * back to the default theme when the org/DB is unavailable.
+ */
+const themeVarsByCodeCached = unstable_cache(
+  async (code: string): Promise<Record<string, string>> => {
+    await connectToDatabase();
+    const org = await Organization.findOne({ code: code.toUpperCase() }).lean();
+    if (!org) return buildThemeVars(DEFAULT_BRANDING);
+    return buildThemeVars(brandingFromOrg(org as Record<string, unknown>));
+  },
+  ["web-theme-vars-by-code"],
+  { revalidate: RESOLVE_REVALIDATE, tags: [ORG_RESOLVE_TAG] }
+);
+
+export async function getThemeVarsByCode(
+  code: string | undefined | null
+): Promise<Record<string, string>> {
+  if (!code || !process.env.MONGODB_URI) return buildThemeVars(DEFAULT_BRANDING);
+  try {
+    return await themeVarsByCodeCached(code);
+  } catch {
+    return buildThemeVars(DEFAULT_BRANDING);
+  }
+}

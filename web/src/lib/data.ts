@@ -58,6 +58,8 @@ export interface SiteContent {
   bannerImages?: string[];
   /** Per-section design variant id keyed by section key. */
   sectionDesigns?: Record<string, string>;
+  /** Per-section design variant id for the dedicated list pages (facilities/programs/gallery). */
+  pageDesigns?: Record<string, string>;
 }
 
 export interface FacilityItem {
@@ -138,6 +140,7 @@ const DEFAULT_SETTINGS: SiteContent = {
   navItems: [],
   bannerImages: [],
   sectionDesigns: {},
+  pageDesigns: {},
 };
 
 /** Returns the resolved Mongo organizationId, or null to use the Postgres fallback. */
@@ -203,6 +206,10 @@ const getSettingsFromOrg = unstable_cache(
       sectionDesigns:
         d.sectionDesigns && typeof d.sectionDesigns === "object"
           ? (d.sectionDesigns as Record<string, string>)
+          : {},
+      pageDesigns:
+        d.pageDesigns && typeof d.pageDesigns === "object"
+          ? (d.pageDesigns as Record<string, string>)
           : {},
     };
   },
@@ -591,4 +598,50 @@ export async function getGalleryCategories(onlyPublished = true): Promise<string
   const orgId = await resolveOrgId();
   if (!orgId) return [];
   return getGalleryCategoriesFromOrg(orgId, onlyPublished);
+}
+
+// ---- Preview-by-org-code (admin design previews) ----------------------------
+// Resolves an organization directly by its `code` so the admin panel can render
+// an isolated live preview of any org it manages, independent of the request
+// Host. Only public website content is exposed (no PII).
+
+const resolveOrgIdByCode = unstable_cache(
+  async (code: string): Promise<string | null> => {
+    const { Organization, connectToDatabase } = await import("@campus/shared");
+    await connectToDatabase();
+    const org = await Organization.findOne({ code: code.toUpperCase() })
+      .select({ _id: 1 })
+      .lean();
+    return org ? String((org as Record<string, unknown>)._id) : null;
+  },
+  ["web-org-id-by-code"],
+  { revalidate: 60, tags: [WEBSITE_CONTENT_TAG] }
+);
+
+export interface PreviewBundle {
+  settings: SiteContent;
+  facilities: FacilityItem[];
+  programs: ProgramItem[];
+  gallery: GalleryItem[];
+  testimonials: TestimonialItem[];
+}
+
+/** Resolve an org by code and return everything needed to render a live preview. */
+export async function getPreviewBundle(code: string): Promise<PreviewBundle | null> {
+  if (!process.env.MONGODB_URI || !code) return null;
+  let orgId: string | null = null;
+  try {
+    orgId = await resolveOrgIdByCode(code);
+  } catch {
+    return null;
+  }
+  if (!orgId) return null;
+  const [settings, facilities, programs, gallery, testimonials] = await Promise.all([
+    getSettingsFromOrg(orgId),
+    getFacilitiesFromOrg(orgId, true),
+    getProgramsFromOrg(orgId, true),
+    getGalleryFromOrg(orgId, true),
+    getTestimonialsFromOrg(orgId, true),
+  ]);
+  return { settings, facilities, programs, gallery, testimonials };
 }

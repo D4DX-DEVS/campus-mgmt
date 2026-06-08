@@ -87,6 +87,9 @@ const contentSchema = Joi.object({
   sectionDesigns: Joi.object()
     .pattern(Joi.string(), Joi.string().allow('').max(60))
     .optional(),
+  pageDesigns: Joi.object()
+    .pattern(Joi.string(), Joi.string().allow('').max(60))
+    .optional(),
 }).min(1);
 
 router.get('/content', async (req: AuthenticatedRequest, res) => {

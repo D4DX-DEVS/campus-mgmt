@@ -57,6 +57,28 @@ export function pickDesign(
   return allowed ? (v as DesignId) : fallback;
 }
 
+/** Like {@link pickDesign} but for the dedicated list pages (separate choice). */
+export function pickPageDesign(
+  s: SiteContent,
+  key: string,
+  fallback: DesignId = "design1"
+): DesignId {
+  const v = s.pageDesigns?.[key] as DesignId | undefined;
+  const allowed = SECTION_DESIGNS[key]?.some((d) => d.id === v);
+  return allowed ? (v as DesignId) : fallback;
+}
+
+/** Coerce an arbitrary string into a valid DesignId for a section, else fallback. */
+export function asDesign(
+  key: string,
+  value: string | undefined | null,
+  fallback: DesignId = "design1"
+): DesignId {
+  return SECTION_DESIGNS[key]?.some((d) => d.id === value)
+    ? (value as DesignId)
+    : fallback;
+}
+
 function formatDate(d: Date | null) {
   if (!d) return "Date to be announced";
   return new Date(d).toLocaleDateString("en-GB", {
@@ -657,5 +679,217 @@ export function renderTestimonials(testimonials: TestimonialItem[], design: Desi
         </div>
       </div>
     </section>
+  );
+}
+
+/* ─── DEDICATED PAGE LAYOUTS ──────────────────────────────────────────────── */
+/* These render ONLY the item grid for the full (paginated) list pages. The page
+   itself supplies the hero, filters, pagination and CTA. They mirror the four
+   home variants so the admin's separate "page" design choice is honoured. */
+
+export function renderFacilitiesPage(items: FacilityItem[], design: DesignId) {
+  if (design === "design2") {
+    // Showcase — alternating image/text rows
+    return (
+      <div className="space-y-10">
+        {items.map((f, i) => (
+          <article key={f.id} className="grid items-center gap-8 lg:grid-cols-2">
+            <div className={`relative aspect-[16/10] overflow-hidden rounded-3xl ${i % 2 ? "lg:order-2" : ""}`}>
+              <SafeImage src={f.imageUrl} alt={f.title} fill className="object-cover" sizes="(max-width: 1024px) 100vw, 50vw" />
+            </div>
+            <div>
+              {f.icon && <div className="mb-2 text-3xl">{f.icon}</div>}
+              <h2 className="font-display text-2xl font-bold text-ink">{f.title}</h2>
+              <p className="mt-3 text-ink/65">{f.description}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+    );
+  }
+
+  if (design === "design3") {
+    // Compact list — small horizontal cards
+    return (
+      <div className="grid gap-4 md:grid-cols-2">
+        {items.map((f) => (
+          <article key={f.id} className="flex items-center gap-4 rounded-2xl border border-black/5 bg-white p-3 shadow-sm">
+            <div className="relative h-24 w-32 flex-shrink-0 overflow-hidden rounded-xl">
+              <SafeImage src={f.imageUrl} alt={f.title} fill className="object-cover" sizes="128px" />
+            </div>
+            <div>
+              <h2 className="font-display text-base font-bold text-ink">{f.title}</h2>
+              <p className="mt-1 text-sm text-ink/60 line-clamp-2">{f.description}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+    );
+  }
+
+  if (design === "design4") {
+    // Image overlay tiles
+    return (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((f) => (
+          <article key={f.id} className="group relative aspect-[4/5] overflow-hidden rounded-2xl">
+            <SafeImage src={f.imageUrl} alt={f.title} fill className="object-cover transition duration-500 group-hover:scale-105" sizes="(max-width: 768px) 100vw, 33vw" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
+            <div className="absolute bottom-0 p-5 text-white">
+              <h2 className="font-display text-lg font-bold">{f.title}</h2>
+              <p className="mt-1 text-sm text-white/80 line-clamp-2">{f.description}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+    );
+  }
+
+  // design1 — cards (default), matching the original page layout
+  return (
+    <div className="grid gap-8 lg:grid-cols-2">
+      {items.map((f, i) => (
+        <article
+          key={f.id}
+          className={`grid items-center gap-6 rounded-3xl border border-black/5 bg-white p-4 shadow-sm md:grid-cols-2 ${
+            i % 2 ? "md:[&>div:first-child]:order-2" : ""
+          }`}
+        >
+          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl">
+            <SafeImage src={f.imageUrl} alt={f.title} fill className="object-cover" sizes="(max-width: 768px) 100vw, 25vw" />
+          </div>
+          <div className="p-2 md:p-4">
+            {f.icon && <div className="mb-2 text-3xl">{f.icon}</div>}
+            <h2 className="font-display text-xl font-bold text-ink">{f.title}</h2>
+            <p className="mt-2 text-sm text-ink/65">{f.description}</p>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+export function renderProgramsPage(items: ProgramItem[], design: DesignId) {
+  if (design === "design2") {
+    // Timeline
+    return (
+      <div className="border-l-2 border-brand/20 pl-6">
+        {items.map((p) => (
+          <div key={p.id} className="relative pb-8 last:pb-0">
+            <span className="absolute -left-[31px] top-1 h-4 w-4 rounded-full border-2 border-brand bg-white" />
+            <div className="text-xs font-semibold uppercase tracking-wide text-brand">{formatDate(p.date)}</div>
+            <h2 className="mt-1 font-display text-lg font-bold text-ink">{p.title}</h2>
+            {p.location ? <p className="mt-0.5 text-sm font-medium text-brand">📍 {p.location}</p> : null}
+            <p className="mt-1 text-sm text-ink/65">{p.description}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (design === "design3") {
+    // Side image cards
+    return (
+      <div className="grid gap-5 md:grid-cols-2">
+        {items.map((p) => (
+          <article key={p.id} className="flex overflow-hidden rounded-2xl border border-black/5 bg-white shadow-sm">
+            <div className="relative aspect-square w-36 flex-shrink-0">
+              <SafeImage src={p.imageUrl} alt={p.title} fill className="object-cover" sizes="144px" />
+            </div>
+            <div className="p-4">
+              <div className="text-xs font-semibold uppercase tracking-wide text-brand">{formatDate(p.date)}</div>
+              <h2 className="mt-1 font-display text-base font-bold text-ink">{p.title}</h2>
+              {p.location ? <p className="mt-0.5 text-xs font-medium text-brand">📍 {p.location}</p> : null}
+              <p className="mt-1 text-sm text-ink/60 line-clamp-3">{p.description}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+    );
+  }
+
+  if (design === "design4") {
+    // Minimal list
+    return (
+      <div className="divide-y divide-black/5 rounded-2xl border border-black/5 bg-white">
+        {items.map((p) => (
+          <div key={p.id} className="flex items-center gap-5 p-5">
+            <div className="flex h-16 w-16 flex-shrink-0 flex-col items-center justify-center rounded-xl bg-brand text-white">
+              <span className="text-xl font-bold leading-none">{p.date ? new Date(p.date).getDate() : "–"}</span>
+              <span className="text-[10px] uppercase">
+                {p.date ? new Date(p.date).toLocaleDateString("en-GB", { month: "short" }) : ""}
+              </span>
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-display text-base font-bold text-ink">{p.title}</h2>
+              <p className="mt-0.5 text-sm text-ink/60 line-clamp-1">{p.location || p.description}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // design1 — dark cards (default)
+  return (
+    <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      {items.map((p) => (
+        <article key={p.id} className="overflow-hidden rounded-2xl bg-brand-900 text-white">
+          <div className="relative aspect-[16/9]">
+            <SafeImage src={p.imageUrl} alt={p.title} fill className="object-cover" sizes="(max-width: 768px) 100vw, 33vw" />
+          </div>
+          <div className="p-5">
+            <div className="text-xs font-semibold uppercase tracking-wide text-gold-300">{formatDate(p.date)}</div>
+            <h2 className="mt-2 font-display text-lg font-bold">{p.title}</h2>
+            {p.location ? <p className="mt-1 text-sm text-gold-200">📍 {p.location}</p> : null}
+            <p className="mt-2 text-sm text-white/70 line-clamp-3">{p.description}</p>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+export function renderGalleryPage(items: GalleryItem[], design: DesignId) {
+  if (design === "design2") {
+    // Masonry — first tile featured
+    return (
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {items.map((g, i) => (
+          <GalleryTile key={g.id} g={g} className={i === 0 ? "aspect-square md:col-span-2 md:row-span-2 md:aspect-auto" : "aspect-square"} />
+        ))}
+      </div>
+    );
+  }
+
+  if (design === "design3") {
+    // Two column
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {items.map((g) => (
+          <GalleryTile key={g.id} g={g} className="aspect-[16/10]" />
+        ))}
+      </div>
+    );
+  }
+
+  if (design === "design4") {
+    // Tight strip
+    return (
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+        {items.map((g) => (
+          <GalleryTile key={g.id} g={g} className="aspect-square" />
+        ))}
+      </div>
+    );
+  }
+
+  // design1 — grid (default)
+  return (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {items.map((g) => (
+        <GalleryTile key={g.id} g={g} className="aspect-square" />
+      ))}
+    </div>
   );
 }

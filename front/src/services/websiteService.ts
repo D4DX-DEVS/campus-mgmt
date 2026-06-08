@@ -29,6 +29,7 @@ export interface WebsiteContent {
   navItems?: { label: string; href: string }[];
   bannerImages?: string[];
   sectionDesigns?: Record<string, string>;
+  pageDesigns?: Record<string, string>;
 }
 
 export interface WebsiteFacility {

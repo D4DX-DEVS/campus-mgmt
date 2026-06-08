@@ -10,8 +10,29 @@ type Item = {
   imageUrl: string;
 };
 
-export default function GalleryGrid({ items }: { items: Item[] }) {
+type GalleryLayout = "design1" | "design2" | "design3" | "design4";
+
+// Container + per-tile classes for each layout. design2 keeps the masonry
+// (variable-height) flow; the others are fixed-aspect grids.
+const LAYOUTS: Record<
+  GalleryLayout,
+  { wrap: string; tile: string; aspect: string | null }
+> = {
+  design1: { wrap: "grid grid-cols-2 gap-3 md:grid-cols-4", tile: "", aspect: "aspect-square" },
+  design2: { wrap: "columns-2 gap-4 md:columns-3 lg:columns-4 [&>*]:mb-4", tile: "", aspect: null },
+  design3: { wrap: "grid grid-cols-1 gap-4 sm:grid-cols-2", tile: "", aspect: "aspect-[16/10]" },
+  design4: { wrap: "grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6", tile: "", aspect: "aspect-square" },
+};
+
+export default function GalleryGrid({
+  items,
+  layout = "design2",
+}: {
+  items: Item[];
+  layout?: GalleryLayout;
+}) {
   const [lightbox, setLightbox] = useState<Item | null>(null);
+  const cfg = LAYOUTS[layout] ?? LAYOUTS.design2;
 
   if (items.length === 0) {
     return (
@@ -23,21 +44,31 @@ export default function GalleryGrid({ items }: { items: Item[] }) {
 
   return (
     <div>
-      <div className="columns-2 gap-4 md:columns-3 lg:columns-4 [&>*]:mb-4">
+      <div className={cfg.wrap}>
         {items.map((item) => (
           <button
             key={item.id}
             onClick={() => setLightbox(item)}
-            className="group relative block w-full overflow-hidden rounded-2xl"
+            className={`group relative block w-full overflow-hidden rounded-2xl ${cfg.aspect ?? ""}`}
           >
-            <Image
-              src={item.imageUrl}
-              alt={item.title || "Gallery image"}
-              width={600}
-              height={600}
-              className="h-auto w-full object-cover transition duration-500 group-hover:scale-105"
-              sizes="(max-width: 768px) 50vw, 25vw"
-            />
+            {cfg.aspect ? (
+              <Image
+                src={item.imageUrl}
+                alt={item.title || "Gallery image"}
+                fill
+                className="object-cover transition duration-500 group-hover:scale-105"
+                sizes="(max-width: 768px) 50vw, 25vw"
+              />
+            ) : (
+              <Image
+                src={item.imageUrl}
+                alt={item.title || "Gallery image"}
+                width={600}
+                height={600}
+                className="h-auto w-full object-cover transition duration-500 group-hover:scale-105"
+                sizes="(max-width: 768px) 50vw, 25vw"
+              />
+            )}
             {item.title && (
               <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3 text-left text-xs font-medium text-white opacity-0 transition group-hover:opacity-100">
                 {item.title}
