@@ -304,6 +304,7 @@ const adminItems: MenuItem[] = [
 
 const operationsItems: MenuItem[] = [
   { icon: UserPlus, label: 'Admissions', path: '/admissions', permission: { module: 'admissions' } },
+  { icon: ClipboardList, label: 'Forms & Leads', path: '/forms', permission: { module: 'admissions' } },
   { icon: CalendarDays, label: 'Academic Calendar', path: '/academic-calendar', permission: { module: 'calendar' } },
   { icon: BedDouble, label: 'Hostel', path: '/hostel', permission: { module: 'hostel' } },
   { icon: HeartPulse, label: 'Health Records', path: '/health', permission: { module: 'health' } },

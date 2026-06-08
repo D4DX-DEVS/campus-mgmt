@@ -109,6 +109,8 @@ import Communication from './pages/Communication';
 import ParentPortal from './pages/ParentPortal';
 import Library from './pages/Library';
 import MyBooks from './pages/MyBooks';
+import Forms from './pages/Forms';
+import FormResponses from './pages/FormResponses';
 
 const queryClient = new QueryClient();
 
@@ -857,6 +859,22 @@ const App = () => (
               element={
                 <ProtectedRoute access={{ module: 'admissions' }}>
                   <Admissions />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/forms"
+              element={
+                <ProtectedRoute access={{ module: 'admissions' }}>
+                  <Forms />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/forms/:id/responses"
+              element={
+                <ProtectedRoute access={{ module: 'admissions' }}>
+                  <FormResponses />
                 </ProtectedRoute>
               }
             />
