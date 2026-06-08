@@ -2,7 +2,6 @@ import { ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranchContext } from '@/contexts/BranchContext';
-import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   CommandDialog,
@@ -19,6 +18,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   LayoutDashboard,
   Users,
@@ -83,6 +90,7 @@ import {
   Image as ImageIcon,
   Mail,
   Quote,
+  Check,
 } from 'lucide-react';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -542,6 +550,14 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
         : 'Organization Admin'
       : (user?.role || '').replace('_', ' ');
 
+  const userInitials = (user?.name || 'U')
+    .split(' ')
+    .filter(Boolean)
+    .map((s) => s[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       {/* Mobile Menu Button */}
@@ -560,53 +576,12 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
       >
         <div className="flex flex-col h-full">
           {/* Logo */}
-          <div className="border-b border-sidebar-border overflow-hidden h-20 flex items-center justify-center">
+          <div className="border-b border-sidebar-border overflow-hidden h-32 flex items-center justify-center px-4 py-3">
             {displayLogo ? (
-              <img src={displayLogo} alt={displayName} className="w-full h-full object-contain block" />
+              <img src={displayLogo} alt={displayName} className="max-h-full max-w-full object-contain block" />
             ) : (
-              <img src="/logoo.png" alt={displayName} className="w-full h-full object-contain block" />
+              <img src="/logoo.png" alt={displayName} className="max-h-full max-w-full object-contain block" />
             )}
-          </div>
-
-          {/* Branch Switcher — only for org_admin */}
-          {isOrgAdmin && branches.length > 0 && (
-            <div className="px-4 py-2 border-b border-sidebar-border/40 bg-sidebar-accent/10">
-              <label className="text-[11px] font-semibold tracking-wide text-sidebar-foreground/70 mb-1 block">
-                SWITCH BRANCH
-              </label>
-              <Select
-                value={selectedBranchId || '__all__'}
-                onValueChange={(val) => { switchBranch(val === '__all__' ? null : val); navigate('/dashboard'); }}
-              >
-                <SelectTrigger className="h-8 text-xs bg-sidebar border-sidebar-border/50">
-                  <SelectValue placeholder="All Branches" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all__">
-                    <span className="font-semibold">All Branches (Org Level)</span>
-                  </SelectItem>
-                  {branches.map((b) => (
-                    <SelectItem key={b._id || b.id} value={b._id || b.id || ''}>
-                      {b.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          {/* Command Menu Trigger */}
-          <div className="px-4 py-2 border-b border-sidebar-border/20">
-            <button
-              onClick={() => setCommandOpen(true)}
-              className="w-full flex items-center gap-2 h-9 px-3 rounded-md bg-sidebar-accent/20 border border-sidebar-border/30 text-sidebar-foreground/50 text-sm hover:bg-sidebar-accent/40 transition-colors"
-            >
-              <Search className="w-4 h-4 flex-shrink-0" />
-              <span className="flex-1 text-left">Search menu...</span>
-              <kbd className="pointer-events-none hidden sm:inline-flex h-5 select-none items-center gap-0.5 rounded border border-sidebar-border/50 bg-sidebar-accent/30 px-1.5 font-mono text-[10px] font-medium text-sidebar-foreground/60">
-                <span className="text-xs">⌘</span>K
-              </kbd>
-            </button>
           </div>
 
           {/* Navigation */}
@@ -736,46 +711,6 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
               <span className="flex-1 text-left">Help Center</span>
             </button>
           </div>
-
-          {/* User Info & Logout */}
-          <div className="px-4 py-3 border-t border-sidebar-border">
-            {organizations.length > 1 && (
-              <div className="mb-3">
-                <p className="text-[11px] uppercase tracking-wide text-sidebar-foreground/70 mb-1 px-1">Organization</p>
-                <Select
-                  value={user?.organizationId || undefined}
-                  onValueChange={(val) => { if (val !== user?.organizationId) switchOrg(val); }}
-                >
-                  <SelectTrigger className="w-full h-9 bg-sidebar-accent/30 border-sidebar-border/60 text-sidebar-foreground">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Building2 className="w-4 h-4 flex-shrink-0" />
-                      <SelectValue placeholder="Select organization" />
-                    </div>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {organizations.map((org) => (
-                      <SelectItem key={org.organizationId} value={org.organizationId}>
-                        {org.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-            <div className="mb-2 px-3">
-              <p className="text-sm font-semibold text-sidebar-foreground">{user?.name}</p>
-              <p className="text-xs text-sidebar-foreground/80">{user?.email}</p>
-              <p className="text-[11px] text-sidebar-foreground/90 mt-0.5 capitalize font-medium">{effectiveRoleLabel}</p>
-            </div>
-            <Button
-              onClick={handleLogout}
-              variant="outline"
-              className="w-full justify-start gap-2 border-sidebar-border/60 text-sidebar-foreground bg-sidebar-accent/30 hover:bg-sidebar-accent/40 hover:text-sidebar-foreground transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
-              Logout
-            </Button>
-          </div>
         </div>
       </aside>
 
@@ -786,10 +721,99 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
 
       {/* Main Content */}
       <main className="flex-1 overflow-auto">
-        <div className="flex justify-end px-6 lg:px-8 pt-4 pb-0">
+        {/* Top bar — account, branch switcher, search & notifications */}
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-2 border-b border-border bg-background/85 px-4 lg:px-8 backdrop-blur">
+          {/* Branch switcher (org_admin only) */}
+          {isOrgAdmin && branches.length > 0 && (
+            <Select
+              value={selectedBranchId || '__all__'}
+              onValueChange={(val) => { switchBranch(val === '__all__' ? null : val); navigate('/dashboard'); }}
+            >
+              <SelectTrigger className="h-9 w-[150px] sm:w-[180px] text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <GitBranch className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
+                  <SelectValue placeholder="All Branches" />
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">
+                  <span className="font-semibold">All Branches (Org Level)</span>
+                </SelectItem>
+                {branches.map((b) => (
+                  <SelectItem key={b._id || b.id} value={b._id || b.id || ''}>
+                    {b.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
+          {/* Command (⌘K) search */}
+          <button
+            onClick={() => setCommandOpen(true)}
+            className="flex items-center gap-2 h-9 px-3 rounded-md bg-accent/40 border border-border text-muted-foreground text-sm hover:bg-accent/60 transition-colors"
+          >
+            <Search className="w-4 h-4 flex-shrink-0" />
+            <span className="hidden md:inline">Search…</span>
+            <kbd className="pointer-events-none hidden sm:inline-flex h-5 select-none items-center gap-0.5 rounded border border-border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
+              <span className="text-xs">⌘</span>K
+            </kbd>
+          </button>
+
           <NotificationBell />
-        </div>
-        <div className="container mx-auto px-6 lg:px-8 pb-6 max-w-7xl">
+
+          {/* User account & logout */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="flex items-center gap-2 h-9 pl-1.5 pr-2 rounded-md hover:bg-accent/60 transition-colors">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-semibold">
+                  {userInitials}
+                </span>
+                <span className="hidden sm:flex flex-col items-start leading-tight">
+                  <span className="text-xs font-semibold text-foreground max-w-[140px] truncate">{user?.name}</span>
+                  <span className="text-[10px] text-muted-foreground capitalize max-w-[140px] truncate">{effectiveRoleLabel}</span>
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <div className="px-2 py-1.5">
+                <p className="text-sm font-semibold text-foreground truncate">{user?.name}</p>
+                <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5 capitalize font-medium">{effectiveRoleLabel}</p>
+              </div>
+              {organizations.length > 1 && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">
+                    Organization
+                  </DropdownMenuLabel>
+                  {organizations.map((org) => (
+                    <DropdownMenuItem
+                      key={org.organizationId}
+                      onClick={() => { if (org.organizationId !== user?.organizationId) switchOrg(org.organizationId); }}
+                      className="cursor-pointer"
+                    >
+                      <Building2 className="mr-2 h-4 w-4 flex-shrink-0" />
+                      <span className="flex-1 truncate">{org.name}</span>
+                      {org.organizationId === user?.organizationId && <Check className="h-4 w-4 flex-shrink-0" />}
+                    </DropdownMenuItem>
+                  ))}
+                </>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={handleLogout}
+                className="cursor-pointer text-destructive focus:text-destructive"
+              >
+                <LogOut className="mr-2 h-4 w-4" />
+                Logout
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </header>
+
+        <div className="container mx-auto px-6 lg:px-8 py-6 max-w-7xl">
           {children}
         </div>
       </main>
