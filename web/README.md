@@ -4,6 +4,35 @@ A clean, international-standard school website with a minimal admin panel (CMS) 
 update content and upload images — built to be deployed on **Railway** with
 **PostgreSQL**.
 
+## Multi-tenant SSR (Campus Management monorepo)
+
+> This app now lives in the Campus Management monorepo as `web/`. It is a
+> **multi-tenant** public site: the request `Host` is mapped to an
+> `Organization` (via `DomainMapping`), and that org's branding/theme + content
+> drive the render. All public content is read from **MongoDB** through the
+> shared Mongoose models (`@campus/shared`); the legacy Prisma/Postgres path
+> remains only as a fallback and is removed in a later phase. The maker tools
+> and the editing admin now live in the Vite `front/` app (writing through the
+> Express `api/`).
+
+- **Org resolution** — `src/lib/org.ts` maps `Host` → org and computes theme
+  CSS vars. Unmapped hosts (e.g. `localhost`) fall back to default Zenithia
+  branding. In dev, set `WEB_DEFAULT_ORG_CODE=ZGS` to resolve an org without a
+  domain. To test a **second** org locally, point `WEB_DEFAULT_ORG_CODE` at its
+  code (or add a second active `DomainMapping`).
+- **Caching** — Mongo reads in `org.ts` and `src/lib/data.ts` are wrapped in
+  `unstable_cache`, keyed by host/orgId, with a 300s TTL and the cache tags
+  `org-resolve` and `website-content`. The `(site)` routes stay
+  `force-dynamic` (needed for Host-based multi-tenancy); only the DB
+  round-trips are cached, so a busy public site does not re-query Atlas on
+  every hit.
+- **On-demand purge** — `POST /api/revalidate` calls `revalidateTag`. Guard it
+  with `REVALIDATE_SECRET` (header `x-revalidate-secret`); the route is
+  disabled (404) when that env var is unset. Body `{ "tag": "website-content" |
+  "org-resolve" }` purges one tag; omit the body to purge both. The Campus
+  `api/` should call this after admin content/branding edits (follow-up
+  wiring).
+
 ## Tech stack
 
 - **Next.js 14** (App Router) + **TypeScript**

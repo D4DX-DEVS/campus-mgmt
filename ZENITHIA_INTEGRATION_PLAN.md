@@ -386,10 +386,10 @@ Zenithia's Postgres is **migrated into Campus Management (MongoDB)** as org-scop
       service — **manual runbook**: `ZENITHIA_PHASE6_CUTOVER.md` §3–§4.
 
 ### Phase 7 — QA, deploy, document
-- [ ] Test a **second** org on the same `web/` deployment (proves multi-tenant).
-- [ ] Performance/caching pass (ISR / edge cache for org resolve + content).
-- [ ] Deploy `web/` (review first). PR `shameer` → review (NOT auto-merge to main/production).
-- [ ] Update READMEs + this plan's checkboxes.
+- [ ] Test a **second** org on the same `web/` deployment (proves multi-tenant). *(Manual — procedure in `ZENITHIA_PHASE6_CUTOVER.md`; resolve a 2nd org via `WEB_DEFAULT_ORG_CODE` in dev, or a 2nd active `DomainMapping`.)*
+- [x] Performance/caching pass (ISR / edge cache for org resolve + content). *(`web/src/lib/org.ts` + `data.ts`: Mongo reads wrapped in `unstable_cache`, host/org-keyed, 300s TTL, tags `org-resolve` + `website-content`. On-demand purge via `POST /api/revalidate` (secret-guarded by `REVALIDATE_SECRET`). `(site)` stays dynamic for Host-based multi-tenancy; only DB round-trips are cached.)*
+- [ ] Deploy `web/` (review first). PR `shameer` → review (NOT auto-merge to main/production). *(Manual — never push; see runbook §3.)*
+- [x] Update READMEs + this plan's checkboxes. *(web/README.md caching + multi-tenant notes; this section.)*
 
 ---
 

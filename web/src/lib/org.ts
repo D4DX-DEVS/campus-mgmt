@@ -1,6 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import {
   connectToDatabase,
   Organization,
@@ -9,6 +10,11 @@ import {
   type ThemePreset,
   type OrgBranding,
 } from "@campus/shared";
+
+/** Cache tag for the host→org resolution; purge via /api/revalidate. */
+export const ORG_RESOLVE_TAG = "org-resolve";
+/** Cross-request TTL (seconds) for cached DB reads. */
+const RESOLVE_REVALIDATE = 300;
 
 /**
  * Resolved per-request organization context for the public website.
@@ -111,21 +117,13 @@ function defaultContext(): OrgContext {
 }
 
 /**
- * Resolve the current request's organization context. Cached per request
- * (React `cache`) so layout + generateMetadata share a single DB lookup.
+ * Cross-request cached host→branding resolution. `unstable_cache` cannot read
+ * dynamic request data, so the Host and dev override are passed as arguments
+ * (they also key the cache). Returns the normalized branding, or null when no
+ * org maps to the host. TTL + the `org-resolve` tag keep it fresh.
  */
-export const getOrgContext = cache(async (): Promise<OrgContext> => {
-  // No DB configured (e.g. local dev without env) → default branding.
-  if (!process.env.MONGODB_URI) {
-    return defaultContext();
-  }
-
-  const host = normalizeHost(headers().get("host"));
-
-  // Optional dev override: resolve a specific org by code without a domain.
-  const devCode = process.env.WEB_DEFAULT_ORG_CODE;
-
-  try {
+const resolveBrandingCached = unstable_cache(
+  async (host: string | null, devCode: string | null): Promise<OrgBranding | null> => {
     await connectToDatabase();
 
     let orgDoc: Record<string, unknown> | null = null;
@@ -142,11 +140,32 @@ export const getOrgContext = cache(async (): Promise<OrgContext> => {
       orgDoc = await Organization.findOne({ code: devCode.toUpperCase() }).lean();
     }
 
-    if (!orgDoc) {
+    return orgDoc ? brandingFromOrg(orgDoc) : null;
+  },
+  ["web-org-branding-resolve"],
+  { revalidate: RESOLVE_REVALIDATE, tags: [ORG_RESOLVE_TAG] }
+);
+
+/**
+ * Resolve the current request's organization context. Cached per request
+ * (React `cache`) so layout + generateMetadata share a single DB lookup, and
+ * cached across requests (`unstable_cache`) so the host→org DB round-trip is
+ * not repeated on every hit.
+ */
+export const getOrgContext = cache(async (): Promise<OrgContext> => {
+  // No DB configured (e.g. local dev without env) → default branding.
+  if (!process.env.MONGODB_URI) {
+    return defaultContext();
+  }
+
+  const host = normalizeHost(headers().get("host"));
+  const devCode = process.env.WEB_DEFAULT_ORG_CODE ?? null;
+
+  try {
+    const branding = await resolveBrandingCached(host, devCode);
+    if (!branding) {
       return defaultContext();
     }
-
-    const branding = brandingFromOrg(orgDoc);
     return {
       resolved: true,
       branding,
