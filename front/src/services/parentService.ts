@@ -19,6 +19,7 @@ const parentService = {
   getMarks: (childId: string, params?: { academicYear?: string }) =>
     api.get(`/parent-portal/child/${childId}/marks`, { params }).then((r) => r.data),
   getFees: (childId: string) => api.get(`/parent-portal/child/${childId}/fees`).then((r) => r.data),
+  getBooks: (childId: string) => api.get(`/parent-portal/child/${childId}/books`).then((r) => r.data),
 };
 
 export default parentService;

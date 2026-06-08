@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, Users, CalendarCheck, BookMarked, Wallet } from 'lucide-react';
+import { Loader2, Users, CalendarCheck, BookMarked, Wallet, Library as LibraryIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import parentService, { ParentChild } from '@/services/parentService';
 
@@ -83,6 +83,43 @@ function ChildFees({ childId }: { childId: string }) {
   );
 }
 
+function ChildBooks({ childId }: { childId: string }) {
+  const { data, isLoading } = useQuery({ queryKey: ['parent-books', childId], queryFn: () => parentService.getBooks(childId) });
+  const d = data?.data;
+  const issues: any[] = d?.issues || [];
+  if (isLoading) return <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin" /></div>;
+  if (!d || issues.length === 0) return <p className="text-sm text-muted-foreground py-4">No library books borrowed yet.</p>;
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <Card><CardContent className="p-3 text-center"><div className="text-xl font-bold">{d.summary.total}</div><div className="text-xs text-muted-foreground">Total Borrowed</div></CardContent></Card>
+        <Card><CardContent className="p-3 text-center"><div className="text-xl font-bold text-blue-600">{d.summary.issued}</div><div className="text-xs text-muted-foreground">Currently Out</div></CardContent></Card>
+        <Card><CardContent className="p-3 text-center"><div className="text-xl font-bold text-green-600">{d.summary.returned}</div><div className="text-xs text-muted-foreground">Returned</div></CardContent></Card>
+        <Card><CardContent className="p-3 text-center"><div className="text-xl font-bold text-amber-600">{d.summary.overdue}</div><div className="text-xs text-muted-foreground">Overdue</div></CardContent></Card>
+      </div>
+      <Card><CardContent className="p-0">
+        <Table>
+          <TableHeader><TableRow><TableHead>Book</TableHead><TableHead>Issued</TableHead><TableHead>Due</TableHead><TableHead>Returned</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {issues.map((i) => {
+              const overdue = i.status === 'issued' && i.dueDate && new Date(i.dueDate) < new Date();
+              return (
+                <TableRow key={i._id}>
+                  <TableCell className="font-medium">{i.bookTitle}{i.bookAuthor ? <span className="text-muted-foreground text-xs"> · {i.bookAuthor}</span> : null}</TableCell>
+                  <TableCell className="text-sm">{i.issueDate ? new Date(i.issueDate).toLocaleDateString() : '—'}</TableCell>
+                  <TableCell className="text-sm">{i.dueDate ? new Date(i.dueDate).toLocaleDateString() : '—'}{overdue ? <span className="text-amber-600 text-xs"> (overdue)</span> : null}</TableCell>
+                  <TableCell className="text-sm">{i.returnDate ? new Date(i.returnDate).toLocaleDateString() : '—'}</TableCell>
+                  <TableCell><Badge className={i.status === 'returned' ? 'bg-green-50 text-green-700' : i.status === 'lost' ? 'bg-red-50 text-red-700' : 'bg-blue-50 text-blue-700'}>{i.status}</Badge></TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </CardContent></Card>
+    </div>
+  );
+}
+
 export default function ParentPortal() {
   const { data, isLoading } = useQuery({ queryKey: ['parent-children'], queryFn: () => parentService.getChildren() });
   const children: ParentChild[] = data?.data || [];
@@ -97,7 +134,7 @@ export default function ParentPortal() {
       <div className="font-inter space-y-4">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Parent Portal</h1>
-          <p className="text-sm text-muted-foreground">View your children's attendance, marks and fees.</p>
+          <p className="text-sm text-muted-foreground">View your children's attendance, marks, fees and library books.</p>
         </div>
 
         {isLoading ? (
@@ -120,10 +157,12 @@ export default function ParentPortal() {
                   <TabsTrigger value="attendance"><CalendarCheck className="h-4 w-4 mr-1" /> Attendance</TabsTrigger>
                   <TabsTrigger value="marks"><BookMarked className="h-4 w-4 mr-1" /> Marks</TabsTrigger>
                   <TabsTrigger value="fees"><Wallet className="h-4 w-4 mr-1" /> Fees</TabsTrigger>
+                  <TabsTrigger value="books"><LibraryIcon className="h-4 w-4 mr-1" /> Library</TabsTrigger>
                 </TabsList>
                 <TabsContent value="attendance"><ChildAttendance childId={activeChild} /></TabsContent>
                 <TabsContent value="marks"><ChildMarks childId={activeChild} /></TabsContent>
                 <TabsContent value="fees"><ChildFees childId={activeChild} /></TabsContent>
+                <TabsContent value="books"><ChildBooks childId={activeChild} /></TabsContent>
               </Tabs>
             )}
           </>

@@ -99,6 +99,7 @@ import {
   ShieldAlert,
   MessageCircle,
   Baby,
+  Library,
 } from 'lucide-react';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -259,6 +260,7 @@ const studentSelfServiceItems: MenuItem[] = [
   { icon: CalendarCheck, label: 'My Attendance', path: '/my-attendance', permission: { roles: ['student'] } },
   { icon: BookMarked, label: 'My Marks', path: '/my-marks', permission: { roles: ['student'] } },
   { icon: WalletIcon, label: 'My Fees', path: '/my-fees', permission: { roles: ['student'] } },
+  { icon: Library, label: 'My Books', path: '/my-books', permission: { roles: ['student'] } },
   { icon: NotebookPen, label: 'My Homework', path: '/my-homework', permission: { roles: ['student'] } },
 ];
 
@@ -307,6 +309,7 @@ const operationsItems: MenuItem[] = [
   { icon: HeartPulse, label: 'Health Records', path: '/health', permission: { module: 'health' } },
   { icon: Package, label: 'Inventory & Assets', path: '/inventory', permission: { module: 'inventory' } },
   { icon: ShieldAlert, label: 'Discipline', path: '/discipline', permission: { module: 'discipline' } },
+  { icon: Library, label: 'Library', path: '/library', permission: { module: 'library' } },
   { icon: MessageCircle, label: 'Communication', path: '/communication', permission: { module: 'communication' } },
 ];
 

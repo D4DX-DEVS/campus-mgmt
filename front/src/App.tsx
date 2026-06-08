@@ -107,6 +107,8 @@ import Inventory from './pages/Inventory';
 import Discipline from './pages/Discipline';
 import Communication from './pages/Communication';
 import ParentPortal from './pages/ParentPortal';
+import Library from './pages/Library';
+import MyBooks from './pages/MyBooks';
 
 const queryClient = new QueryClient();
 
@@ -841,6 +843,14 @@ const App = () => (
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="/my-books"
+              element={
+                <ProtectedRoute access={{ roles: ['student'] }}>
+                  <MyBooks />
+                </ProtectedRoute>
+              }
+            />
             {/* Operations Modules */}
             <Route
               path="/admissions"
@@ -887,6 +897,14 @@ const App = () => (
               element={
                 <ProtectedRoute access={{ module: 'discipline' }}>
                   <Discipline />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/library"
+              element={
+                <ProtectedRoute access={{ module: 'library' }}>
+                  <Library />
                 </ProtectedRoute>
               }
             />
