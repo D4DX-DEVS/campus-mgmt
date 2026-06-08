@@ -18,6 +18,26 @@ export interface IOrganization extends Document {
   sidebarLogo?: string;
   receiptLogo?: string;
   primaryColor?: string;
+  // Public website theming (used by the multi-tenant Next.js `web/` site)
+  secondaryColor?: string;   // supporting brand colour
+  accentColor?: string;      // e.g. gold accent
+  bgColor?: string;          // page background
+  textColor?: string;        // base text/ink colour
+  themePreset?: number;      // 1..4 — selects a prebuilt website skin
+  fontFamily?: string;       // optional website font
+  metaDescription?: string;  // SEO description
+  ogImage?: string;          // social share image
+  mapEmbed?: string;         // contact-page map embed
+  socialLinks?: {
+    facebook?: string;
+    instagram?: string;
+    youtube?: string;
+    twitter?: string;
+    linkedin?: string;
+  };
+  // Public website access
+  websiteEnabled?: boolean;  // is the public website turned on for this org
+  publicApiKey?: string;     // server-to-server key for non-SSR/3rd-party public clients
   // Business settings (defaults for all branches)
   taxId?: string;          // GST / Tax Registration Number
   taxLabel?: string;       // Label for the tax field (e.g. "GST", "VAT", "TRN")
@@ -98,6 +118,26 @@ const OrganizationSchema = new Schema<IOrganization>(
       type: String,
       trim: true
     },
+    // Public website theming
+    secondaryColor: { type: String, trim: true },
+    accentColor: { type: String, trim: true },
+    bgColor: { type: String, trim: true },
+    textColor: { type: String, trim: true },
+    themePreset: { type: Number, min: 1, max: 4, default: 1 },
+    fontFamily: { type: String, trim: true },
+    metaDescription: { type: String, trim: true },
+    ogImage: { type: String, trim: true },
+    mapEmbed: { type: String, trim: true },
+    socialLinks: {
+      facebook: { type: String, trim: true },
+      instagram: { type: String, trim: true },
+      youtube: { type: String, trim: true },
+      twitter: { type: String, trim: true },
+      linkedin: { type: String, trim: true }
+    },
+    // Public website access
+    websiteEnabled: { type: Boolean, default: false },
+    publicApiKey: { type: String, trim: true, index: true },
     status: {
       type: String,
       enum: ['active', 'inactive'],

@@ -1,4 +1,5 @@
 import express, { Response } from 'express';
+import crypto from 'crypto';
 import { Organization } from '../models/Organization';
 import { authenticate, authorize } from '../middleware/auth';
 import { AuthenticatedRequest } from '../types';
@@ -215,7 +216,9 @@ router.put('/:id', authenticate, authorize('platform_admin', 'org_admin'), async
   const { name, code, address, phone, email, website, logo, status, subscriptionPlan, maxBranches,
     taxId, taxLabel, currency, currencySymbol, country, state, city, pincode,
     registrationNumber, footerText,
-    favicon, pageTitle, tagline, sidebarLogo, receiptLogo, primaryColor } = req.body;
+    favicon, pageTitle, tagline, sidebarLogo, receiptLogo, primaryColor,
+    secondaryColor, accentColor, bgColor, textColor, themePreset, fontFamily,
+    metaDescription, ogImage, mapEmbed, socialLinks, websiteEnabled } = req.body;
 
   // Check for duplicate code or email (exclude current)
   if (code || email) {
@@ -242,7 +245,9 @@ router.put('/:id', authenticate, authorize('platform_admin', 'org_admin'), async
   const updateData: any = { name, code, address, phone, email, website, logo,
     taxId, taxLabel, currency, currencySymbol, country, state, city, pincode,
     registrationNumber, footerText,
-    favicon, pageTitle, tagline, sidebarLogo, receiptLogo, primaryColor };
+    favicon, pageTitle, tagline, sidebarLogo, receiptLogo, primaryColor,
+    secondaryColor, accentColor, bgColor, textColor, themePreset, fontFamily,
+    metaDescription, ogImage, mapEmbed, socialLinks, websiteEnabled };
   if (req.user!.role === 'platform_admin') {
     updateData.status = status;
     updateData.subscriptionPlan = subscriptionPlan;
@@ -266,6 +271,39 @@ router.put('/:id', authenticate, authorize('platform_admin', 'org_admin'), async
   });
 
   res.json({ success: true, data: updated, message: 'Organization updated successfully' });
+});
+
+// Generate (or rotate) the public website API key for an organization.
+// Used by non-SSR / third-party clients of the public website API.
+router.post('/:id/public-api-key', authenticate, authorize('platform_admin', 'org_admin'), async (req: AuthenticatedRequest, res: Response) => {
+  const organization = await Organization.findById(req.params.id);
+  if (!organization) {
+    res.status(404).json({ success: false, message: 'Organization was not found.' });
+    return;
+  }
+
+  // org_admin can only rotate their own organization's key
+  if (req.user!.role === 'org_admin' && req.user!.organizationId?.toString() !== (organization._id as any).toString()) {
+    res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
+    return;
+  }
+
+  const publicApiKey = `pk_${crypto.randomBytes(24).toString('hex')}`;
+  organization.publicApiKey = publicApiKey;
+  await organization.save();
+
+  await ActivityLog.create({
+    userId: req.user!._id,
+    userName: req.user!.name,
+    userRole: req.user!.role,
+    action: 'update',
+    module: 'organizations',
+    details: `Generated public website API key for: ${organization.name}`,
+    ipAddress: req.ip,
+    organizationId: organization._id
+  });
+
+  res.json({ success: true, data: { publicApiKey }, message: 'Public API key generated successfully' });
 });
 
 // Delete organization (platform_admin only)
