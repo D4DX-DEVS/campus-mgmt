@@ -72,6 +72,7 @@ const updateStaffSchema = Joi.object({
   name: Joi.string().min(2).max(100).optional().trim(),
   category: Joi.string().optional().allow('').trim(),
   designation: Joi.string().optional().trim(),
+  branchId: Joi.string().optional().allow('').trim(),
   department: Joi.string().optional().trim(),
   dateOfJoining: Joi.date().optional(),
   phone: Joi.string().pattern(/^(\+\d{1,4}\d{6,14}|\d{10})$/).optional().messages({
