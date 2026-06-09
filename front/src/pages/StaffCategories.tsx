@@ -164,7 +164,7 @@ const StaffCategories = () => {
       <div className="space-y-6">
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-3xl font-bold">Staff Categories</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Staff Categories</h1>
             <p className="text-muted-foreground mt-1">Manage staff categories like Teaching Staff, Non-Teaching Staff, Drivers, etc.</p>
           </div>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {

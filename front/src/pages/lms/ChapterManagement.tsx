@@ -174,7 +174,7 @@ const ChapterManagement = () => {
             <ArrowLeft className="w-5 h-5" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold">Chapter Management</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Chapter Management</h1>
             {selectedClassName && selectedSubjectName && (
               <p className="text-muted-foreground text-sm mt-0.5">{selectedClassName} — {selectedSubjectName}</p>
             )}

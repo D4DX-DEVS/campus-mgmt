@@ -310,7 +310,7 @@ const MarkEntryPage = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold tracking-tight">MARK ENTRY</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">MARK ENTRY</h1>
 
         {/* Filters */}
         <Card className="print:hidden">

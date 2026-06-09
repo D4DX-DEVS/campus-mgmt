@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -413,11 +414,7 @@ const Staff = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Staff Management</h1>
-            <p className="text-muted-foreground mt-1">Manage staff records and information</p>
-          </div>
+        <PageHeader title="Staff Management" subtitle="Manage staff records and information" icon={UserCog}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
             if (!open) resetForm();
@@ -668,7 +665,7 @@ const Staff = () => {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
         <DataTable
           searchPlaceholder="Search by name, employee ID, or designation..."

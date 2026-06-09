@@ -529,7 +529,7 @@ const OrganizationManagement = () => {
       <div className="space-y-6">
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-3xl font-bold">Organization Management</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Organization Management</h1>
             <p className="text-muted-foreground mt-1">Manage organizations and their settings</p>
           </div>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {

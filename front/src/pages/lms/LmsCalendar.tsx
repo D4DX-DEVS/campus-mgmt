@@ -124,7 +124,7 @@ const LmsCalendar = () => {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-xl font-bold">LMS Calendar</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">LMS Calendar</h1>
             <p className="text-sm text-muted-foreground">View scheduled content and assessments</p>
           </div>
           <Button variant="outline" onClick={() => navigate('/lms/schedule')}>

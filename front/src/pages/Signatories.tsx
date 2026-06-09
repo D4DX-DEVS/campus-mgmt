@@ -8,7 +8,7 @@ export default function Signatories() {
       <MakerThemeSync />
       <div className="font-inter space-y-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Signatories</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Signatories</h1>
           <p className="text-sm text-muted-foreground">
             Manage the principal, class teachers, admin and manager signatures. They are reused
             across every maker tool (certificates, ID cards, letters, progress reports).

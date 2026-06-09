@@ -49,7 +49,7 @@ export default function Communication() {
     <AppLayout>
       <div className="font-inter space-y-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Communication</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Communication</h1>
           <p className="text-sm text-muted-foreground">Send emails and WhatsApp messages to parents and staff.</p>
         </div>
 

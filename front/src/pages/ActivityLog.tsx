@@ -123,7 +123,7 @@ const ActivityLog = () => {
       <div className="space-y-6">
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-3xl font-bold">Activity Log</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Activity Log</h1>
             <p className="text-muted-foreground mt-1">Monitor system activities and user actions</p>
           </div>
           <ExportButton

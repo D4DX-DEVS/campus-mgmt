@@ -53,7 +53,7 @@ const MyAttendance = () => {
     <AppLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold">My Attendance</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Attendance</h1>
           <p className="text-muted-foreground mt-1">
             {att?.className}{att?.section ? ` - ${att.section}` : ''}
           </p>

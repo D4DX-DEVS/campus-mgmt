@@ -79,7 +79,7 @@ export default function HealthRecords() {
     <AppLayout>
       <div className="font-inter space-y-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Health Records</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Health Records</h1>
           <p className="text-sm text-muted-foreground">Student medical profiles and clinic visit log.</p>
         </div>
 

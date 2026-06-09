@@ -75,7 +75,7 @@ export default function Discipline() {
       <div className="font-inter space-y-4">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Discipline & Conduct</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Discipline & Conduct</h1>
             <p className="text-sm text-muted-foreground">Track incidents, warnings, merits and awards.</p>
           </div>
           <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" /> New Record</Button>

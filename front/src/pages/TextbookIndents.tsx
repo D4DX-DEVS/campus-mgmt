@@ -270,7 +270,7 @@ const TextbookIndents = () => {
       <div className="space-y-6">
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-3xl font-bold">Textbook Indents</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Textbook Indents</h1>
             <p className="text-muted-foreground mt-1">Manage textbook issuance and returns</p>
           </div>
           <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>

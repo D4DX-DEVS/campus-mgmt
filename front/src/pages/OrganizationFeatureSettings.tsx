@@ -85,7 +85,7 @@ const OrganizationFeatureSettings = () => {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
               <Settings2 className="h-6 w-6" />
               Organization Feature Settings
             </h1>

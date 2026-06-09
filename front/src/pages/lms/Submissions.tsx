@@ -154,7 +154,7 @@ const Submissions = () => {
             <ArrowLeft className="w-5 h-5" />
           </Button>
           <div>
-            <h1 className="text-xl font-bold">Submissions & Grading</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Submissions & Grading</h1>
             {assessment && (
               <p className="text-sm text-muted-foreground">{assessment.title} • {assessment.totalMarks} marks</p>
             )}

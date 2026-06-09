@@ -107,7 +107,7 @@ export default function TeacherTimetable() {
     <AppLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">My Schedule</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Schedule</h1>
           <p className="text-muted-foreground">
             {scheduleData?.staffName ? `${scheduleData.staffName} — ` : ''}
             Your teaching schedule across all classes

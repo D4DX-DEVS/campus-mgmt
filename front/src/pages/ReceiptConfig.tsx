@@ -332,7 +332,7 @@ const ReceiptConfigPage = () => {
     <AppLayout>
       <div className="space-y-6">
         <div className="mb-6">
-          <h1 className="text-3xl font-bold">Receipt Configuration</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Receipt Configuration</h1>
           <p className="text-muted-foreground mt-1">
             {config 
               ? 'Update your receipt template settings below' 

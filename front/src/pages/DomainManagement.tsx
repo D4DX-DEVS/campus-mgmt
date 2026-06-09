@@ -282,7 +282,7 @@ const DomainManagement = () => {
         <div className="space-y-6">
           <div className="flex justify-between items-center">
             <div>
-              <h1 className="text-2xl font-bold">Domain Management</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">Domain Management</h1>
               <p className="text-sm text-muted-foreground mt-1">
                 Map custom domains or subdomains to {isPlatformAdmin ? 'organizations' : 'your organization'}
               </p>

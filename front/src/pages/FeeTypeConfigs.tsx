@@ -144,7 +144,7 @@ const FeeTypeConfigs = () => {
         {/* Page Header */}
         <div className="flex justify-between items-center flex-wrap gap-3">
           <div>
-            <h1 className="text-3xl font-bold">Fee Types</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Fee Types</h1>
             <p className="text-muted-foreground mt-1">Manage fee categories used in fee structures</p>
           </div>
 

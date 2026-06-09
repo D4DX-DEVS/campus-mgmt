@@ -100,7 +100,6 @@ import {
   ShieldAlert,
   MessageCircle,
   Baby,
-  Library,
 } from 'lucide-react';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -361,9 +360,19 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
     }
   }, [user?.organizationId]);
 
-  // Determine which logo/name to show: 1) domain branding, 2) user's org, 3) default
-  const displayLogo = branding.sidebarLogo || branding.organizationLogo || orgLogo || null;
-  const displayName = branding.resolved ? branding.organizationName : (orgName || 'CampusWise');
+  // Determine which logo/name to show. For a multi-org user the *active* org
+  // (fetched via /organizations/my-organization, which follows org switching)
+  // takes priority so the whole app reflects the org you switched into.
+  const hasMultipleOrgs = organizations.length > 1;
+  const activeOrgNameFromList = organizations.find(
+    (o) => String(o.organizationId) === String(user?.organizationId)
+  )?.name;
+  // For multi-org users, only the active org's own logo is used (no domain fallback),
+  // so switching to an org without a logo shows its name instead of another org's logo.
+  const displayLogo = hasMultipleOrgs
+    ? (orgLogo || null)
+    : (branding.sidebarLogo || branding.organizationLogo || orgLogo || null);
+  const displayName = (hasMultipleOrgs && (orgName || activeOrgNameFromList)) || (branding.resolved ? branding.organizationName : (orgName || 'CampusWise'));
 
   // Cmd+K keyboard shortcut
   useEffect(() => {
@@ -598,6 +607,19 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
     .join('')
     .toUpperCase();
 
+  // The organization currently active in this session (reflects org switching).
+  const activeOrg = organizations.find(
+    (o) => String(o.organizationId) === String(user?.organizationId)
+  );
+  const activeOrgName = activeOrg?.name || orgName || branding.organizationName || user?.name || 'Organization';
+  const orgInitials = activeOrgName
+    .split(' ')
+    .filter(Boolean)
+    .map((s) => s[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       {/* Mobile Menu Button */}
@@ -619,6 +641,8 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
           <div className="border-b border-sidebar-border overflow-hidden h-32 flex items-center justify-center px-4 py-3">
             {displayLogo ? (
               <img src={displayLogo} alt={displayName} className="max-h-full max-w-full object-contain block" />
+            ) : hasMultipleOrgs ? (
+              <span className="text-lg font-bold text-sidebar-foreground text-center leading-tight">{displayName}</span>
             ) : (
               <img src="/logoo.png" alt={displayName} className="max-h-full max-w-full object-contain block" />
             )}
@@ -643,7 +667,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
               {/* PLATFORM ADMIN */}
               {isPlatformAdmin && (
                 <div className="pt-3 border-t border-sidebar-border/20">
-                  <p className="px-3 text-[11px] font-semibold tracking-wide text-sidebar-foreground/70 mb-2">PLATFORM MANAGEMENT</p>
+                  <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">PLATFORM MANAGEMENT</p>
                   {filteredPlatformAdminItems.map(renderNavButton)}
                 </div>
               )}
@@ -651,7 +675,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
               {/* ORG ADMIN (org-level) */}
               {isOrgAdmin && !isInBranchContext && (
                 <div className="pt-3 border-t border-sidebar-border/20">
-                  <p className="px-3 text-[11px] font-semibold tracking-wide text-sidebar-foreground/70 mb-2">ORGANIZATION</p>
+                  <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">ORGANIZATION</p>
                   {filteredOrgAdminItems.map(renderNavButton)}
                 </div>
               )}
@@ -780,33 +804,8 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
 
       {/* Main Content */}
       <main className="flex-1 overflow-auto">
-        {/* Top bar — account, branch switcher, search & notifications */}
+        {/* Top bar — account, search & notifications */}
         <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-2 border-b border-border bg-background/85 px-4 lg:px-8 backdrop-blur">
-          {/* Branch switcher (org_admin only) */}
-          {isOrgAdmin && branches.length > 0 && (
-            <Select
-              value={selectedBranchId || '__all__'}
-              onValueChange={(val) => { switchBranch(val === '__all__' ? null : val); navigate('/dashboard'); }}
-            >
-              <SelectTrigger className="h-9 w-[150px] sm:w-[180px] text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <GitBranch className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
-                  <SelectValue placeholder="All Branches" />
-                </div>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">
-                  <span className="font-semibold">All Branches (Org Level)</span>
-                </SelectItem>
-                {branches.map((b) => (
-                  <SelectItem key={b._id || b.id} value={b._id || b.id || ''}>
-                    {b.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-
           {/* Command (⌘K) search */}
           <Button
             variant="outline"
@@ -822,23 +821,28 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
 
           <NotificationBell />
 
-          {/* User account & logout */}
+          {/* User account, org switcher & logout */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className="flex items-center gap-2 h-9 pl-1.5 pr-2 rounded-md hover:bg-accent/60 transition-colors">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-semibold">
-                  {userInitials}
+                  {isPlatformAdmin ? userInitials : orgInitials}
                 </span>
                 <span className="hidden sm:flex flex-col items-start leading-tight">
-                  <span className="text-xs font-semibold text-foreground max-w-[140px] truncate">{user?.name}</span>
-                  <span className="text-[10px] text-muted-foreground capitalize max-w-[140px] truncate">{effectiveRoleLabel}</span>
+                  <span className="text-xs font-semibold text-foreground max-w-[160px] truncate">
+                    {isPlatformAdmin ? user?.name : activeOrgName}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground capitalize max-w-[160px] truncate">{effectiveRoleLabel}</span>
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuContent align="end" className="w-72">
               <div className="px-2 py-1.5">
-                <p className="text-sm font-semibold text-foreground truncate">{user?.name}</p>
+                {!isPlatformAdmin && (
+                  <p className="text-sm font-semibold text-foreground truncate">{activeOrgName}</p>
+                )}
+                <p className="text-xs text-muted-foreground truncate">{user?.name}</p>
                 <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
                 <p className="text-[11px] text-muted-foreground mt-0.5 capitalize font-medium">{effectiveRoleLabel}</p>
               </div>
@@ -846,19 +850,26 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">
-                    Organization
+                    Switch organization
                   </DropdownMenuLabel>
-                  {organizations.map((org) => (
-                    <DropdownMenuItem
-                      key={org.organizationId}
-                      onClick={() => { if (org.organizationId !== user?.organizationId) switchOrg(org.organizationId); }}
-                      className="cursor-pointer"
-                    >
-                      <Building2 className="mr-2 h-4 w-4 flex-shrink-0" />
-                      <span className="flex-1 truncate">{org.name}</span>
-                      {org.organizationId === user?.organizationId && <Check className="h-4 w-4 flex-shrink-0" />}
-                    </DropdownMenuItem>
-                  ))}
+                  {organizations.map((org) => {
+                    const isActive = String(org.organizationId) === String(user?.organizationId);
+                    return (
+                      <DropdownMenuItem
+                        key={org.organizationId}
+                        onClick={() => { if (!isActive) switchOrg(org.organizationId); }}
+                        className={`cursor-pointer ${isActive ? 'bg-accent/50' : ''}`}
+                      >
+                        {org.logo ? (
+                          <img src={org.logo} alt={org.name} className="mr-2 h-5 w-5 rounded-full object-contain flex-shrink-0" />
+                        ) : (
+                          <Building2 className="mr-2 h-4 w-4 flex-shrink-0" />
+                        )}
+                        <span className="flex-1 truncate">{org.name}</span>
+                        {isActive && <Check className="h-4 w-4 flex-shrink-0 text-primary" />}
+                      </DropdownMenuItem>
+                    );
+                  })}
                 </>
               )}
               <DropdownMenuSeparator />

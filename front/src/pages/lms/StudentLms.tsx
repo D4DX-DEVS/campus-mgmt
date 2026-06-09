@@ -117,7 +117,7 @@ const StudentLms = () => {
     <AppLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-xl font-bold">My Learning</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Learning</h1>
           <p className="text-sm text-muted-foreground">Track your progress across subjects</p>
         </div>
 

@@ -142,7 +142,7 @@ const TeacherAllocations = () => {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold">Teacher Allocations</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Teacher Allocations</h1>
             <p className="text-muted-foreground text-sm">Assign teachers to classes and subjects</p>
           </div>
           <Button onClick={() => { resetForm(); setCreateOpen(true); }}>

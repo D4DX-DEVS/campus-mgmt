@@ -180,7 +180,7 @@ const Designations = () => {
       <div className="space-y-6">
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-3xl font-bold">Designations</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Designations</h1>
             <p className="text-muted-foreground mt-1">Manage staff designations and job titles</p>
           </div>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {

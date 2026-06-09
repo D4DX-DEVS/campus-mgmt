@@ -276,7 +276,7 @@ const ProgressCard = () => {
       `}</style>
 
       <div className="space-y-6 no-print">
-        <h1 className="text-2xl font-bold tracking-tight">PROGRESS CARD</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">PROGRESS CARD</h1>
 
         {/* Filters */}
         <Card>

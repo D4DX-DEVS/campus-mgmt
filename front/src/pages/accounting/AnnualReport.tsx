@@ -248,7 +248,7 @@ export const AnnualReport = () => {
         {/* Header */}
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-3xl font-bold">Annual Finance Report</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Annual Finance Report</h1>
             <p className="text-muted-foreground">Yearly financial performance analysis</p>
           </div>
           <div className="flex gap-2">

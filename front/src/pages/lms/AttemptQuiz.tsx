@@ -208,7 +208,7 @@ const AttemptQuiz = () => {
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-bold truncate">{assessment.title}</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground truncate">{assessment.title}</h1>
             <p className="text-sm text-muted-foreground mt-0.5">
               {questions.length} questions • {assessment.totalMarks} marks
               {assessment.passingMarks > 0 && ` • Pass: ${assessment.passingMarks}`}

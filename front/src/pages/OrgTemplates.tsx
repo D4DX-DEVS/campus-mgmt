@@ -250,7 +250,7 @@ const OrgTemplates = () => {
       <div className="space-y-6">
         {/* Header */}
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2"><School className="w-6 h-6" />Organization Templates</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2"><School className="w-6 h-6" />Organization Templates</h1>
           <p className="text-muted-foreground text-sm mt-1">Define master data at the organization level. Branches can import these templates.</p>
         </div>
 

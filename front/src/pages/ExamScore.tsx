@@ -84,7 +84,7 @@ const ExamScore = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold tracking-tight">EXAM SCORE</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">EXAM SCORE</h1>
 
         <Card>
           <CardContent className="pt-6">

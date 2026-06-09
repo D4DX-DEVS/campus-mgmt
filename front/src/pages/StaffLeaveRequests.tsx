@@ -174,7 +174,7 @@ const StaffLeaveRequests = () => {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold">{isAdmin ? 'Staff Leave Requests' : 'My Leave Requests'}</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">{isAdmin ? 'Staff Leave Requests' : 'My Leave Requests'}</h1>
             <p className="text-muted-foreground text-sm">
               {isAdmin ? 'Manage staff and teacher leave requests' : 'Submit and track your leave requests'}
             </p>

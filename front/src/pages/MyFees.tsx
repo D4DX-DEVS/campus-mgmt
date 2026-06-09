@@ -19,7 +19,7 @@ const MyFees = () => {
     <AppLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold">My Fee Details</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Fee Details</h1>
           <p className="text-muted-foreground mt-1">
             {fees?.studentName} — {fees?.className} — Adm No: {fees?.admissionNo}
           </p>

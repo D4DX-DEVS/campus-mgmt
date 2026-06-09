@@ -266,7 +266,7 @@ const ContentSchedule = () => {
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-xl font-bold">Content Scheduling</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Content Scheduling</h1>
             <p className="text-sm text-muted-foreground">Assign content and assessments to classes with scheduling</p>
           </div>
           <div className="flex gap-2">

@@ -271,7 +271,7 @@ export const DayBook = () => {
         {/* Header */}
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-3xl font-bold">Day Book</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Day Book</h1>
             <p className="text-muted-foreground">Chronological record of all transactions</p>
           </div>
           <div className="flex gap-2">

@@ -151,7 +151,7 @@ const ExpenseCategories = () => {
       <div className="space-y-6">
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-3xl font-bold">Expense Categories</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Expense Categories</h1>
             <p className="text-muted-foreground mt-1">Manage expense categories for better financial tracking</p>
           </div>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {

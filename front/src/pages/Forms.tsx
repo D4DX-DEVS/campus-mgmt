@@ -138,7 +138,7 @@ export default function Forms() {
       <div className="font-inter space-y-4">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Forms & Leads</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Forms & Leads</h1>
             <p className="text-sm text-muted-foreground">
               Build public enquiry / application forms, collect responses and convert them into leads & admissions.
             </p>

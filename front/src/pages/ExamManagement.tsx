@@ -154,7 +154,7 @@ const ExamManagement = () => {
     <AppLayout>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold tracking-tight">MANAGE EXAMS</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">MANAGE EXAMS</h1>
           <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Create Exam</Button>
         </div>
 

@@ -95,7 +95,7 @@ export default function Chat() {
       <div className="font-inter">
         <div className="flex items-center justify-between gap-3 mb-4">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Messages</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Messages</h1>
             <p className="text-sm text-muted-foreground">Chat with staff, teachers, parents and students in your school.</p>
           </div>
           <Button onClick={() => setNewOpen(true)}><Plus className="h-4 w-4 mr-1" /> New chat</Button>

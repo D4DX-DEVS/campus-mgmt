@@ -378,7 +378,7 @@ export default function TimetableManager() {
     <AppLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Timetable Management</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Timetable Management</h1>
           <p className="text-muted-foreground">Assign subjects and teachers to class timetables</p>
         </div>
 

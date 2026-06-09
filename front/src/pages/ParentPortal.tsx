@@ -133,7 +133,7 @@ export default function ParentPortal() {
     <AppLayout>
       <div className="font-inter space-y-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Parent Portal</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Parent Portal</h1>
           <p className="text-sm text-muted-foreground">View your children's attendance, marks, fees and library books.</p>
         </div>
 

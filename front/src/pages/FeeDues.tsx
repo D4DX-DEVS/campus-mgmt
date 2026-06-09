@@ -184,7 +184,7 @@ const FeeDues = () => {
       <div className="space-y-6">
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-3xl font-bold">Fee Dues Report</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Fee Dues Report</h1>
             <p className="text-muted-foreground">Pending and overdue fee payments</p>
           </div>
           <Button onClick={exportToCSV} variant="outline">

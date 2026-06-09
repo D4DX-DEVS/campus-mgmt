@@ -135,7 +135,7 @@ const WhatsNew = () => {
               <Sparkles className="w-5 h-5" />
             </span>
             <div>
-              <h1 className="text-2xl font-bold">What's New</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">What's New</h1>
               <p className="text-sm text-muted-foreground">Product updates and improvements to the platform.</p>
             </div>
           </div>

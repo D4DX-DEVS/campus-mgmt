@@ -66,7 +66,7 @@ const AssessmentResults = () => {
             <ArrowLeft className="w-5 h-5" />
           </Button>
           <div>
-            <h1 className="text-xl font-bold">{assessment.title} — Results</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">{assessment.title} — Results</h1>
             <p className="text-sm text-muted-foreground">Total Marks: {assessment.totalMarks} • Passing: {assessment.passingMarks}</p>
           </div>
         </div>

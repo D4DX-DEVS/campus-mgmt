@@ -145,7 +145,7 @@ const AcademicYearManagement = () => {
     <AppLayout>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold tracking-tight">ACADEMIC YEARS</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">ACADEMIC YEARS</h1>
           <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Add Academic Year</Button>
         </div>
 

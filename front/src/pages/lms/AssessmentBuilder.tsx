@@ -356,7 +356,7 @@ const AssessmentBuilder = () => {
               <ArrowLeft className="w-5 h-5" />
             </Button>
             <div>
-              <h1 className="text-2xl font-bold">{isEditing ? 'Edit Assessment' : 'Create Assessment'}</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">{isEditing ? 'Edit Assessment' : 'Create Assessment'}</h1>
               {totalMarks > 0 && (
                 <p className="text-muted-foreground text-sm">Total: {totalMarks} marks • {questions.length} questions</p>
               )}

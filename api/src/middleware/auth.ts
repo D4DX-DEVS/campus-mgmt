@@ -91,7 +91,11 @@ export const authenticate = async (
         toComparableId(req.query?.organizationId) ||
         toComparableId(req.body?.organizationId);
 
-      if (requestedOrgId && userOrgId && requestedOrgId !== userOrgId) {
+      // Skip org isolation for the switch-org endpoint — its body.organizationId
+      // is the *target* org to switch TO, not a data-access request for another org.
+      const isSwitchOrgRequest = req.path === '/switch-org' || req.originalUrl?.includes('/auth/switch-org');
+
+      if (!isSwitchOrgRequest && requestedOrgId && userOrgId && requestedOrgId !== userOrgId) {
         res.status(403).json({
           success: false,
           message: 'You do not have permission to access another organization\'s data.'

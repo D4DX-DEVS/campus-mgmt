@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
@@ -13,7 +14,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { PromoteStudentsDialog } from '@/components/students/PromoteStudentsDialog';
 import { TransferCertificateDialog } from '@/components/students/TransferCertificateDialog';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Search, Edit, Trash2, UserCircle, Loader2, ArrowUpCircle, FileText, MoreHorizontal, Ban, CheckCircle } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, UserCircle, Loader2, ArrowUpCircle, FileText, MoreHorizontal, Ban, CheckCircle, Users } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useStudents, useCreateStudent, useUpdateStudent, useDeleteStudent } from '@/hooks/useStudents';
@@ -537,11 +538,7 @@ const Students = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Students Management</h1>
-            <p className="text-muted-foreground mt-1">Manage student records and information</p>
-          </div>
+        <PageHeader title="Students Management" subtitle="Manage student records and information" icon={Users}>
           <div className="flex gap-2">
             {selectedStudents.length > 0 && (
               <Button 
@@ -859,7 +856,7 @@ const Students = () => {
             </DialogContent>
           </Dialog>
         </div>
-      </div>
+        </PageHeader>
 
       <DataTable
           searchPlaceholder="Search by name, admission no, or guardian name..."

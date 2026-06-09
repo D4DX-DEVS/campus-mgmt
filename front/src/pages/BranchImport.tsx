@@ -208,7 +208,7 @@ const BranchImport = () => {
             <ArrowLeft className="w-5 h-5" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
               <Download className="w-6 h-6" />
               Import to Branch
             </h1>

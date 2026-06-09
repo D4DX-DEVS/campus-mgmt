@@ -17,7 +17,7 @@ const MyMarks = () => {
     <AppLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold">My Marks & Grades</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Marks & Grades</h1>
           <p className="text-muted-foreground mt-1">View your exam results</p>
         </div>
 

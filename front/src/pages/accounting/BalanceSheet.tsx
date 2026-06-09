@@ -180,7 +180,7 @@ export const BalanceSheet = () => {
         {/* Header */}
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-3xl font-bold">Balance Sheet</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Balance Sheet</h1>
             <p className="text-muted-foreground">Financial position statement</p>
           </div>
           <div className="flex gap-2">

@@ -180,7 +180,7 @@ export default function Library() {
       <div className="font-inter space-y-4">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Library</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Library</h1>
             <p className="text-sm text-muted-foreground">Manage the book catalogue, issue & return, and borrowing history.</p>
           </div>
           <div className="flex gap-2">

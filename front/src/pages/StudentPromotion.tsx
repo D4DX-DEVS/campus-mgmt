@@ -278,7 +278,7 @@ const StudentPromotion = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold tracking-tight">STUDENT PROMOTION</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">STUDENT PROMOTION</h1>
 
         {/* Filters */}
         <Card>

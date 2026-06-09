@@ -125,7 +125,7 @@ const Help = () => {
             <>
               <div className="flex items-center gap-3 mb-2">
                 <CircleHelp className="w-8 h-8 text-primary" />
-                <h1 className="text-3xl font-bold tracking-tight">Help Center</h1>
+                <h1 className="text-2xl font-bold tracking-tight text-foreground">Help Center</h1>
               </div>
               <p className="text-muted-foreground text-lg">
                 Find guides & how-to articles for every feature in CampusWise
@@ -135,13 +135,13 @@ const Help = () => {
 
           {view === 'category' && selectedCategory && (
             <>
-              <h1 className="text-3xl font-bold tracking-tight">{selectedCategory.name}</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">{selectedCategory.name}</h1>
               <p className="text-muted-foreground mt-1">{selectedCategory.description}</p>
             </>
           )}
 
           {view === 'article' && article && (
-            <h1 className="text-3xl font-bold tracking-tight">{article.title}</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">{article.title}</h1>
           )}
         </div>
 

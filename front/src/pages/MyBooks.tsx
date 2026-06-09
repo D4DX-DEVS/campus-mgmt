@@ -26,7 +26,7 @@ const MyBooks = () => {
     <AppLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold">My Library Books</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Library Books</h1>
           <p className="text-muted-foreground mt-1">Books you have borrowed and your reading history.</p>
         </div>
 

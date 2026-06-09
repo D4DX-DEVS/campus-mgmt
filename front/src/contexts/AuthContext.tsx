@@ -124,12 +124,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const switchOrg = async (organizationId: string): Promise<boolean> => {
     try {
-      if (user?.organizationId === organizationId) return true;
+      if (user?.organizationId === organizationId) {
+        window.location.href = '/dashboard';
+        return true;
+      }
       setIsLoading(true);
       const result = await authService.switchOrg(organizationId);
       setUser(result.user);
-      // Reload so all org-scoped data/contexts re-initialise with the new token
-      window.location.reload();
+      // Hard-navigate to dashboard so all org-scoped contexts re-initialise with the new token
+      window.location.href = '/dashboard';
       return true;
     } catch (error: any) {
       console.error('Switch org error:', error);

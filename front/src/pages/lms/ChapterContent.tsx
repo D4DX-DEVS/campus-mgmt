@@ -261,7 +261,7 @@ const ChapterContent = () => {
             <ArrowLeft className="w-5 h-5" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold">Chapter Content</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Chapter Content</h1>
             <p className="text-muted-foreground text-sm mt-0.5">{chapterName}</p>
           </div>
         </div>

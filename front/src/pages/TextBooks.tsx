@@ -195,7 +195,7 @@ const TextBooks = () => {
       <div className="space-y-6">
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-3xl font-bold">Text Book Inventory</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Text Book Inventory</h1>
             <p className="text-muted-foreground mt-1">Manage text book inventory and issuance</p>
           </div>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
