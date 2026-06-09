@@ -184,10 +184,10 @@ const Staff = () => {
       return;
     }
 
-    if (isAdminRole && !editingStaff && !formData.branchId) {
+    if (isAdminRole && !formData.branchId) {
       toast({
         title: 'Branch Required',
-        description: 'Please select a branch before creating a staff member.',
+        description: 'Please select a branch for this staff member.',
         variant: 'destructive',
       });
       return;
@@ -438,7 +438,7 @@ const Staff = () => {
                 </DialogDescription>
               </DialogHeader>
               <form onSubmit={handleSubmit} className="space-y-4">
-                {isAdminRole && !editingStaff && (
+                {isAdminRole && (
                   <div className="space-y-2">
                     <Label htmlFor="branchId">Branch *</Label>
                     <Select
