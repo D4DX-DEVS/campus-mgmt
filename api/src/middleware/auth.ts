@@ -77,10 +77,18 @@ export const authenticate = async (
         });
         return;
       }
+      // Preserve the user's true home organization before overwriting the active
+      // org context, so org-access helpers can still resolve every accessible org
+      // (the home org + memberships) even while a different org is active.
+      (req.user as any).__homeOrgId = req.user.organizationId
+        ? String(req.user.organizationId)
+        : undefined;
       req.user.organizationId = context.organizationId as any;
       req.user.role = context.role;
       req.user.branchId = context.branchId as any;
       req.user.permissions = context.permissions as any;
+      (req.user as any).roleId = context.roleId;
+      (req.user as any).roleName = context.roleName;
     }
 
     // Enforce organization-level isolation 

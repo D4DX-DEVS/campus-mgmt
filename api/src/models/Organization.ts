@@ -38,6 +38,19 @@ export interface IOrganization extends Document {
   // Public website access
   websiteEnabled?: boolean;  // is the public website turned on for this org
   publicApiKey?: string;     // server-to-server key for non-SSR/3rd-party public clients
+  // Online payments (Razorpay / Stripe)
+  paymentGateway?: {
+    provider?: 'razorpay' | 'stripe';
+    enabled?: boolean;             // master switch for online fee payments
+    publicPaymentsEnabled?: boolean; // allow paying via the public website
+    keyId?: string;                // Razorpay key id / Stripe publishable key
+    keySecret?: string;            // encrypted at rest (secretVault) — never exposed
+    webhookSecret?: string;        // encrypted at rest — set by automatic webhook setup
+    webhookId?: string;            // gateway-side webhook id (for re-configuration)
+    webhookConfigured?: boolean;   // true once the webhook is registered with the gateway
+    receiptNotifyEmail?: boolean;  // send fee receipt by email after online payment
+    receiptNotifyWhatsApp?: boolean; // send fee receipt by WhatsApp after online payment
+  };
   // Business settings (defaults for all branches)
   taxId?: string;          // GST / Tax Registration Number
   taxLabel?: string;       // Label for the tax field (e.g. "GST", "VAT", "TRN")
@@ -138,6 +151,19 @@ const OrganizationSchema = new Schema<IOrganization>(
     // Public website access
     websiteEnabled: { type: Boolean, default: false },
     publicApiKey: { type: String, trim: true, index: true },
+    // Online payments (Razorpay / Stripe)
+    paymentGateway: {
+      provider: { type: String, enum: ['razorpay', 'stripe'], default: 'razorpay' },
+      enabled: { type: Boolean, default: false },
+      publicPaymentsEnabled: { type: Boolean, default: false },
+      keyId: { type: String, trim: true },
+      keySecret: { type: String, trim: true, select: false },
+      webhookSecret: { type: String, trim: true, select: false },
+      webhookId: { type: String, trim: true },
+      webhookConfigured: { type: Boolean, default: false },
+      receiptNotifyEmail: { type: Boolean, default: true },
+      receiptNotifyWhatsApp: { type: Boolean, default: true }
+    },
     status: {
       type: String,
       enum: ['active', 'inactive'],

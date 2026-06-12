@@ -9,6 +9,7 @@ import { DataTable } from '@/components/ui/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Plus, Pencil, Trash2, BookOpen } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { subjectApi, Subject } from '@/services/subjectService';
 import { classesApi, Class } from '@/services/classes';
@@ -164,10 +165,9 @@ const SubjectManagement = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">SUBJECTS</h1>
+        <PageHeader title="Subjects" subtitle="Manage subjects and class assignments" icon={BookOpen}>
           <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Add Subject</Button>
-        </div>
+        </PageHeader>
 
         <DataTable
           searchPlaceholder="Search subjects..."

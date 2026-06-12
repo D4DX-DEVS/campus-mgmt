@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { featureService } from '@/services/featureService';
 import { FeatureKey, FeatureRegistryItem, ALL_FEATURE_KEYS } from '@/types';
 import { Loader2, Settings2, Building2, Save } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { apiClient } from '@/lib/api';
 
 const OrganizationFeatureSettings = () => {
@@ -83,17 +84,11 @@ const OrganizationFeatureSettings = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-              <Settings2 className="h-6 w-6" />
-              Organization Feature Settings
-            </h1>
-            <p className="text-muted-foreground mt-1">
-              Control which features/modules are available to each organization
-            </p>
-          </div>
-        </div>
+        <PageHeader
+          title="Organization Feature Settings"
+          subtitle="Control which features/modules are available to each organization"
+          icon={Settings2}
+        />
 
         {/* Organization Selector */}
         <Card>

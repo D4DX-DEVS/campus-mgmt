@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CalendarCheck, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { studentPortalApi } from '@/services/studentPortalService';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -52,12 +53,11 @@ const MyAttendance = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Attendance</h1>
-          <p className="text-muted-foreground mt-1">
-            {att?.className}{att?.section ? ` - ${att.section}` : ''}
-          </p>
-        </div>
+        <PageHeader
+          title="My Attendance"
+          subtitle={`${att?.className || ''}${att?.section ? ` - ${att.section}` : ''}`}
+          icon={CalendarCheck}
+        />
 
         {/* Month Navigator */}
         <div className="flex items-center gap-4">

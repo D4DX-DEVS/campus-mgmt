@@ -22,6 +22,9 @@ export type {
   ISharedWebsiteTestimonial,
 } from './models/WebsiteSections';
 
+export { WebsitePage } from './models/WebsitePage';
+export type { ISharedWebsitePage } from './models/WebsitePage';
+
 export { ContactMessage } from './models/ContactMessage';
 export type { ISharedContactMessage } from './models/ContactMessage';
 

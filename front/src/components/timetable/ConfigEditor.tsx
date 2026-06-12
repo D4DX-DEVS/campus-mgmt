@@ -36,7 +36,7 @@ export function ConfigEditor({
         {
           dayOfWeek: day,
           slots: [
-            { slotNumber: 1, type: 'period', label: 'Period 1', startTime: '08:30', endTime: '09:15' },
+            { slotNumber: 1, type: 'period' as const, label: 'Period 1', startTime: '08:30', endTime: '09:15' },
           ],
         },
       ].sort((a, b) => a.dayOfWeek - b.dayOfWeek));

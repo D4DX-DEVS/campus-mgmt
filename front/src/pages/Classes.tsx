@@ -9,11 +9,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DataTable } from '@/components/ui/data-table';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { Plus, Search, Edit, Trash2, GraduationCap, Loader2, AlertCircle } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useClasses, useCreateClass, useUpdateClass, useDeleteClass } from '@/hooks/useClasses';
 import { useBranches } from '@/hooks/useBranches';
 import { useAcademicYears } from '@/hooks/useAcademicYears';
+import { userHasModulePermission } from '@/utils/accessControl';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
 
@@ -51,15 +53,11 @@ const Classes = () => {
     return branch ? branch.name : '';
   };
   
-  // Check if user has classes read permission
-  const hasClassesReadPermission = user?.permissions?.some(
-    p => p.module === 'classes' && p.actions.includes('read')
-  );
+  // Check if user has classes read permission (admins bypass)
+  const hasClassesReadPermission = userHasModulePermission(user, 'classes', 'read');
 
-  // Check if user has classes create permission
-  const hasClassesCreatePermission = user?.permissions?.some(
-    p => p.module === 'classes' && p.actions.includes('create')
-  );
+  // Check if user has classes create permission (admins bypass)
+  const hasClassesCreatePermission = userHasModulePermission(user, 'classes', 'create');
 
   // API hooks
   const { data: classesResponse, isLoading, error } = useClasses({
@@ -194,11 +192,7 @@ const Classes = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Classes Management</h1>
-            <p className="text-muted-foreground mt-1">Manage class structures and academic years</p>
-          </div>
+        <PageHeader title="Classes Management" subtitle="Manage class structures and academic years" icon={GraduationCap}>
           {hasClassesCreatePermission && (
             <Dialog open={isDialogOpen} onOpenChange={(open) => {
               setIsDialogOpen(open);
@@ -318,7 +312,7 @@ const Classes = () => {
             </DialogContent>
           </Dialog>
           )}
-        </div>
+        </PageHeader>
 
         <Card>
           <CardHeader>

@@ -1,5 +1,6 @@
 import { OrgMembership } from '../models/OrgMembership';
 import { Organization } from '../models/Organization';
+import { Role } from '../models/Role';
 import { IUser, IPermission, UserRole } from '../types';
 
 export interface AccessibleOrg {
@@ -22,7 +23,10 @@ const toId = (v: any): string | undefined => (v ? String(v) : undefined);
 export async function getAccessibleOrgs(user: IUser): Promise<AccessibleOrg[]> {
   if (user.role === 'platform_admin') return [];
 
-  const homeOrgId = toId(user.organizationId);
+  // Use the user's *true* home org. When a different org is active, the auth
+  // middleware overwrites user.organizationId, so fall back to the preserved
+  // __homeOrgId to keep the home org in the accessible list.
+  const homeOrgId = (user as any).__homeOrgId ?? toId(user.organizationId);
   const memberships = await OrgMembership.find({ userId: user._id, status: 'active' }).lean();
 
   const orgIds = new Set<string>();
@@ -63,8 +67,35 @@ export async function getAccessibleOrgs(user: IUser): Promise<AccessibleOrg[]> {
 export interface ActiveContext {
   organizationId?: string;
   role: UserRole;
+  roleId?: string;
+  roleName?: string;
   branchId?: string;
   permissions: IPermission[];
+}
+
+/**
+ * If a dynamic Role is assigned (roleId), resolve baseRole + permissions from
+ * the Role document so edits to a role apply instantly to all assigned users.
+ * Falls back to the stored snapshot when the role is missing/inactive.
+ */
+async function applyDynamicRole(
+  context: ActiveContext,
+  roleId?: string | null
+): Promise<ActiveContext> {
+  if (!roleId) return context;
+  try {
+    const roleDoc = await Role.findById(roleId).lean();
+    if (!roleDoc || roleDoc.status !== 'active') return context;
+    return {
+      ...context,
+      role: roleDoc.baseRole as UserRole,
+      roleId: String(roleDoc._id),
+      roleName: roleDoc.name,
+      permissions: (roleDoc.permissions as IPermission[]) || [],
+    };
+  } catch {
+    return context;
+  }
 }
 
 /**
@@ -77,16 +108,19 @@ export async function resolveActiveContext(
   user: IUser,
   activeOrgId?: string
 ): Promise<ActiveContext | null> {
-  const homeOrgId = toId(user.organizationId);
+  const homeOrgId = (user as any).__homeOrgId ?? toId(user.organizationId);
 
   // No requested org, or it matches the home org -> use the user document as-is.
   if (!activeOrgId || activeOrgId === homeOrgId) {
-    return {
-      organizationId: homeOrgId,
-      role: user.role,
-      branchId: toId(user.branchId),
-      permissions: user.permissions || [],
-    };
+    return applyDynamicRole(
+      {
+        organizationId: homeOrgId,
+        role: user.role,
+        branchId: toId(user.branchId),
+        permissions: user.permissions || [],
+      },
+      (user as any).roleId ? String((user as any).roleId) : undefined
+    );
   }
 
   // Requested a different org -> must have an active membership.
@@ -98,10 +132,13 @@ export async function resolveActiveContext(
 
   if (!membership) return null;
 
-  return {
-    organizationId: toId(membership.organizationId),
-    role: (membership.role as UserRole) || user.role,
-    branchId: toId(membership.branchId),
-    permissions: (membership.permissions as IPermission[]) || [],
-  };
+  return applyDynamicRole(
+    {
+      organizationId: toId(membership.organizationId),
+      role: (membership.role as UserRole) || user.role,
+      branchId: toId(membership.branchId),
+      permissions: (membership.permissions as IPermission[]) || [],
+    },
+    membership.roleId ? String(membership.roleId) : undefined
+  );
 }

@@ -40,7 +40,7 @@ const queryDesignationsSchema = Joi.object({
 // @desc    Get all designations
 // @route   GET /api/designations
 // @access  Private
-router.get('/', checkPermission('staff', 'read'), validateQuery(queryDesignationsSchema), async (req: AuthenticatedRequest, res) => {
+router.get('/', checkPermission('designations', 'read'), validateQuery(queryDesignationsSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const {
       page = 1,
@@ -106,7 +106,7 @@ router.get('/', checkPermission('staff', 'read'), validateQuery(queryDesignation
 // @desc    Create new designation
 // @route   POST /api/designations
 // @access  Private
-router.post('/', checkPermission('staff', 'create'), validate(createDesignationSchema), async (req: AuthenticatedRequest, res) => {
+router.post('/', checkPermission('designations', 'create'), validate(createDesignationSchema), async (req: AuthenticatedRequest, res) => {
   try {
     // Debug logging
     
@@ -177,7 +177,7 @@ router.post('/', checkPermission('staff', 'create'), validate(createDesignationS
 // @desc    Update designation
 // @route   PUT /api/designations/:id
 // @access  Private
-router.put('/:id', checkPermission('staff', 'update'), validate(updateDesignationSchema), async (req: AuthenticatedRequest, res) => {
+router.put('/:id', checkPermission('designations', 'update'), validate(updateDesignationSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = { _id: req.params.id };
 
@@ -230,7 +230,7 @@ router.put('/:id', checkPermission('staff', 'update'), validate(updateDesignatio
 // @desc    Delete designation
 // @route   DELETE /api/designations/:id
 // @access  Private
-router.delete('/:id', checkPermission('staff', 'delete'), async (req: AuthenticatedRequest, res) => {
+router.delete('/:id', checkPermission('designations', 'delete'), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = { _id: req.params.id };
 

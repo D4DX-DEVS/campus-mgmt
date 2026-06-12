@@ -50,6 +50,7 @@ const MODULE_TO_FEATURE: Record<string, FeatureKey> = {
   // ── Communication & Engagement ──
   communication: 'communication',
   chat: 'chat',
+  ai: 'ai',
 };
 
 interface FeatureContextType {

@@ -6,6 +6,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
+import { getNextNumber } from '../utils/sequence';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 
@@ -268,8 +269,8 @@ router.post('/', checkPermission('expenses', 'create'), validate(createExpenseSc
       // Don't fail the request, just log it - category validation is now dynamic
     }
 
-    // Generate voucher number
-    const voucherNo = `VCH${Date.now()}`;
+    // Generate sequential voucher number (per branch, per fiscal year)
+    const voucherNo = await getNextNumber('VCH', orgBranch.branchId?.toString(), req.body.date ? new Date(req.body.date) : new Date());
 
     // Create expense
     const expenseData = {
@@ -291,7 +292,7 @@ router.post('/', checkPermission('expenses', 'create'), validate(createExpenseSc
       userRole: req.user!.role,
       action: 'CREATE',
       module: 'Expenses',
-      details: `Created expense: ${expense.description} - BHD ${expense.amount} (${expense.voucherNo})`,
+      details: `Created expense: ${expense.description} - ${expense.amount} (${expense.voucherNo})`,
       ipAddress: req.ip,
       branchId: expense.branchId
     });
@@ -365,7 +366,7 @@ router.put('/:id', checkPermission('expenses', 'update'), validate(updateExpense
       userRole: req.user!.role,
       action: 'UPDATE',
       module: 'Expenses',
-      details: `Updated expense: ${expense.description} - BHD ${expense.amount} (${expense.voucherNo})`,
+      details: `Updated expense: ${expense.description} - ${expense.amount} (${expense.voucherNo})`,
       ipAddress: req.ip,
       branchId: expense.branchId
     });
@@ -414,7 +415,7 @@ router.delete('/:id', checkPermission('expenses', 'delete'), async (req: Authent
       userRole: req.user!.role,
       action: 'DELETE',
       module: 'Expenses',
-      details: `Deleted expense: ${expense.description} - BHD ${expense.amount} (${expense.voucherNo})`,
+      details: `Deleted expense: ${expense.description} - ${expense.amount} (${expense.voucherNo})`,
       ipAddress: req.ip,
       branchId: expense.branchId
     });

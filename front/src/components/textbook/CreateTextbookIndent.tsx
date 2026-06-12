@@ -20,6 +20,7 @@ import {
 import { useStudents } from '@/hooks/useStudents';
 import { useTextbooks } from '@/hooks/useTextbooks';
 import { useCreateTextbookIndent } from '@/hooks/useTextbookIndents';
+import { useCurrency } from '@/hooks/useCurrency';
 import { CreateTextbookIndentData } from '@/types/textbookIndent';
 
 interface CreateTextbookIndentProps {
@@ -39,6 +40,7 @@ interface SelectedTextbook {
 }
 
 export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookIndentProps) => {
+  const { formatCurrency } = useCurrency();
   const [selectedStudentId, setSelectedStudentId] = useState('');
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
   const [selectedTextbooks, setSelectedTextbooks] = useState<SelectedTextbook[]>([]);
@@ -239,7 +241,7 @@ export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookInde
                     <div className="flex-1">
                       <div className="font-medium">{textbook.title}</div>
                       <div className="text-sm text-gray-600">
-                        {textbook.bookCode} • {textbook.subject} • BHD {textbook.price.toFixed(3)}
+                        {textbook.bookCode} • {textbook.subject} • {formatCurrency(textbook.price)}
                       </div>
                       <div className="text-xs text-gray-500">
                         Available: {textbook.available} • Publisher: {textbook.publisher}
@@ -269,7 +271,7 @@ export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookInde
                     <div className="flex-1">
                       <div className="font-medium">{book.title}</div>
                       <div className="text-sm text-gray-600">
-                        {book.bookCode} • {book.subject} • BHD {book.price.toFixed(3)} each
+                        {book.bookCode} • {book.subject} • {formatCurrency(book.price)} each
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -375,17 +377,17 @@ export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookInde
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span>Total Amount:</span>
-                  <span className="font-medium">BHD {totalAmount.toFixed(3)}</span>
+                  <span className="font-medium">{formatCurrency(totalAmount)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Paid Amount:</span>
-                  <span className="font-medium text-green-600">BHD {paidAmountNum.toFixed(3)}</span>
+                  <span className="font-medium text-green-600">{formatCurrency(paidAmountNum)}</span>
                 </div>
                 <Separator />
                 <div className="flex justify-between font-medium">
                   <span>Balance Amount:</span>
                   <span className={balanceAmount > 0 ? 'text-red-600' : 'text-green-600'}>
-                    BHD {balanceAmount.toFixed(3)}
+                    {formatCurrency(balanceAmount)}
                   </span>
                 </div>
               </div>

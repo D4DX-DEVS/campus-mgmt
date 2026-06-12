@@ -80,11 +80,27 @@ router.post('/login', validate(loginSchema), async (req, res) => {
     // Organizations this account can access (home org + memberships)
     const organizations = await getAccessibleOrgs(user);
 
+    // Resolve dynamic role (roleId → Role doc) so login reflects the latest
+    // role permissions, same as the per-request auth middleware.
+    let effectiveRole = user.role;
+    let effectivePermissions = user.permissions;
+    let effectiveRoleId: string | undefined;
+    let effectiveRoleName: string | undefined;
+    if (user.role !== 'platform_admin') {
+      const context = await resolveActiveContext(user);
+      if (context) {
+        effectiveRole = context.role;
+        effectivePermissions = context.permissions as any;
+        effectiveRoleId = context.roleId;
+        effectiveRoleName = context.roleName;
+      }
+    }
+
     // Log activity
     await ActivityLog.create({
       userId: user._id,
       userName: user.name,
-      userRole: user.role,
+      userRole: effectiveRole,
       action: 'LOGIN',
       module: 'Authentication',
       details: 'User logged in successfully',
@@ -103,11 +119,13 @@ router.post('/login', validate(loginSchema), async (req, res) => {
           name: user.name,
           email: user.email,
           mobile: user.mobile,
-          role: user.role,
+          role: effectiveRole,
+          roleId: effectiveRoleId,
+          roleName: effectiveRoleName,
           organizationId: user.organizationId,
           branchId: user.branchId,
           studentId: (user as any).studentId || undefined,
-          permissions: user.permissions,
+          permissions: effectivePermissions,
           status: user.status,
           lastLogin: user.lastLogin
         },
@@ -384,11 +402,18 @@ router.post('/register', authenticate, authorize('platform_admin', 'org_admin'),
 // @access  Private
 router.get('/profile', authenticate, async (req: AuthenticatedRequest, res) => {
   try {
+    const userJson: any =
+      typeof (req.user as any)?.toJSON === 'function' ? (req.user as any).toJSON() : { ...(req.user as any) };
+    // Dynamic-role fields are set by the auth middleware but are not schema
+    // fields, so re-attach them after toJSON().
+    userJson.roleId = (req.user as any)?.roleId ?? userJson.roleId ?? null;
+    userJson.roleName = (req.user as any)?.roleName;
+
     const response: ApiResponse = {
       success: true,
       message: 'Profile retrieved successfully',
       data: {
-        user: req.user
+        user: userJson
       }
     };
 
@@ -584,6 +609,8 @@ router.post('/switch-org', authenticate, async (req: AuthenticatedRequest, res) 
           email: user.email,
           mobile: user.mobile,
           role: context.role,
+          roleId: context.roleId,
+          roleName: context.roleName,
           organizationId: context.organizationId,
           branchId: context.branchId,
           permissions: context.permissions,

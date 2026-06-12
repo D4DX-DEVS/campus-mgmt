@@ -1,10 +1,18 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, DollarSign, Receipt, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Loader2, DollarSign, Receipt, AlertCircle, CheckCircle2, CreditCard, TicketPercent } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { studentPortalApi } from '@/services/studentPortalService';
+import { paymentService, openRazorpayCheckout } from '@/services/paymentService';
 import { useCurrency } from '@/hooks/useCurrency';
+import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/contexts/AuthContext';
 
 const MyFees = () => {
   const { data, isLoading } = useQuery({
@@ -12,18 +20,169 @@ const MyFees = () => {
     queryFn: () => studentPortalApi.getMyFees(),
   });
   const { formatCurrency } = useCurrency();
+  const { toast } = useToast();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [couponCode, setCouponCode] = useState('');
+  const [couponPreview, setCouponPreview] = useState<{ couponDiscount: number; totalAmount: number } | null>(null);
+  const [isPaying, setIsPaying] = useState(false);
+  const [isCheckingCoupon, setIsCheckingCoupon] = useState(false);
+
+  const { data: configResponse } = useQuery({
+    queryKey: ['payment-config'],
+    queryFn: () => paymentService.getConfig(),
+  });
+  const paymentsEnabled = Boolean(configResponse?.data?.enabled);
+
+  // Returning from Stripe Checkout: ?pay_session=cs_... → verify and show the receipt.
+  const stripeVerifyDone = useRef(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = params.get('pay_session');
+    const cancelled = params.get('pay_cancelled');
+    if (!sessionId && !cancelled) return;
+    window.history.replaceState({}, '', window.location.pathname);
+    if (cancelled) {
+      toast({ title: 'Payment cancelled', description: 'The payment was not completed.', variant: 'destructive' });
+      return;
+    }
+    if (stripeVerifyDone.current) return;
+    stripeVerifyDone.current = true;
+    (async () => {
+      try {
+        const verifyResponse = await paymentService.verify({ gatewayOrderId: sessionId! });
+        toast({
+          title: 'Payment successful',
+          description: `Receipt ${verifyResponse.data?.receiptNo || ''} has been generated.`,
+        });
+        queryClient.invalidateQueries({ queryKey: ['my-fees'] });
+      } catch (error: any) {
+        toast({
+          title: 'Verification failed',
+          description: error.response?.data?.message || 'Please contact the office with your payment reference.',
+          variant: 'destructive',
+        });
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const fees = data?.data;
+
+  // Fee structures not covered by a non-cancelled payment
+  const unpaidStructures = useMemo(() => {
+    if (!fees) return [] as any[];
+    const paidStructureIds = new Set<string>();
+    for (const payment of fees.payments || []) {
+      if (payment.status === 'cancelled') continue;
+      for (const item of payment.feeItems || []) {
+        if (item.feeStructureId) paidStructureIds.add(String(item.feeStructureId));
+      }
+    }
+    return (fees.feeStructures || []).filter((fs: any) => !paidStructureIds.has(String(fs._id)));
+  }, [fees]);
+
+  const selectedStructures = unpaidStructures.filter((fs: any) => selectedIds.includes(fs._id));
+  const selectionSubtotal = selectedStructures.reduce((sum: number, fs: any) => sum + (fs.amount || 0), 0);
+
+  const toggleSelection = (id: string) => {
+    setCouponPreview(null);
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleApplyCoupon = async () => {
+    if (!couponCode.trim() || selectedIds.length === 0) return;
+    setIsCheckingCoupon(true);
+    try {
+      const response = await paymentService.validateCoupon({
+        feeStructureIds: selectedIds,
+        couponCode: couponCode.trim(),
+      });
+      if (response.data) {
+        setCouponPreview({ couponDiscount: response.data.couponDiscount, totalAmount: response.data.totalAmount });
+        toast({ title: 'Coupon applied', description: `Discount: ${formatCurrency(response.data.couponDiscount)}` });
+      }
+    } catch (error: any) {
+      setCouponPreview(null);
+      toast({
+        title: 'Coupon not applied',
+        description: error.response?.data?.message || 'This coupon could not be applied.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsCheckingCoupon(false);
+    }
+  };
+
+  const handlePayOnline = async () => {
+    if (selectedIds.length === 0) {
+      toast({ title: 'Select fees', description: 'Please select at least one fee to pay.', variant: 'destructive' });
+      return;
+    }
+    setIsPaying(true);
+    try {
+      const orderResponse = await paymentService.createOrder({
+        feeStructureIds: selectedIds,
+        couponCode: couponPreview ? couponCode.trim() : undefined,
+        returnUrl: `${window.location.origin}${window.location.pathname}`,
+      });
+      const order = orderResponse.data;
+      if (!order) throw new Error(orderResponse.message || 'Could not start the payment.');
+
+      if (order.provider === 'stripe') {
+        if (!order.checkoutUrl) throw new Error('Could not start the card payment. Please try again.');
+        window.location.assign(order.checkoutUrl);
+        return; // verification happens after the redirect back
+      }
+
+      await openRazorpayCheckout({
+        order,
+        name: 'Fee Payment',
+        description: `${selectedStructures.length} fee item(s)`,
+        prefill: { name: user?.name, email: (user as any)?.email },
+        onSuccess: async (payload) => {
+          try {
+            const verifyResponse = await paymentService.verify(payload);
+            toast({
+              title: 'Payment successful',
+              description: `Receipt ${verifyResponse.data?.receiptNo || ''} has been generated.`,
+            });
+            setSelectedIds([]);
+            setCouponCode('');
+            setCouponPreview(null);
+            queryClient.invalidateQueries({ queryKey: ['my-fees'] });
+          } catch (error: any) {
+            toast({
+              title: 'Verification failed',
+              description: error.response?.data?.message || 'Please contact the office with your payment reference.',
+              variant: 'destructive',
+            });
+          } finally {
+            setIsPaying(false);
+          }
+        },
+        onDismiss: () => setIsPaying(false),
+      });
+    } catch (error: any) {
+      setIsPaying(false);
+      toast({
+        title: 'Payment failed to start',
+        description: error.response?.data?.message || error.message || 'Please try again.',
+        variant: 'destructive',
+      });
+    }
+  };
 
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Fee Details</h1>
-          <p className="text-muted-foreground mt-1">
-            {fees?.studentName} — {fees?.className} — Adm No: {fees?.admissionNo}
-          </p>
-        </div>
+        <PageHeader
+          title="My Fee Details"
+          subtitle={`${fees?.studentName || ''} — ${fees?.className || ''} — Adm No: ${fees?.admissionNo || ''}`}
+          icon={Receipt}
+        />
 
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
@@ -79,6 +238,92 @@ const MyFees = () => {
                 </CardContent>
               </Card>
             </div>
+
+            {/* Pay Online */}
+            {paymentsEnabled && unpaidStructures.length > 0 && (
+              <Card className="border-primary/30">
+                <CardHeader>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <CreditCard className="w-4 h-4 text-primary" />
+                    Pay Online
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="space-y-2">
+                    {unpaidStructures.map((fs: any) => (
+                      <label
+                        key={fs._id}
+                        className="flex items-center justify-between gap-3 rounded-lg border p-3 cursor-pointer hover:bg-muted/50 transition-colors"
+                      >
+                        <div className="flex items-center gap-3">
+                          <Checkbox
+                            checked={selectedIds.includes(fs._id)}
+                            onCheckedChange={() => toggleSelection(fs._id)}
+                          />
+                          <div>
+                            <p className="text-sm font-medium">{fs.title}</p>
+                            <p className="text-xs text-muted-foreground">{fs.feeTypeName}</p>
+                          </div>
+                        </div>
+                        <span className="text-sm font-semibold">{formatCurrency(fs.amount)}</span>
+                      </label>
+                    ))}
+                  </div>
+
+                  {selectedIds.length > 0 && (
+                    <>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <div className="relative flex-1">
+                          <TicketPercent className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                          <Input
+                            placeholder="Coupon code (optional)"
+                            value={couponCode}
+                            onChange={(e) => {
+                              setCouponCode(e.target.value.toUpperCase());
+                              setCouponPreview(null);
+                            }}
+                            className="pl-9 uppercase"
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={handleApplyCoupon}
+                          disabled={!couponCode.trim() || isCheckingCoupon}
+                        >
+                          {isCheckingCoupon && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                          Apply Coupon
+                        </Button>
+                      </div>
+
+                      <div className="rounded-lg bg-muted/50 p-3 space-y-1 text-sm">
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">Selected fees ({selectedIds.length})</span>
+                          <span className="font-medium">{formatCurrency(selectionSubtotal)}</span>
+                        </div>
+                        {couponPreview && couponPreview.couponDiscount > 0 && (
+                          <div className="flex justify-between text-green-600">
+                            <span>Coupon discount</span>
+                            <span>-{formatCurrency(couponPreview.couponDiscount)}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between font-bold border-t pt-1 mt-1">
+                          <span>Total payable</span>
+                          <span>
+                            {formatCurrency(couponPreview ? couponPreview.totalAmount : selectionSubtotal)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <Button onClick={handlePayOnline} disabled={isPaying} className="w-full gap-2">
+                        {isPaying ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
+                        Pay {formatCurrency(couponPreview ? couponPreview.totalAmount : selectionSubtotal)} Securely
+                      </Button>
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            )}
 
             {/* Fee Structure */}
             {fees.feeStructures.length > 0 && (

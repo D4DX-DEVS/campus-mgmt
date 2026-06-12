@@ -5,8 +5,16 @@ import { useOrgBranding } from '@/contexts/OrgBrandingContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Smartphone, Lock, Building2, ChevronRight } from 'lucide-react';
+import {
+  Smartphone,
+  Lock,
+  Building2,
+  ChevronRight,
+  ShieldCheck,
+  CalendarCheck,
+  Wallet,
+  GraduationCap,
+} from 'lucide-react';
 import { AccessibleOrg } from '@/services/authService';
 
 const Login = () => {
@@ -48,7 +56,7 @@ const Login = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    
+
     const success = await login({ mobile, pin });
     if (success) {
       // After login, organizations is updated in context — read fresh from storage
@@ -61,7 +69,7 @@ const Login = () => {
         redirectAfterLogin();
       }
     }
-    
+
     setIsLoading(false);
   };
 
@@ -75,25 +83,80 @@ const Login = () => {
     setIsSwitching(false);
   };
 
+  const orgName = branding.organizationName || 'Campus Management';
+  const tagline = branding.tagline || 'Institution Management System';
+  const logoSrc = branding.organizationLogo || '/logoo.png';
+
+  const highlights = [
+    { icon: GraduationCap, title: 'Students & Admissions', text: 'Manage enrolments, classes and records in one place.' },
+    { icon: CalendarCheck, title: 'Attendance & Exams', text: 'Track daily attendance and publish results with ease.' },
+    { icon: Wallet, title: 'Fees & Accounts', text: 'Collect fees and keep your finances organised.' },
+  ];
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary/5 via-background to-secondary/5 p-4">
-      <Card className="w-full max-w-md shadow-xl">
-        <CardHeader className="space-y-4 text-center">
-          <div className="mx-auto flex justify-center">
-            {branding.organizationLogo ? (
-              <img src={branding.organizationLogo} alt={branding.organizationName} className="h-20 w-auto object-contain" />
-            ) : (
-              <img src="/logoo.png" alt={branding.organizationName} className="h-20 w-auto object-contain" />
-            )}
+    <div className="min-h-screen w-full lg:grid lg:grid-cols-2">
+      {/* ── Left: branding / showcase panel (hidden on small screens) ── */}
+      <div className="relative hidden overflow-hidden bg-gradient-to-br from-primary via-primary to-primary/80 lg:flex lg:flex-col lg:justify-between lg:p-12 text-primary-foreground">
+        {/* Decorative blobs */}
+        <div className="pointer-events-none absolute -top-24 -right-24 h-80 w-80 rounded-full bg-white/10 blur-3xl" />
+        <div className="pointer-events-none absolute bottom-0 -left-20 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
+
+        <div className="relative flex items-center gap-3">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/15 backdrop-blur">
+            <img src={logoSrc} alt={orgName} className="h-9 w-9 rounded-lg object-contain" />
           </div>
-          <div>
-            <CardTitle className="text-3xl font-bold">{branding.organizationName}</CardTitle>
-            <CardDescription className="text-base mt-2">
-              {orgChoices ? 'Select your organization' : (branding.tagline || 'Institution Management System')}
-            </CardDescription>
+          <span className="text-lg font-semibold tracking-tight">{orgName}</span>
+        </div>
+
+        <div className="relative max-w-md">
+          <h1 className="text-3xl font-bold leading-tight xl:text-4xl">
+            Run your entire campus from a single dashboard.
+          </h1>
+          <p className="mt-4 text-base text-primary-foreground/80">
+            Everything you need to manage students, staff, fees and academics —
+            simple, fast and secure.
+          </p>
+
+          <div className="mt-10 space-y-5">
+            {highlights.map((h) => (
+              <div key={h.title} className="flex items-start gap-4">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/15 backdrop-blur">
+                  <h.icon className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="font-semibold">{h.title}</p>
+                  <p className="text-sm text-primary-foreground/75">{h.text}</p>
+                </div>
+              </div>
+            ))}
           </div>
-        </CardHeader>
-        <CardContent>
+        </div>
+
+        <div className="relative flex items-center gap-2 text-sm text-primary-foreground/75">
+          <ShieldCheck className="h-4 w-4" />
+          Protected by enterprise-grade security &amp; encryption.
+        </div>
+      </div>
+
+      {/* ── Right: login form ── */}
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-primary/5 via-background to-secondary/5 p-6 lg:min-h-0">
+        <div className="w-full max-w-sm">
+          {/* Logo for small screens */}
+          <div className="mb-8 flex flex-col items-center text-center lg:hidden">
+            <img src={logoSrc} alt={orgName} className="h-16 w-auto object-contain" />
+          </div>
+
+          <div className="mb-8 text-center">
+            <h2 className="text-2xl font-bold tracking-tight text-foreground">
+              {orgChoices ? 'Choose your organisation' : `Welcome to ${orgName}`}
+            </h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {orgChoices
+                ? 'Select where you want to sign in.'
+                : `${tagline} — sign in to continue.`}
+            </p>
+          </div>
+
           {orgChoices ? (
             <div className="space-y-3">
               {orgChoices.map((org) => (
@@ -101,27 +164,27 @@ const Login = () => {
                   key={org.organizationId}
                   onClick={() => handleOrgSelect(org)}
                   disabled={isSwitching}
-                  className="w-full flex items-center justify-between gap-3 p-4 rounded-lg border border-border hover:bg-accent hover:text-accent-foreground transition-colors text-left disabled:opacity-60"
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-60"
                 >
                   <div className="flex items-center gap-3">
                     {org.logo ? (
-                      <img src={org.logo} alt={org.name} className="h-10 w-10 rounded-full object-contain border" />
+                      <img src={org.logo} alt={org.name} className="h-10 w-10 rounded-full border object-contain" />
                     ) : (
-                      <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
                         <Building2 className="h-5 w-5 text-primary" />
                       </div>
                     )}
                     <div>
-                      <p className="font-semibold text-sm">{org.name}</p>
-                      <p className="text-xs text-muted-foreground capitalize">{org.role.replace(/_/g, ' ')}</p>
+                      <p className="text-sm font-semibold">{org.name}</p>
+                      <p className="text-xs capitalize text-muted-foreground">{org.role.replace(/_/g, ' ')}</p>
                     </div>
                   </div>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 </button>
               ))}
               <Button
                 variant="ghost"
-                className="w-full mt-2"
+                className="mt-2 w-full"
                 onClick={() => setOrgChoices(null)}
                 disabled={isSwitching}
               >
@@ -129,54 +192,62 @@ const Login = () => {
               </Button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="mobile">Mobile Number</Label>
-              <div className="relative">
-                <Smartphone className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-                <Input
-                  id="mobile"
-                  type="tel"
-                  placeholder="Enter 10-digit mobile number"
-                  value={mobile}
-                  onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                  required
-                  className="pl-10"
-                  maxLength={10}
-                />
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <div className="space-y-2">
+                <Label htmlFor="mobile">Mobile Number</Label>
+                <div className="relative">
+                  <Smartphone className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="mobile"
+                    type="tel"
+                    placeholder="Enter 10-digit mobile number"
+                    value={mobile}
+                    onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    required
+                    className="h-11 pl-10"
+                    maxLength={10}
+                  />
+                </div>
               </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="pin">PIN</Label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-                <Input
-                  id="pin"
-                  type="password"
-                  placeholder="Enter 4-6 digit PIN"
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  required
-                  className="pl-10"
-                  maxLength={6}
-                />
+              <div className="space-y-2">
+                <Label htmlFor="pin">PIN</Label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="pin"
+                    type="password"
+                    placeholder="Enter 4-6 digit PIN"
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    required
+                    className="h-11 pl-10"
+                    maxLength={6}
+                  />
+                </div>
               </div>
-            </div>
-            <Button type="submit" className="w-full" disabled={isLoading || mobile.length !== 10 || pin.length < 4}>
-              {isLoading ? 'Logging in...' : 'Login'}
-            </Button>
-          </form>
+              <Button
+                type="submit"
+                className="h-11 w-full text-base"
+                disabled={isLoading || mobile.length !== 10 || pin.length < 4}
+              >
+                {isLoading ? 'Signing in…' : 'Sign in'}
+              </Button>
+            </form>
           )}
-          
-          {/* <div className="mt-6 p-4 bg-muted/50 rounded-lg">
-            <div className="mt-1">
-              <p className="text-xs text-muted-foreground">
-                Make sure the backend API is running on port 8000
-              </p>
-            </div>
-          </div> */}
-        </CardContent>
-      </Card>
+
+          <p className="mt-8 text-center text-xs text-muted-foreground">
+            Published by{' '}
+            <a
+              href="https://d4dx.co/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-primary hover:underline"
+            >
+              d4dx.co
+            </a>
+          </p>
+        </div>
+      </div>
     </div>
   );
 };

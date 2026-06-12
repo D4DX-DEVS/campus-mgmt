@@ -23,6 +23,7 @@ import {
 import { useAnnualReport } from '@/hooks/useAccounting';
 import { useAnnualSummary, useSaveOpeningBalance } from '@/hooks/useOpeningBalance';
 import { Download, Printer, TrendingUp, TrendingDown, DollarSign, PieChart, Wallet, Loader2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
 import { format } from 'date-fns';
 import {
@@ -246,26 +247,20 @@ export const AnnualReport = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Annual Finance Report</h1>
-            <p className="text-muted-foreground">Yearly financial performance analysis</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={handlePrint} disabled={!data}>
-              <Printer className="w-4 h-4 mr-2" />
-              Print
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!data}>
-              <Download className="w-4 h-4 mr-2" />
-              CSV
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={!data}>
-              <Download className="w-4 h-4 mr-2" />
-              Excel
-            </Button>
-          </div>
-        </div>
+        <PageHeader title="Annual Finance Report" subtitle="Yearly financial performance analysis" icon={PieChart}>
+          <Button variant="outline" size="sm" onClick={handlePrint} disabled={!data}>
+            <Printer className="w-4 h-4 mr-2" />
+            Print
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!data}>
+            <Download className="w-4 h-4 mr-2" />
+            CSV
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={!data}>
+            <Download className="w-4 h-4 mr-2" />
+            Excel
+          </Button>
+        </PageHeader>
 
         {/* Year Selector */}
         <Card>

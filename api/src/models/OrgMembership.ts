@@ -14,6 +14,7 @@ export interface IOrgMembership extends Document {
   userId: mongoose.Types.ObjectId;
   organizationId: mongoose.Types.ObjectId;
   role: UserRole;
+  roleId?: mongoose.Types.ObjectId | null;
   branchId?: mongoose.Types.ObjectId;
   permissions: IPermission[];
   status: 'active' | 'inactive';
@@ -43,6 +44,11 @@ const OrgMembershipSchema = new Schema<IOrgMembership>({
     type: String,
     enum: ['platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'student', 'parent'],
     required: true
+  },
+  roleId: {
+    type: Schema.Types.ObjectId as any,
+    ref: 'Role',
+    default: null
   },
   branchId: {
     type: Schema.Types.ObjectId as any,

@@ -4,6 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Loader2, Library as LibraryIcon, BookOpen, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { studentPortalApi } from '@/services/studentPortalService';
 
 const statusColors: Record<string, string> = {
@@ -25,10 +26,7 @@ const MyBooks = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Library Books</h1>
-          <p className="text-muted-foreground mt-1">Books you have borrowed and your reading history.</p>
-        </div>
+        <PageHeader title="My Library Books" subtitle="Books you have borrowed and your reading history." icon={LibraryIcon} />
 
         {isLoading ? (
           <div className="flex items-center justify-center py-12"><Loader2 className="w-8 h-8 animate-spin" /></div>

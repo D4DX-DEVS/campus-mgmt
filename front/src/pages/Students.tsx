@@ -13,6 +13,7 @@ import { DataTable } from '@/components/ui/data-table';
 import { Checkbox } from '@/components/ui/checkbox';
 import { PromoteStudentsDialog } from '@/components/students/PromoteStudentsDialog';
 import { TransferCertificateDialog } from '@/components/students/TransferCertificateDialog';
+import { StudentHostelSection } from '@/components/students/StudentHostelSection';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { Plus, Search, Edit, Trash2, UserCircle, Loader2, ArrowUpCircle, FileText, MoreHorizontal, Ban, CheckCircle, Users } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -21,7 +22,9 @@ import { useStudents, useCreateStudent, useUpdateStudent, useDeleteStudent } fro
 import { useClasses } from '@/hooks/useClasses';
 import { useDivisionsByClass } from '@/hooks/useDivisions';
 import { useBranches } from '@/hooks/useBranches';
-import { useTransportRoutes } from '@/hooks/useTransportRoutes';
+import { useTransportRoutes, useCreateTransportRoute } from '@/hooks/useTransportRoutes';
+import { QuickAddDialog, type QuickAddField } from '@/components/common/QuickAddDialog';
+import { userHasAccess } from '@/utils/accessControl';
 import { studentService } from '@/services/studentService';
 import { promotionApi } from '@/services/promotionService';
 import { formatters } from '@/utils/exportUtils';
@@ -116,6 +119,11 @@ const Students = () => {
   const divisions = divisionsResponse?.data || [];
   const filterDivisions = filterDivisionsResponse?.data || [];
   const transportRoutes = transportRoutesResponse?.data || [];
+
+  const createTransportRouteMutation = useCreateTransportRoute();
+  const isAdminRole = user?.role === 'platform_admin' || user?.role === 'org_admin';
+  const canAddRoute = userHasAccess(user, { module: 'classes', action: 'create' });
+  const [routeQuickAddOpen, setRouteQuickAddOpen] = useState(false);
   const selectedBranchId = (filterValues as any).branch;
   const branchOptions = (branches.length > 0
     ? branches
@@ -131,6 +139,34 @@ const Students = () => {
   const classFilterSource = selectedBranchId
     ? classes.filter((cls: any) => cls.branchId === selectedBranchId)
     : classes;
+
+  const TRANSPORT_ROUTE_FIELDS: QuickAddField[] = [
+    { key: 'routeName', label: 'Route Name', required: true, placeholder: 'e.g. City Center' },
+    { key: 'routeCode', label: 'Route Code', required: true, placeholder: 'e.g. R-01' },
+    ...(isAdminRole
+      ? [{ key: 'branchId', label: 'Branch', type: 'select' as const, required: true, options: branchOptions }]
+      : []),
+  ];
+
+  const handleAddTransportRoute = async (values: Record<string, string>) => {
+    const routeName = (values.routeName || '').trim();
+    const routeCode = (values.routeCode || '').trim();
+    if (!routeName || !routeCode) return;
+    const branchId = values.branchId || formBranchId;
+    try {
+      const response = await createTransportRouteMutation.mutateAsync({
+        routeName,
+        routeCode,
+        status: 'active',
+        ...(branchId ? { branchId } : {}),
+      } as any);
+      const createdCode = (response as any)?.data?.routeCode || routeCode;
+      setFormData((prev) => ({ ...prev, transportRoute: createdCode }));
+      setRouteQuickAddOpen(false);
+    } catch {
+      // Error toast handled by the mutation hook.
+    }
+  };
 
   // Derive branch name from selected class
   const selectedClass = classes.find((cls: any) => cls._id === formData.class);
@@ -796,7 +832,20 @@ const Students = () => {
                   </div>
                   {formData.transport === 'school' && (
                     <div className="space-y-2">
-                      <Label htmlFor="transportRoute">Transport Route</Label>
+                      <div className="flex items-center justify-between">
+                        <Label htmlFor="transportRoute">Transport Route</Label>
+                        {canAddRoute && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => setRouteQuickAddOpen(true)}
+                          >
+                            <Plus className="h-3.5 w-3.5 mr-1" /> Add new
+                          </Button>
+                        )}
+                      </div>
                       <Select
                         value={formData.transportRoute}
                         onValueChange={(value) => setFormData({ ...formData, transportRoute: value })}
@@ -812,6 +861,15 @@ const Students = () => {
                           ))}
                         </SelectContent>
                       </Select>
+                      <QuickAddDialog
+                        open={routeQuickAddOpen}
+                        onOpenChange={setRouteQuickAddOpen}
+                        title="Add Transport Route"
+                        description="Create a new transport route and it will be selected automatically."
+                        fields={TRANSPORT_ROUTE_FIELDS}
+                        onSubmit={handleAddTransportRoute}
+                        submitting={createTransportRouteMutation.isPending}
+                      />
                     </div>
                   )}
                 </div>
@@ -1120,6 +1178,8 @@ const Students = () => {
                   <div><span className="text-muted-foreground">Status</span><p className="font-medium capitalize">{viewingStudent.status}</p></div>
                 </div>
               </div>
+              {/* Hostel */}
+              <StudentHostelSection studentId={viewingStudent._id} />
               <div className="flex justify-end gap-2 pt-2">
                 <Button variant="outline" onClick={() => setViewingStudent(null)}>Close</Button>
                 <Button onClick={() => { setViewingStudent(null); handleEdit(viewingStudent); }}>Edit Student</Button>

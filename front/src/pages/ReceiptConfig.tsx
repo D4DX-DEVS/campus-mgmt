@@ -8,7 +8,8 @@ import { Label } from '@/components/ui/label';
 
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
-import { Trash2, Loader2, Upload, X } from 'lucide-react';
+import { Trash2, Loader2, Upload, X, Receipt } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useConfirmation } from '@/hooks/useConfirmation';
@@ -331,15 +332,13 @@ const ReceiptConfigPage = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Receipt Configuration</h1>
-          <p className="text-muted-foreground mt-1">
-            {config 
-              ? 'Update your receipt template settings below' 
-              : 'Create your receipt template - you can update it anytime after creation'
-            }
-          </p>
-        </div>
+        <PageHeader
+          title="Receipt Configuration"
+          subtitle={config
+            ? 'Update your receipt template settings below'
+            : 'Create your receipt template - you can update it anytime after creation'}
+          icon={Receipt}
+        />
 
         {/* Info Card */}
         {!config && (
@@ -611,7 +610,7 @@ const ReceiptConfigPage = () => {
                 </div>
                 <h3 className="text-lg font-semibold mb-2 text-yellow-800">Loading Issue</h3>
                 <p className="text-yellow-600 mb-4">
-                  {error?.response?.data?.message || 'Unable to load receipt configurations. You can still create a new configuration.'}
+                  {(error as any)?.response?.data?.message || 'Unable to load receipt configurations. You can still create a new configuration.'}
                 </p>
                 <p className="text-sm text-gray-600">
                   The form above is still available for creating your receipt configuration.

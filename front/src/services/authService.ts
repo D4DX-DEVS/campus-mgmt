@@ -15,7 +15,7 @@ export interface User {
   branchId?: string;
   permissions: Array<{
     module: string;
-    actions: string[];
+    actions: ('create' | 'read' | 'update' | 'delete')[];
   }>;
   status: 'active' | 'inactive';
   lastLogin?: string;

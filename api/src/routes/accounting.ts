@@ -2,6 +2,8 @@ import express from 'express';
 import { FeePayment } from '../models/FeePayment';
 import { Expense } from '../models/Expense';
 import { PayrollEntry } from '../models/PayrollEntry';
+import { Income } from '../models/Income';
+import { Account } from '../models/Account';
 import { authenticate, checkPermission } from '../middleware/auth';
 import { validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
@@ -30,7 +32,7 @@ const dateRangeSchema = Joi.object({
 });
 
 const ledgerQuerySchema = Joi.object({
-  accountType: Joi.string().valid('all', 'fees', 'expenses', 'payroll').optional(),
+  accountType: Joi.string().valid('all', 'fees', 'income', 'expenses', 'payroll').optional(),
   startDate: Joi.date().optional(),
   endDate: Joi.date().optional(),
   page: Joi.number().integer().min(1).default(1),
@@ -103,6 +105,31 @@ router.get(
             studentName: payment.studentId?.name,
             className: payment.classId?.name,
             branchName: payment.branchId?.name,
+          });
+        });
+      }
+
+      // Fetch other income (donations, rentals, etc.)
+      if (transactionType === 'all' || transactionType === 'income') {
+        const incomes = await Income.find({
+          ...branchFilter,
+          date: dateFilter,
+        })
+          .populate('branchId', 'name')
+          .sort({ date: -1 })
+          .lean();
+
+        incomes.forEach((income: any) => {
+          transactions.push({
+            _id: income._id,
+            date: income.date,
+            type: 'income',
+            category: income.category || 'Other Income',
+            description: income.description + (income.receivedFrom ? ` — from ${income.receivedFrom}` : ''),
+            amount: income.amount || 0,
+            paymentMethod: income.paymentMethod,
+            referenceNumber: income.receiptNo,
+            branchName: income.branchId?.name,
           });
         });
       }
@@ -239,6 +266,36 @@ router.get(
         });
       }
 
+      // Other Income Accounts by Category (donations, rentals, etc.)
+      if (accountType === 'all' || accountType === 'income' || accountType === 'fees') {
+        const incomeQuery: any = { ...branchFilter };
+        if (Object.keys(dateFilter).length > 0) {
+          incomeQuery.date = dateFilter;
+        }
+
+        const incomeStats = await Income.aggregate([
+          { $match: incomeQuery },
+          {
+            $group: {
+              _id: '$category',
+              categoryName: { $first: '$category' },
+              totalAmount: { $sum: '$amount' },
+              transactionCount: { $sum: 1 },
+            },
+          },
+          { $sort: { totalAmount: -1 } },
+        ]);
+
+        incomeStats.forEach((stat) => {
+          ledgerAccounts.push({
+            accountName: stat.categoryName || 'Other Income',
+            accountType: 'income',
+            balance: stat.totalAmount,
+            transactionCount: stat.transactionCount,
+          });
+        });
+      }
+
       // Expense Accounts by Category
       if (accountType === 'all' || accountType === 'expenses') {
         const expenseQuery: any = { ...branchFilter };
@@ -303,22 +360,47 @@ router.get(
         .filter((acc) => acc.accountType === 'expense')
         .reduce((sum, acc) => sum + acc.balance, 0);
 
-      // Payment method breakdown from real fee payment data
+      // Payment method breakdown from real fee payment + other income data
       const feeQueryForPaymentMethod: any = { ...branchFilter, status: 'paid' };
       if (Object.keys(dateFilter).length > 0) {
         feeQueryForPaymentMethod.paymentDate = dateFilter;
       }
-      const paymentMethodBreakdown = await FeePayment.aggregate([
-        { $match: feeQueryForPaymentMethod },
-        {
-          $group: {
-            _id: '$paymentMethod',
-            totalAmount: { $sum: '$totalAmount' },
-            count: { $sum: 1 },
+      const incomeQueryForPaymentMethod: any = { ...branchFilter };
+      if (Object.keys(dateFilter).length > 0) {
+        incomeQueryForPaymentMethod.date = dateFilter;
+      }
+      const [feeMethodStats, incomeMethodStats] = await Promise.all([
+        FeePayment.aggregate([
+          { $match: feeQueryForPaymentMethod },
+          {
+            $group: {
+              _id: '$paymentMethod',
+              totalAmount: { $sum: '$totalAmount' },
+              count: { $sum: 1 },
+            },
           },
-        },
-        { $sort: { totalAmount: -1 } },
+        ]),
+        Income.aggregate([
+          { $match: incomeQueryForPaymentMethod },
+          {
+            $group: {
+              _id: '$paymentMethod',
+              totalAmount: { $sum: '$amount' },
+              count: { $sum: 1 },
+            },
+          },
+        ]),
       ]);
+      const methodMap = new Map<string, { totalAmount: number; count: number }>();
+      [...feeMethodStats, ...incomeMethodStats].forEach((stat: any) => {
+        const entry = methodMap.get(stat._id) || { totalAmount: 0, count: 0 };
+        entry.totalAmount += stat.totalAmount || 0;
+        entry.count += stat.count || 0;
+        methodMap.set(stat._id, entry);
+      });
+      const paymentMethodBreakdown = [...methodMap.entries()]
+        .map(([method, v]) => ({ _id: method, totalAmount: v.totalAmount, count: v.count }))
+        .sort((a, b) => b.totalAmount - a.totalAmount);
 
       // Expense breakdown by payment method
       const expenseQueryForPaymentMethod: any = { ...branchFilter };
@@ -458,14 +540,31 @@ router.get(
           });
         });
       } else {
-        // Expense category
-        const query: any = { ...branchFilter, category: accountName };
-        if (Object.keys(dateFilter).length > 0) query.date = dateFilter;
+        // Expense or other-income category — query both collections by category name
+        const expenseQuery: any = { ...branchFilter, category: accountName };
+        if (Object.keys(dateFilter).length > 0) expenseQuery.date = dateFilter;
+        const incomeQuery: any = { ...branchFilter, category: accountName };
+        if (Object.keys(dateFilter).length > 0) incomeQuery.date = dateFilter;
 
-        const expenses = await Expense.find(query)
-          .populate('branchId', 'name')
-          .sort({ date: -1 })
-          .lean();
+        const [expenses, incomes] = await Promise.all([
+          Expense.find(expenseQuery).populate('branchId', 'name').sort({ date: -1 }).lean(),
+          Income.find(incomeQuery).populate('branchId', 'name').sort({ date: -1 }).lean(),
+        ]);
+
+        incomes.forEach((inc: any) => {
+          transactions.push({
+            _id: inc._id,
+            date: inc.date,
+            type: 'income',
+            category: inc.category,
+            description: inc.description + (inc.receivedFrom ? ` — from ${inc.receivedFrom}` : ''),
+            amount: inc.amount || 0,
+            paymentMethod: inc.paymentMethod,
+            referenceNumber: inc.receiptNo,
+            remarks: inc.remarks,
+            branchName: inc.branchId?.name,
+          });
+        });
 
         expenses.forEach((e: any) => {
           transactions.push({
@@ -482,6 +581,8 @@ router.get(
             branchName: e.branchId?.name,
           });
         });
+
+        transactions.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
       }
 
       const total = transactions.length;
@@ -729,9 +830,8 @@ router.get(
         },
       ]);
 
-      // Calculate pending expenses (accounts payable - liability)
-      // Note: Expense model has no status field, so we skip status filter
-      const pendingExpenses = await Expense.aggregate([
+      // Calculate other income (donations, rentals, etc.)
+      const totalOtherIncome = await Income.aggregate([
         {
           $match: {
             ...branchFilter,
@@ -746,29 +846,45 @@ router.get(
         },
       ]);
 
+      // Opening balances of cash/bank accounts (capital introduced)
+      const accountOpening = await Account.aggregate([
+        { $match: { ...branchFilter, isActive: { $ne: false } } },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: '$openingBalance' },
+          },
+        },
+      ]);
+
       const feeIncome = totalFeeIncome[0]?.total || 0;
+      const otherIncomeAmount = totalOtherIncome[0]?.total || 0;
       const expenseAmount = totalExpenses[0]?.total || 0;
       const payrollAmount = totalPayroll[0]?.total || 0;
       const pendingFeesAmount = pendingFees[0]?.total || 0;
-      const pendingExpensesAmount = pendingExpenses[0]?.total || 0;
+      const openingBalanceTotal = accountOpening[0]?.total || 0;
 
-      // Assets
+      // Assets: opening balances + all money received − all money paid out
+      const cashAndBank = openingBalanceTotal + feeIncome + otherIncomeAmount - expenseAmount - payrollAmount;
       const assets = {
-        cashAndBank: feeIncome - expenseAmount - payrollAmount,
+        cashAndBank,
         accountsReceivable: pendingFeesAmount,
-        totalAssets: feeIncome - expenseAmount - payrollAmount + pendingFeesAmount,
+        totalAssets: cashAndBank + pendingFeesAmount,
       };
 
-      // Liabilities
+      // Liabilities: recorded expenses are paid immediately (no unpaid-bill tracking yet),
+      // so accounts payable is zero until a payable/status field exists on Expense.
       const liabilities = {
-        accountsPayable: pendingExpensesAmount,
-        totalLiabilities: pendingExpensesAmount,
+        accountsPayable: 0,
+        totalLiabilities: 0,
       };
 
-      // Equity
+      // Equity: opening capital + earnings to date (incl. receivables earned but not received)
+      const retainedEarnings = feeIncome + otherIncomeAmount + pendingFeesAmount - expenseAmount - payrollAmount;
       const equity = {
-        retainedEarnings: assets.totalAssets - liabilities.totalLiabilities,
-        totalEquity: assets.totalAssets - liabilities.totalLiabilities,
+        openingCapital: openingBalanceTotal,
+        retainedEarnings,
+        totalEquity: openingBalanceTotal + retainedEarnings,
       };
 
       res.json({
@@ -778,6 +894,14 @@ router.get(
           assets,
           liabilities,
           equity,
+          breakdown: {
+            openingBalances: openingBalanceTotal,
+            feeIncome,
+            otherIncome: otherIncomeAmount,
+            operatingExpenses: expenseAmount,
+            payroll: payrollAmount,
+            pendingFees: pendingFeesAmount,
+          },
           totalAssetsAndEquity: assets.totalAssets,
           totalLiabilitiesAndEquity: liabilities.totalLiabilities + equity.totalEquity,
           isBalanced: Math.abs(assets.totalAssets - (liabilities.totalLiabilities + equity.totalEquity)) < 0.01,
@@ -828,6 +952,27 @@ router.get(
               month: { $month: '$paymentDate' },
             },
             totalAmount: { $sum: '$totalAmount' },
+            transactionCount: { $sum: 1 },
+          },
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1 } },
+      ]);
+
+      // Monthly other income breakdown (donations, rentals, etc.)
+      const monthlyOtherIncome = await Income.aggregate([
+        {
+          $match: {
+            ...branchFilter,
+            date: { $gte: startDate, $lte: endDate },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              year: { $year: '$date' },
+              month: { $month: '$date' },
+            },
+            totalAmount: { $sum: '$amount' },
             transactionCount: { $sum: 1 },
           },
         },
@@ -920,6 +1065,9 @@ router.get(
         const feeData = monthlyFeeIncome.find(
           (item) => item._id.year === yearForMonth && item._id.month === monthIndex + 1
         );
+        const otherIncomeData = monthlyOtherIncome.find(
+          (item) => item._id.year === yearForMonth && item._id.month === monthIndex + 1
+        );
         const expenseData = monthlyExpenses.find(
           (item) => item._id.year === yearForMonth && item._id.month === monthIndex + 1
         );
@@ -927,7 +1075,9 @@ router.get(
           (item) => item._id.year === yearForMonth && item._id.month === monthIndex + 1
         );
 
-        const income = feeData?.totalAmount || 0;
+        const feeIncome = feeData?.totalAmount || 0;
+        const otherIncome = otherIncomeData?.totalAmount || 0;
+        const income = feeIncome + otherIncome;
         const expenses = (expenseData?.totalAmount || 0) + (payrollData?.totalAmount || 0);
 
         monthlySummary.push({
@@ -935,6 +1085,8 @@ router.get(
           monthNumber: monthIndex + 1,
           year: yearForMonth,
           income,
+          feeIncome,
+          otherIncome,
           expenses,
           netProfit: income - expenses,
         });

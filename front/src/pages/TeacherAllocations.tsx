@@ -3,6 +3,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { StatusChip } from '@/components/common/StatusChip';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -16,6 +17,7 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 import { Loader2, Plus, Trash2, UserCog } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import teacherAllocationService, { TeacherAllocationItem, CreateAllocationData } from '@/services/teacherAllocationService';
@@ -140,15 +142,11 @@ const TeacherAllocations = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Teacher Allocations</h1>
-            <p className="text-muted-foreground text-sm">Assign teachers to classes and subjects</p>
-          </div>
+        <PageHeader title="Teacher Allocations" subtitle="Assign teachers to classes and subjects" icon={UserCog}>
           <Button onClick={() => { resetForm(); setCreateOpen(true); }}>
             <Plus className="w-4 h-4 mr-2" />Assign Teacher
           </Button>
-        </div>
+        </PageHeader>
 
         {/* Filters */}
         <div className="flex gap-3 flex-wrap">
@@ -202,7 +200,7 @@ const TeacherAllocations = () => {
                       <TableCell>{a.subjectName || '—'}</TableCell>
                       <TableCell>{a.academicYear}</TableCell>
                       <TableCell>
-                        {a.isClassTeacher && <Badge className="bg-green-100 text-green-700">Class Teacher</Badge>}
+                        {a.isClassTeacher && <StatusChip status="class teacher" tone="green" label="Class Teacher" />}
                       </TableCell>
                       <TableCell>
                         <Button size="icon" variant="ghost" className="text-destructive" onClick={() => deleteMutation.mutate(a._id)}>

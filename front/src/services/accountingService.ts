@@ -83,6 +83,8 @@ export interface LedgerResponse {
     totalCredit: number;
     difference: number;
   };
+  paymentMethodBreakdown?: { _id: string; totalAmount: number; count: number }[];
+  expensePaymentMethodBreakdown?: { _id: string; totalAmount: number; count: number }[];
 }
 
 export interface FeePaymentDetail {

@@ -11,8 +11,9 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import {
   ArrowLeft, Plus, Trash2, Loader2, Save, GripVertical,
-  CheckCircle2, XCircle, ChevronDown, ChevronUp, Database
+  CheckCircle2, XCircle, ChevronDown, ChevronUp, Database, FileText
 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { classesApi, Class } from '@/services/classes';
 import { subjectApi, Subject } from '@/services/subjectService';
@@ -350,19 +351,16 @@ const AssessmentBuilder = () => {
     <AppLayout>
       <div className="space-y-6 max-w-4xl">
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={() => navigate('/lms/assessments')}>
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">{isEditing ? 'Edit Assessment' : 'Create Assessment'}</h1>
-              {totalMarks > 0 && (
-                <p className="text-muted-foreground text-sm">Total: {totalMarks} marks • {questions.length} questions</p>
-              )}
-            </div>
-          </div>
-          <div className="flex gap-2">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="icon" onClick={() => navigate('/lms/assessments')}>
+            <ArrowLeft className="w-5 h-5" />
+          </Button>
+          <PageHeader
+            title={isEditing ? 'Edit Assessment' : 'Create Assessment'}
+            subtitle={totalMarks > 0 ? `Total: ${totalMarks} marks • ${questions.length} questions` : undefined}
+            icon={FileText}
+            className="flex-1"
+          >
             <Button variant="outline" onClick={() => handleSave(false)} disabled={saving}>
               {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               <Save className="w-4 h-4 mr-2" />
@@ -371,7 +369,7 @@ const AssessmentBuilder = () => {
             <Button onClick={() => handleSave(true)} disabled={saving}>
               Save & Publish
             </Button>
-          </div>
+          </PageHeader>
         </div>
 
         {/* Basic Info */}

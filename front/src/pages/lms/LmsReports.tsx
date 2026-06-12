@@ -9,7 +9,9 @@ import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { BarChart2, FileText, Users, TrendingUp, Clock, Loader2, CheckCircle2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
+import { StatusChip } from '@/components/common/StatusChip';
 import { classesApi, Class } from '@/services/classes';
 import { subjectApi, Subject } from '@/services/subjectService';
 import {
@@ -108,10 +110,7 @@ const LmsReports = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">LMS Reports</h1>
-          <p className="text-sm text-muted-foreground">Detailed analytics and performance reports</p>
-        </div>
+        <PageHeader title="LMS Reports" subtitle="Detailed analytics and performance reports" icon={BarChart2} />
 
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
@@ -292,9 +291,9 @@ const LmsReports = () => {
                             <TableCell>{p.chapterId?.name || '-'}</TableCell>
                             <TableCell>
                               {p.isCompleted ? (
-                                <Badge className="bg-green-100 text-green-700"><CheckCircle2 className="w-3 h-3 mr-1" /> Done</Badge>
+                                <StatusChip status="completed" label="Done" />
                               ) : (
-                                <Badge variant="outline">In Progress</Badge>
+                                <StatusChip status="in progress" />
                               )}
                             </TableCell>
                             <TableCell>{formatTime(p.timeSpent)}</TableCell>

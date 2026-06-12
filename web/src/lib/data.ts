@@ -53,7 +53,7 @@ export interface SiteContent {
   /** Homepage section order + visibility. Empty/undefined → default order. */
   sectionOrder?: string[];
   /** Editable top navigation. Empty/undefined → default links. */
-  navItems?: { label: string; href: string }[];
+  navItems?: { label: string; href: string; external?: boolean }[];
   /** Hero carousel images. Empty/undefined → default banners. */
   bannerImages?: string[];
   /** Per-section design variant id keyed by section key. */
@@ -198,7 +198,7 @@ const getSettingsFromOrg = unstable_cache(
       statAwards: (d.statAwards as string) ?? DEFAULT_SETTINGS.statAwards,
       sectionOrder: Array.isArray(d.sectionOrder) ? (d.sectionOrder as string[]) : [],
       navItems: Array.isArray(d.navItems)
-        ? (d.navItems as { label: string; href: string }[]).filter((n) => n && n.label && n.href)
+        ? (d.navItems as { label: string; href: string; external?: boolean }[]).filter((n) => n && n.label && n.href)
         : [],
       bannerImages: Array.isArray(d.bannerImages)
         ? (d.bannerImages as string[]).filter(Boolean)
@@ -541,6 +541,150 @@ export async function getTestimonials(onlyPublished = true): Promise<Testimonial
   const orgId = await resolveOrgId();
   if (!orgId) return [];
   return getTestimonialsFromOrg(orgId, onlyPublished);
+}
+
+// ---- Custom pages -----------------------------------------------------------
+
+export interface PageSegmentItem {
+  id: string;
+  type: "html" | "section" | "form";
+  title?: string;
+  html?: string;
+  sectionKey?: string;
+  formSlug?: string;
+  visible: boolean;
+}
+
+export interface PageItem {
+  title: string;
+  slug: string;
+  content: string;
+  segments: PageSegmentItem[];
+  isSystem: boolean;
+  published: boolean;
+}
+
+const getPagesFromOrg = unstable_cache(
+  async (orgId: string): Promise<PageItem[]> => {
+    const { WebsitePage } = await import("@campus/shared");
+    const docs = await WebsitePage.find({ organizationId: orgId, published: true })
+      .sort({ order: 1, createdAt: 1 })
+      .lean();
+    return docs.map((d) => {
+      const x = d as Record<string, unknown>;
+      const rawSegs = Array.isArray(x.segments) ? (x.segments as Record<string, unknown>[]) : [];
+      return {
+        title: (x.title as string) ?? "",
+        slug: (x.slug as string) ?? "",
+        content: (x.content as string) ?? "",
+        isSystem: x.isSystem === true,
+        segments: rawSegs
+          .filter((s) => s.visible !== false)
+          .map((s) => ({
+            id: (s.id as string) ?? "",
+            type:
+              s.type === "section"
+                ? "section"
+                : s.type === "form"
+                ? "form"
+                : "html",
+            title: (s.title as string) ?? "",
+            html: (s.html as string) ?? "",
+            sectionKey: (s.sectionKey as string) ?? "",
+            formSlug: (s.formSlug as string) ?? "",
+            visible: s.visible !== false,
+          })) as PageSegmentItem[],
+        published: x.published !== false,
+      };
+    });
+  },
+  ["web-pages"],
+  cacheOpts
+);
+
+/** All published custom pages for the active org. */
+export async function getPages(): Promise<PageItem[]> {
+  const orgId = await resolveOrgId();
+  if (!orgId) return [];
+  return getPagesFromOrg(orgId);
+}
+
+/** A single published page by slug, or null. */
+export async function getPageBySlug(slug: string): Promise<PageItem | null> {
+  const pages = await getPages();
+  return pages.find((p) => p.slug === slug) ?? null;
+}
+
+export interface PublicFormData {
+  slug: string;
+  title: string;
+  description: string;
+  submitButtonText: string;
+  successMessage: string;
+  fields: {
+    key: string;
+    label: string;
+    type: string;
+    required: boolean;
+    placeholder?: string;
+    helpText?: string;
+    options: { label: string; value: string }[];
+  }[];
+}
+
+const getFormFromOrg = unstable_cache(
+  async (orgId: string, slug: string): Promise<PublicFormData | null> => {
+    const { Form } = await import("@campus/shared");
+    const form = (await Form.findOne({
+      organizationId: orgId,
+      slug: slug.toLowerCase(),
+      status: "published",
+    }).lean()) as Record<string, unknown> | null;
+    if (!form) return null;
+    const rawFields = Array.isArray(form.fields)
+      ? (form.fields as Record<string, unknown>[])
+      : [];
+    return {
+      slug: (form.slug as string) ?? slug,
+      title: (form.title as string) ?? "",
+      description: (form.description as string) ?? "",
+      submitButtonText: (form.submitButtonText as string) || "Submit",
+      successMessage:
+        (form.successMessage as string) ||
+        "Thank you! Your response has been recorded.",
+      fields: rawFields
+        .slice()
+        .sort(
+          (a, b) =>
+            ((a.order as number) ?? 0) - ((b.order as number) ?? 0)
+        )
+        .map((f) => ({
+          key: (f.key as string) ?? "",
+          label: (f.label as string) ?? "",
+          type: (f.type as string) ?? "text",
+          required: f.required === true,
+          placeholder: (f.placeholder as string) ?? "",
+          helpText: (f.helpText as string) ?? "",
+          options: Array.isArray(f.options)
+            ? (f.options as Record<string, unknown>[]).map((o) => ({
+                label: (o.label as string) ?? "",
+                value: (o.value as string) ?? "",
+              }))
+            : [],
+        })),
+    };
+  },
+  ["web-form"],
+  cacheOpts
+);
+
+/** A single published form by slug for embedding in a page, or null. */
+export async function getFormBySlug(
+  slug: string
+): Promise<PublicFormData | null> {
+  const orgId = await resolveOrgId();
+  if (!orgId || !slug) return null;
+  return getFormFromOrg(orgId, slug);
 }
 
 // ---- Paginated public getters (server-side, page-by-page) -------------------

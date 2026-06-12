@@ -131,6 +131,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setIsLoading(true);
       const result = await authService.switchOrg(organizationId);
       setUser(result.user);
+      // Branch selection is org-specific — clear it so the axios interceptor
+      // doesn't inject the previous org's branchId into the new org's requests.
+      localStorage.removeItem('selected_branch_id');
       // Hard-navigate to dashboard so all org-scoped contexts re-initialise with the new token
       window.location.href = '/dashboard';
       return true;

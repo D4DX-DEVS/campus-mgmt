@@ -37,6 +37,12 @@ export interface UpdateBranchData extends Partial<CreateBranchData> {}
 export interface BranchesResponse {
   success: boolean;
   data: Branch[];
+  pagination?: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
 }
 
 export interface BranchResponse {
@@ -46,7 +52,8 @@ export interface BranchResponse {
 
 export const branchesApi = {
   getBranches: async (): Promise<BranchesResponse> => {
-    const response = await apiClient.get<Branch[]>('/branches');
+    // limit=0 → no pagination, return every branch (the switcher must list all)
+    const response = await apiClient.get<Branch[]>('/branches', { limit: 0 });
     // Transform the data to add id field for compatibility
     const branchesWithId = (response.data.data || []).map((branch: any) => ({
       ...branch,

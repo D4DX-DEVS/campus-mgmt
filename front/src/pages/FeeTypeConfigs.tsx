@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Pencil, Trash2, Loader2, Tags } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import feeTypeConfigService, { FeeTypeConfig } from '@/services/feeTypeConfigService';
@@ -142,13 +143,7 @@ const FeeTypeConfigs = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Page Header */}
-        <div className="flex justify-between items-center flex-wrap gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Fee Types</h1>
-            <p className="text-muted-foreground mt-1">Manage fee categories used in fee structures</p>
-          </div>
-
-          <div className="flex items-center gap-3">
+        <PageHeader title="Fee Types" subtitle="Manage fee categories used in fee structures" icon={Tags}>
             <ExportButton
               data={feeTypes}
               filename="fee_types"
@@ -256,8 +251,7 @@ const FeeTypeConfigs = () => {
                 </form>
               </DialogContent>
             </Dialog>
-          </div>
-        </div>
+        </PageHeader>
 
         {/* Content */}
         {error ? (

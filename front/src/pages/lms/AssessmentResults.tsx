@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Progress } from '@/components/ui/progress';
 import { ArrowLeft, Loader2, Users, Target, TrendingUp, Award } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { submissionApi, AssessmentSummary } from '@/services/lmsService';
 
@@ -65,10 +66,12 @@ const AssessmentResults = () => {
           <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">{assessment.title} — Results</h1>
-            <p className="text-sm text-muted-foreground">Total Marks: {assessment.totalMarks} • Passing: {assessment.passingMarks}</p>
-          </div>
+          <PageHeader
+            title={`${assessment.title} — Results`}
+            subtitle={`Total Marks: ${assessment.totalMarks} • Passing: ${assessment.passingMarks}`}
+            icon={Award}
+            className="flex-1"
+          />
         </div>
 
         {/* Summary Cards */}

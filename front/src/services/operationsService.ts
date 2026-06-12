@@ -75,11 +75,88 @@ export interface HostelAllocation {
   studentName: string;
   roomId: string;
   roomNumber: string;
+  bedId?: string | null;
+  bedNumber?: string | null;
   allocatedDate?: string;
   vacatedDate?: string;
   status: 'active' | 'vacated';
   feeStatus: 'pending' | 'paid' | 'partial';
   notes?: string;
+}
+
+export interface HostelBed {
+  _id: string;
+  roomId: string;
+  bedNumber: string;
+  status: 'available' | 'occupied' | 'maintenance';
+  notes?: string;
+}
+
+export interface HostelBedView {
+  _id: string;
+  bedNumber: string;
+  status: 'available' | 'occupied' | 'maintenance';
+  notes?: string;
+  studentId?: string | null;
+  studentName?: string | null;
+  allocationId?: string | null;
+  feeStatus?: string | null;
+}
+
+export interface HostelRoomView {
+  _id: string;
+  roomNumber: string;
+  block?: string;
+  floor?: string;
+  type: 'boys' | 'girls' | 'staff';
+  capacity: number;
+  monthlyFee?: number;
+  status: 'active' | 'inactive';
+  occupied: number;
+  available: number;
+  beds: HostelBedView[];
+}
+
+export interface HostelOverview {
+  summary: {
+    totalRooms: number;
+    totalBeds: number;
+    occupiedBeds: number;
+    availableBeds: number;
+    maintenanceBeds: number;
+    occupancyRate: number;
+    activeAllocations: number;
+    feePending: number;
+  };
+  rooms: HostelRoomView[];
+}
+
+export interface HostelFeeRow {
+  allocationId: string;
+  studentId: string;
+  studentName: string;
+  roomNumber: string;
+  bedNumber?: string | null;
+  monthlyFee: number;
+  paidAmount: number;
+  paid?: boolean;
+  receipts: Array<{ receiptNo: string; amount: number; paymentDate: string; feeMonth?: string }>;
+}
+
+export interface StudentHostelInfo {
+  isHosteler: boolean;
+  allocation?: {
+    _id: string;
+    roomNumber: string;
+    bedNumber?: string | null;
+    block?: string | null;
+    floor?: string | null;
+    type?: string | null;
+    monthlyFee: number;
+    allocatedDate?: string;
+    feeStatus: string;
+  };
+  payments?: Array<{ receiptNo: string; totalAmount: number; paymentDate: string; feeMonth?: string; paymentMethod?: string }>;
 }
 
 export const hostelService = {
@@ -91,6 +168,13 @@ export const hostelService = {
   createAllocation: (data: any) => api.post('/hostel/allocations', data).then((r) => r.data),
   updateAllocation: (id: string, data: any) => api.put(`/hostel/allocations/${id}`, data).then((r) => r.data),
   removeAllocation: (id: string) => api.delete(`/hostel/allocations/${id}`).then((r) => r.data),
+  getBeds: (params?: { roomId?: string; status?: string }) => api.get('/hostel/beds', { params }).then((r) => r.data),
+  updateBed: (id: string, data: Partial<HostelBed>) => api.put(`/hostel/beds/${id}`, data).then((r) => r.data),
+  getOverview: (params?: { type?: string }) => api.get('/hostel/overview', { params }).then((r) => r.data),
+  getFees: (params?: { feeMonth?: string }) => api.get('/hostel/fees', { params }).then((r) => r.data),
+  collectFee: (data: { allocationId: string; amount: number; feeMonth: string; paymentMethod?: string; paymentDate?: string; remarks?: string }) =>
+    api.post('/hostel/fees/collect', data).then((r) => r.data),
+  getStudentHostelInfo: (studentId: string) => api.get(`/hostel/students/${studentId}`).then((r) => r.data),
 };
 
 // ─── Health ──────────────────────────────────────────────────────────────────

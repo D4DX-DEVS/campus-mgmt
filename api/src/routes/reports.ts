@@ -4,6 +4,9 @@ import { Staff } from '../models/Staff';
 import { FeePayment } from '../models/FeePayment';
 import { PayrollEntry } from '../models/PayrollEntry';
 import { Expense } from '../models/Expense';
+import { Income } from '../models/Income';
+import { FeeStructure } from '../models/FeeStructure';
+import { AcademicYear } from '../models/AcademicYear';
 import { TextBook } from '../models/TextBook';
 import { ActivityLog } from '../models/ActivityLog';
 import { Organization } from '../models/Organization';
@@ -185,16 +188,16 @@ router.get('/dashboard', async (req: AuthenticatedRequest, res) => {
 
       // Fee Statistics
       FeePayment.aggregate([
-        { $match: filter },
+        { $match: { ...filter, status: { $ne: 'cancelled' } } },
         {
           $group: {
             _id: null,
-            totalCollection: { $sum: '$amount' },
+            totalCollection: { $sum: { $ifNull: ['$totalAmount', '$amount'] } },
             monthlyCollection: {
               $sum: {
                 $cond: [
                   { $gte: ['$paymentDate', startOfMonth] },
-                  '$amount',
+                  { $ifNull: ['$totalAmount', '$amount'] },
                   0
                 ]
               }
@@ -203,7 +206,7 @@ router.get('/dashboard', async (req: AuthenticatedRequest, res) => {
               $sum: {
                 $cond: [
                   { $gte: ['$paymentDate', startOfYear] },
-                  '$amount',
+                  { $ifNull: ['$totalAmount', '$amount'] },
                   0
                 ]
               }
@@ -305,14 +308,28 @@ router.get('/financial', checkPermission('reports', 'read'), validateQuery(finan
 
     const [
       feeCollection,
+      otherIncome,
       expenses,
       payrollExpenses,
       feeBreakdown,
+      otherIncomeBreakdown,
       expenseBreakdown
     ] = await Promise.all([
       // Fee Collection
       FeePayment.aggregate([
-        { $match: { ...filter, paymentDate: dateFilter } },
+        { $match: { ...filter, paymentDate: dateFilter, status: { $ne: 'cancelled' } } },
+        {
+          $group: {
+            _id: null,
+            totalAmount: { $sum: { $ifNull: ['$totalAmount', '$amount'] } },
+            totalTransactions: { $sum: 1 }
+          }
+        }
+      ]),
+
+      // Other Income (donations, rentals, etc.)
+      Income.aggregate([
+        { $match: { ...filter, date: dateFilter } },
         {
           $group: {
             _id: null,
@@ -346,12 +363,26 @@ router.get('/financial', checkPermission('reports', 'read'), validateQuery(finan
         }
       ]),
 
-      // Fee Breakdown (if requested)
+      // Fee Breakdown (if requested) — group by fee item type
       includeBreakdown ? FeePayment.aggregate([
-        { $match: { ...filter, paymentDate: dateFilter } },
+        { $match: { ...filter, paymentDate: dateFilter, status: { $ne: 'cancelled' } } },
+        { $unwind: '$feeItems' },
         {
           $group: {
-            _id: '$feeType',
+            _id: { $ifNull: ['$feeItems.feeType', '$feeItems.title'] },
+            totalAmount: { $sum: '$feeItems.amount' },
+            totalTransactions: { $sum: 1 }
+          }
+        },
+        { $sort: { totalAmount: -1 } }
+      ]) : [],
+
+      // Other Income Breakdown (if requested)
+      includeBreakdown ? Income.aggregate([
+        { $match: { ...filter, date: dateFilter } },
+        {
+          $group: {
+            _id: '$category',
             totalAmount: { $sum: '$amount' },
             totalTransactions: { $sum: 1 }
           }
@@ -373,7 +404,7 @@ router.get('/financial', checkPermission('reports', 'read'), validateQuery(finan
       ]) : []
     ]);
 
-    const totalIncome = (feeCollection[0]?.totalAmount || 0);
+    const totalIncome = (feeCollection[0]?.totalAmount || 0) + (otherIncome[0]?.totalAmount || 0);
     const totalExpenses = (expenses[0]?.totalAmount || 0) + (payrollExpenses[0]?.totalAmount || 0);
     const netProfit = totalIncome - totalExpenses;
 
@@ -393,7 +424,9 @@ router.get('/financial', checkPermission('reports', 'read'), validateQuery(finan
         },
         income: {
           feeCollection: feeCollection[0] || { totalAmount: 0, totalTransactions: 0 },
-          breakdown: includeBreakdown ? feeBreakdown : undefined
+          otherIncome: otherIncome[0] || { totalAmount: 0, totalTransactions: 0 },
+          breakdown: includeBreakdown ? feeBreakdown : undefined,
+          otherIncomeBreakdown: includeBreakdown ? otherIncomeBreakdown : undefined
         },
         expenses: {
           generalExpenses: expenses[0] || { totalAmount: 0, totalTransactions: 0 },
@@ -691,23 +724,24 @@ router.get('/fees', checkPermission('reports', 'read'), validateQuery(dateRangeS
     ] = await Promise.all([
       // Total Collection
       FeePayment.aggregate([
-        { $match: { ...filter, paymentDate: dateFilter } },
+        { $match: { ...filter, paymentDate: dateFilter, status: { $ne: 'cancelled' } } },
         {
           $group: {
             _id: null,
-            totalAmount: { $sum: '$amount' },
+            totalAmount: { $sum: { $ifNull: ['$totalAmount', '$amount'] } },
             totalTransactions: { $sum: 1 }
           }
         }
       ]),
 
-      // Fee Type Statistics
+      // Fee Type Statistics — group by fee item type
       FeePayment.aggregate([
-        { $match: { ...filter, paymentDate: dateFilter } },
+        { $match: { ...filter, paymentDate: dateFilter, status: { $ne: 'cancelled' } } },
+        { $unwind: '$feeItems' },
         {
           $group: {
-            _id: '$feeType',
-            totalAmount: { $sum: '$amount' },
+            _id: { $ifNull: ['$feeItems.feeType', '$feeItems.title'] },
+            totalAmount: { $sum: '$feeItems.amount' },
             totalTransactions: { $sum: 1 }
           }
         },
@@ -716,11 +750,11 @@ router.get('/fees', checkPermission('reports', 'read'), validateQuery(dateRangeS
 
       // Payment Method Statistics
       FeePayment.aggregate([
-        { $match: { ...filter, paymentDate: dateFilter } },
+        { $match: { ...filter, paymentDate: dateFilter, status: { $ne: 'cancelled' } } },
         {
           $group: {
             _id: '$paymentMethod',
-            totalAmount: { $sum: '$amount' },
+            totalAmount: { $sum: { $ifNull: ['$totalAmount', '$amount'] } },
             totalTransactions: { $sum: 1 }
           }
         }
@@ -728,11 +762,11 @@ router.get('/fees', checkPermission('reports', 'read'), validateQuery(dateRangeS
 
       // Class-wise Statistics
       FeePayment.aggregate([
-        { $match: { ...filter, paymentDate: dateFilter } },
+        { $match: { ...filter, paymentDate: dateFilter, status: { $ne: 'cancelled' } } },
         {
           $group: {
-            _id: '$class',
-            totalAmount: { $sum: '$amount' },
+            _id: { $ifNull: ['$className', '$class'] },
+            totalAmount: { $sum: { $ifNull: ['$totalAmount', '$amount'] } },
             totalTransactions: { $sum: 1 }
           }
         },
@@ -741,7 +775,7 @@ router.get('/fees', checkPermission('reports', 'read'), validateQuery(dateRangeS
 
       // Daily Collection Trend
       FeePayment.aggregate([
-        { $match: { ...filter, paymentDate: dateFilter } },
+        { $match: { ...filter, paymentDate: dateFilter, status: { $ne: 'cancelled' } } },
         {
           $group: {
             _id: {
@@ -749,7 +783,7 @@ router.get('/fees', checkPermission('reports', 'read'), validateQuery(dateRangeS
               month: { $month: '$paymentDate' },
               day: { $dayOfMonth: '$paymentDate' }
             },
-            totalAmount: { $sum: '$amount' },
+            totalAmount: { $sum: { $ifNull: ['$totalAmount', '$amount'] } },
             totalTransactions: { $sum: 1 }
           }
         },
@@ -789,93 +823,127 @@ router.get('/fee-dues', checkPermission('reports', 'read'), async (req: Authenti
   try {
     const page = parseInt(req.query.page as string) || 1;
     const limit = req.query.limit != null ? parseInt(req.query.limit as string) : 20;
-    
-    const filter: any = { status: 'pending' };
 
     // Org + Branch filter
-    Object.assign(filter, getOrgBranchFilter(req));
+    const orgFilter: any = {};
+    Object.assign(orgFilter, getOrgBranchFilter(req));
 
-    // Optional filters
-    if (req.query.classId) {
-      filter.classId = req.query.classId;
-    }
-    if (req.query.divisionId) {
-      filter.divisionId = req.query.divisionId;
-    }
+    const currentDate = new Date();
 
-    // Calculate skip for pagination
-    const skip = (page - 1) * limit;
+    // ---------- 1. Structure-based dues: expected (fee structures) vs collected (payments) ----------
+    const currentYears = await AcademicYear.find({ ...orgFilter, isCurrent: true }).lean();
+    const ayNameByBranch = new Map<string, string>();
+    currentYears.forEach((ay: any) => ayNameByBranch.set(String(ay.branchId), ay.name));
 
-    // Get all pending fee payments with student details
-    const [pendingFees, total] = await Promise.all([
-      FeePayment.find(filter)
-        .populate('studentId', 'admissionNo name class section guardianPhone guardianEmail')
+    const studentFilter: any = { ...orgFilter, status: 'active' };
+    if (req.query.classId) studentFilter.classId = req.query.classId;
+    if (req.query.divisionId) studentFilter.divisionId = req.query.divisionId;
+
+    const [students, structures, paymentsForPaidSet] = await Promise.all([
+      Student.find(studentFilter)
+        .select('admissionNo name classId branchId guardianPhone guardianEmail')
         .populate('classId', 'name')
-        .sort({ paymentDate: -1 })
-        .skip(skip)
-        .limit(limit),
-      FeePayment.countDocuments(filter)
+        .lean(),
+      currentYears.length > 0
+        ? FeeStructure.find({
+            ...orgFilter,
+            isActive: true,
+            academicYear: { $in: currentYears.map((ay: any) => ay.name) }
+          }).lean()
+        : [],
+      FeePayment.find({ ...orgFilter, status: { $ne: 'cancelled' } })
+        .select('studentId feeItems.feeStructureId')
+        .lean()
     ]);
 
-    // Calculate aging buckets
-    const currentDate = new Date();
-    const dues = pendingFees.map(fee => {
+    const paidIds = new Set<string>();
+    for (const payment of paymentsForPaidSet as any[]) {
+      for (const item of payment.feeItems || []) {
+        if (item.feeStructureId) paidIds.add(`${payment.studentId}:${item.feeStructureId}`);
+      }
+    }
+
+    const structureDues: any[] = [];
+    for (const student of students as any[]) {
+      const branchAYName = ayNameByBranch.get(String(student.branchId));
+      if (!branchAYName) continue;
+      for (const fs of structures as any[]) {
+        if (String(fs.branchId) !== String(student.branchId)) continue;
+        if (fs.academicYear !== branchAYName) continue;
+        const applicable = fs.isCommon || (fs.classId && String(fs.classId) === String(student.classId?._id || student.classId));
+        if (!applicable) continue;
+        if (paidIds.has(`${student._id}:${fs._id}`)) continue;
+
+        structureDues.push({
+          _id: `${student._id}-${fs._id}`,
+          student: {
+            _id: student._id,
+            admissionNo: student.admissionNo,
+            name: student.name,
+            guardianPhone: student.guardianPhone,
+            guardianEmail: student.guardianEmail
+          },
+          class: student.classId,
+          className: (student.classId as any)?.name || '',
+          amount: fs.amount || 0,
+          paymentDate: null,
+          feeType: fs.feeTypeName || fs.title,
+          remarks: fs.title,
+          daysDue: 0,
+          agingBucket: 'Not Due Yet',
+          isOverdue: false,
+          source: 'structure'
+        });
+      }
+    }
+
+    // ---------- 2. Legacy dues: recorded-but-unpaid FeePayment documents ----------
+    const pendingFilter: any = { ...orgFilter, status: 'pending' };
+    if (req.query.classId) pendingFilter.classId = req.query.classId;
+    if (req.query.divisionId) pendingFilter.divisionId = req.query.divisionId;
+
+    const pendingFees = await FeePayment.find(pendingFilter)
+      .populate('studentId', 'admissionNo name class section guardianPhone guardianEmail')
+      .populate('classId', 'name')
+      .sort({ paymentDate: -1 })
+      .lean();
+
+    const agingBucketFor = (daysDue: number) => {
+      if (daysDue > 90) return '90+ Days';
+      if (daysDue > 60) return '61-90 Days';
+      if (daysDue > 30) return '31-60 Days';
+      if (daysDue > 0) return '1-30 Days';
+      return 'Not Due Yet';
+    };
+
+    const legacyDues = (pendingFees as any[]).map(fee => {
       const paymentDate = new Date(fee.paymentDate);
       const daysDue = Math.floor((currentDate.getTime() - paymentDate.getTime()) / (1000 * 60 * 60 * 24));
-      
-      let agingBucket = 'Not Due Yet';
-      if (daysDue > 0 && daysDue <= 30) {
-        agingBucket = '1-30 Days';
-      } else if (daysDue > 30 && daysDue <= 60) {
-        agingBucket = '31-60 Days';
-      } else if (daysDue > 60 && daysDue <= 90) {
-        agingBucket = '61-90 Days';
-      } else if (daysDue > 90) {
-        agingBucket = '90+ Days';
-      }
-
       return {
         _id: fee._id,
         student: fee.studentId,
         class: fee.classId,
-        className: fee.className,
+        className: fee.className || (fee.classId as any)?.name || '',
         amount: fee.totalAmount || 0,
         paymentDate: fee.paymentDate,
         feeType: (fee.feeItems?.[0]?.feeType) || '',
         remarks: fee.remarks,
         daysDue,
-        agingBucket,
+        agingBucket: agingBucketFor(daysDue),
         isOverdue: daysDue > 0,
+        source: 'pending_payment'
       };
     });
 
-    // Calculate summary statistics (across all records, not just current page)
-    const allPendingFees = await FeePayment.find(filter);
-    const allDues = allPendingFees.map(fee => {
-      const paymentDate = new Date(fee.paymentDate);
-      const daysDue = Math.floor((currentDate.getTime() - paymentDate.getTime()) / (1000 * 60 * 60 * 24));
-      
-      let agingBucket = 'Not Due Yet';
-      if (daysDue > 0 && daysDue <= 30) {
-        agingBucket = '1-30 Days';
-      } else if (daysDue > 30 && daysDue <= 60) {
-        agingBucket = '31-60 Days';
-      } else if (daysDue > 60 && daysDue <= 90) {
-        agingBucket = '61-90 Days';
-      } else if (daysDue > 90) {
-        agingBucket = '90+ Days';
-      }
+    // ---------- 3. Combine, summarise, paginate ----------
+    const allDues = [...legacyDues, ...structureDues];
+    const total = allDues.length;
+    const skip = (page - 1) * limit;
+    const dues = limit > 0 ? allDues.slice(skip, skip + limit) : allDues;
 
-      return {
-        amount: fee.totalAmount || 0,
-        daysDue,
-        agingBucket,
-        isOverdue: daysDue > 0,
-      };
-    });
     const totalDueAmount = allDues.reduce((sum, due) => sum + (due.amount || 0), 0);
     const overdueAmount = allDues.filter(d => d.isOverdue).reduce((sum, due) => sum + (due.amount || 0), 0);
-    const totalStudents = new Set(allPendingFees.map(f => f.studentId?.toString())).size;
+    const totalStudents = new Set(allDues.map(d => String((d.student as any)?._id || d.student))).size;
 
     // Aging analysis
     const agingAnalysis = {
@@ -885,33 +953,24 @@ router.get('/fee-dues', checkPermission('reports', 'read'), async (req: Authenti
       '61-90 Days': { count: 0, amount: 0 },
       '90+ Days': { count: 0, amount: 0 },
     };
-
     allDues.forEach(due => {
-      agingAnalysis[due.agingBucket as keyof typeof agingAnalysis].count++;
-      agingAnalysis[due.agingBucket as keyof typeof agingAnalysis].amount += (due.amount || 0);
+      const bucket = agingAnalysis[due.agingBucket as keyof typeof agingAnalysis];
+      bucket.count++;
+      bucket.amount += (due.amount || 0);
     });
 
     // Class-wise breakdown
-    const classWiseData = await FeePayment.aggregate([
-      { $match: filter },
-      {
-        $lookup: {
-          from: 'classes',
-          localField: 'classId',
-          foreignField: '_id',
-          as: 'classInfo'
-        }
-      },
-      { $unwind: '$classInfo' },
-      {
-        $group: {
-          _id: '$classInfo.name',
-          count: { $sum: 1 },
-          amount: { $sum: '$amount' }
-        }
-      },
-      { $sort: { _id: 1 } }
-    ]);
+    const classWiseMap = new Map<string, { count: number; amount: number }>();
+    allDues.forEach(due => {
+      const key = due.className || 'Unassigned';
+      const entry = classWiseMap.get(key) || { count: 0, amount: 0 };
+      entry.count++;
+      entry.amount += (due.amount || 0);
+      classWiseMap.set(key, entry);
+    });
+    const classWiseData = [...classWiseMap.entries()]
+      .map(([name, v]) => ({ _id: name, count: v.count, amount: v.amount }))
+      .sort((a, b) => a._id.localeCompare(b._id));
 
     const response: ApiResponse = {
       success: true,

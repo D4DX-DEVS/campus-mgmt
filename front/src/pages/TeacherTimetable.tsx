@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CalendarDays, Clock, Grid3X3 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { TimetableGrid } from '@/components/timetable/TimetableGrid';
 import { useMySchedule } from '@/hooks/useTimetable';
 import type { TimetableConfig, Timetable, TeacherScheduleEntry } from '@/types/timetable';
@@ -106,13 +107,11 @@ export default function TeacherTimetable() {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Schedule</h1>
-          <p className="text-muted-foreground">
-            {scheduleData?.staffName ? `${scheduleData.staffName} — ` : ''}
-            Your teaching schedule across all classes
-          </p>
-        </div>
+        <PageHeader
+          title="My Schedule"
+          subtitle={`${scheduleData?.staffName ? `${scheduleData.staffName} — ` : ''}Your teaching schedule across all classes`}
+          icon={CalendarDays}
+        />
 
         {isLoading ? (
           <div className="space-y-4">

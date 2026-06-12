@@ -11,6 +11,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { sendFeeReceiptEmail, sendFeeReceiptWhatsApp } from '../utils/notificationService';
 import { resolveSettings } from '../utils/resolveSettings';
+import { getNextNumber } from '../utils/sequence';
 
 import { getOrgBranchFilter } from '../utils/orgFilter';
 
@@ -58,7 +59,7 @@ const normalizeEditablePaymentSnapshot = (snapshot: ReturnType<typeof getEditabl
   discountNote: snapshot.discountNote || '',
 });
 
-const createFeePaymentRecord = async ({
+export const createFeePaymentRecord = async ({
   req,
   student,
   feeItems,
@@ -88,7 +89,7 @@ const createFeePaymentRecord = async ({
   const totalAmount = roundCurrency(Math.max(0, subtotal - discount));
 
   const feePayment = new FeePayment({
-    receiptNo: generateReference('REC'),
+    receiptNo: await getNextNumber('REC', student.branchId?.toString(), paymentDate ? new Date(paymentDate) : new Date()),
     transactionId: generateReference('TXN'),
     studentId: student._id,
     studentName: student.name,

@@ -37,6 +37,11 @@ const UserSchema = new Schema<IUser>({
     enum: ['platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'student', 'parent'],
     required: true
   },
+  roleId: {
+    type: Schema.Types.ObjectId as any,
+    ref: 'Role',
+    default: null
+  },
   organizationId: {
     type: Schema.Types.ObjectId as any,
     ref: 'Organization',

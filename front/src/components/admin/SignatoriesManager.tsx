@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useConfirmation } from "@/hooks/useConfirmation";
 import {
   type StaffDTO,
   saveStaffAction,
@@ -41,6 +42,7 @@ export default function SignatoriesManager({ initial = [] }: { initial?: StaffDT
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
+  const { confirm, ConfirmationComponent } = useConfirmation();
 
   const grouped = useMemo(() => {
     return CATEGORIES.map((c) => ({
@@ -113,12 +115,16 @@ export default function SignatoriesManager({ initial = [] }: { initial?: StaffDT
   }, [draft, refresh]);
 
   const remove = useCallback(
-    async (s: StaffDTO) => {
-      if (!confirm(`Delete ${s.name}?`)) return;
-      await deleteStaffAction(s.id);
-      await refresh();
+    (s: StaffDTO) => {
+      confirm(
+        { title: "Delete signatory", description: `Delete ${s.name}? This cannot be undone.`, confirmText: "Delete", variant: "destructive" },
+        async () => {
+          await deleteStaffAction(s.id);
+          await refresh();
+        },
+      );
     },
-    [refresh],
+    [confirm, refresh],
   );
 
   const inputCls =
@@ -212,6 +218,7 @@ export default function SignatoriesManager({ initial = [] }: { initial?: StaffDT
           </div>
         ))
       )}
+      <ConfirmationComponent />
     </div>
   );
 }

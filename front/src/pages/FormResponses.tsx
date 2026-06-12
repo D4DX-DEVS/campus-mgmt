@@ -9,8 +9,11 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Loader2, ArrowLeft, Trash2, Eye, GraduationCap } from 'lucide-react';
+import { Loader2, ArrowLeft, Trash2, Eye, GraduationCap, Inbox } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
+import { useConfirmation } from '@/hooks/useConfirmation';
+import { StatusChip } from '@/components/common/StatusChip';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate } from 'react-router-dom';
 import { formService, FormResponse } from '@/services/formService';
@@ -30,6 +33,7 @@ export default function FormResponses() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
   const queryClient = useQueryClient();
   const { selectedBranchId } = useBranchContext();
   const [statusFilter, setStatusFilter] = useState('');
@@ -70,13 +74,15 @@ export default function FormResponses() {
 
   return (
     <AppLayout>
-      <div className="font-inter space-y-4">
+      <div className="font-inter space-y-6">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" onClick={() => navigate('/forms')}><ArrowLeft className="h-4 w-4" /></Button>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">{formMeta?.title || 'Responses'}</h1>
-            <p className="text-sm text-muted-foreground">Triage submissions through the lead pipeline and convert them into admissions.</p>
-          </div>
+          <PageHeader
+            title={formMeta?.title || 'Responses'}
+            subtitle="Triage submissions through the lead pipeline and convert them into admissions."
+            icon={Inbox}
+            className="flex-1"
+          />
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -125,11 +131,11 @@ export default function FormResponses() {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
-                          <Button size="icon" variant="ghost" title="View details" onClick={() => setDetail(r)}><Eye className="h-4 w-4" /></Button>
+                          <Button size="icon" variant="ghost" title="View details" aria-label="View details" onClick={() => setDetail(r)}><Eye className="h-4 w-4" /></Button>
                           {!r.convertedAdmissionId && (
-                            <Button size="icon" variant="ghost" title="Convert to admission" onClick={() => { if (confirm('Create an admission enquiry from this response?')) convert.mutate(r._id); }}><GraduationCap className="h-4 w-4 text-green-600" /></Button>
+                            <Button size="icon" variant="ghost" title="Convert to admission" aria-label="Convert to admission" onClick={() => confirm({ title: 'Convert to admission', description: 'Create an admission enquiry from this response?', confirmText: 'Convert' }, () => convert.mutate(r._id))}><GraduationCap className="h-4 w-4 text-green-600" /></Button>
                           )}
-                          <Button size="icon" variant="ghost" title="Delete" onClick={() => { if (confirm('Delete this response?')) del.mutate(r._id); }}><Trash2 className="h-4 w-4 text-red-500" /></Button>
+                          <Button size="icon" variant="ghost" title="Delete" aria-label="Delete response" onClick={() => confirm({ title: 'Delete response', description: 'Delete this response? This cannot be undone.', confirmText: 'Delete', variant: 'destructive' }, () => del.mutate(r._id))}><Trash2 className="h-4 w-4 text-red-500" /></Button>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -173,7 +179,7 @@ export default function FormResponses() {
                 <Textarea rows={3} value={detail.notes || ''} onChange={(e) => setDetail({ ...detail, notes: e.target.value })} placeholder="Follow-up notes…" />
               </div>
               {detail.convertedAdmissionId && (
-                <Badge className="bg-green-50 text-green-700">Already converted to an admission</Badge>
+                <StatusChip status="converted" label="Already converted to an admission" />
               )}
             </div>
           )}
@@ -189,6 +195,7 @@ export default function FormResponses() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ConfirmationComponent />
     </AppLayout>
   );
 }

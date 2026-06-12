@@ -7,7 +7,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Label } from '@/components/ui/label';
 import { DataTable } from '@/components/ui/data-table';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Search, BookOpen, Edit, Trash2, Loader2 } from 'lucide-react';
+import { Plus, Search, BookOpen, Edit, Trash2, Loader2, CheckCircle, ArrowRightLeft } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useTextbooks, useCreateTextbook, useUpdateTextbook, useDeleteTextbook, useTextbookStats } from '@/hooks/useTextbooks';
@@ -15,6 +17,7 @@ import { textbookService } from '@/services/textbookService';
 import { useClasses } from '@/hooks/useClasses';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
+import { useCurrency } from '@/hooks/useCurrency';
 
 const TextBooks = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -25,6 +28,7 @@ const TextBooks = () => {
   const [filterValues, setFilterValues] = useState({});
   const { toast } = useToast();
   const { confirm, ConfirmationComponent } = useConfirmation();
+  const { formatCurrency } = useCurrency();
   const [bookCodeLoading, setBookCodeLoading] = useState(false);
 
   // API hooks - only pass basic parameters
@@ -193,11 +197,7 @@ const TextBooks = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Text Book Inventory</h1>
-            <p className="text-muted-foreground mt-1">Manage text book inventory and issuance</p>
-          </div>
+        <PageHeader title="Text Book Inventory" subtitle="Manage text book inventory and issuance" icon={BookOpen}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
             if (!open) resetForm();
@@ -329,39 +329,13 @@ const TextBooks = () => {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
-        <div className="grid gap-6 md:grid-cols-3">
-          <Card>
-            <CardHeader className="pb-2">
-              <p className="text-sm font-medium text-muted-foreground">Total Books</p>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">{stats.totalBooks}</div>
-              <p className="text-xs text-muted-foreground mt-2">{stats.totalTitles} titles</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <p className="text-sm font-medium text-muted-foreground">Available</p>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-secondary">{stats.availableBooks}</div>
-              <p className="text-xs text-muted-foreground mt-2">in stock</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <p className="text-sm font-medium text-muted-foreground">Issued</p>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-orange-600">{stats.issuedBooks}</div>
-              <p className="text-xs text-muted-foreground mt-2">to students</p>
-            </CardContent>
-          </Card>
-        </div>
+        <StatGrid columns={3}>
+          <StatCard label="Total Books" value={stats.totalBooks} icon={BookOpen} tone="blue" sub={`${stats.totalTitles} titles`} />
+          <StatCard label="Available" value={stats.availableBooks} icon={CheckCircle} tone="green" sub="in stock" />
+          <StatCard label="Issued" value={stats.issuedBooks} icon={ArrowRightLeft} tone="orange" sub="to students" />
+        </StatGrid>
 
         <DataTable
           searchPlaceholder="Search by title, book code, subject, or class..."
@@ -421,7 +395,7 @@ const TextBooks = () => {
                         </div>
                         <div>
                           <span className="text-muted-foreground">Price:</span>
-                          <span className="ml-2 font-medium">BHD {book.price.toFixed(3)}</span>
+                          <span className="ml-2 font-medium">{formatCurrency(book.price)}</span>
                         </div>
                         <div>
                           <span className="text-muted-foreground">Stock:</span>

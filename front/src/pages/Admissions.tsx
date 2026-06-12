@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Loader2, Plus, Trash2, Pencil, UserPlus, GraduationCap } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { admissionsService, Admission } from '@/services/operationsService';
@@ -88,14 +89,10 @@ export default function Admissions() {
 
   return (
     <AppLayout>
-      <div className="font-inter space-y-4">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Admissions & Enquiries</h1>
-            <p className="text-sm text-muted-foreground">Track prospective students through the admission pipeline.</p>
-          </div>
+      <div className="font-inter space-y-6">
+        <PageHeader title="Admissions & Enquiries" subtitle="Track prospective students through the admission pipeline." icon={UserPlus}>
           <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" /> New Enquiry</Button>
-        </div>
+        </PageHeader>
 
         <div className="flex flex-wrap gap-2">
           <Badge variant="outline" className="cursor-pointer" onClick={() => setStatusFilter('')}>All</Badge>

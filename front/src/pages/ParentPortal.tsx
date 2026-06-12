@@ -6,8 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Loader2, Users, CalendarCheck, BookMarked, Wallet, Library as LibraryIcon } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useQuery } from '@tanstack/react-query';
 import parentService, { ParentChild } from '@/services/parentService';
+import { useCurrency } from '@/hooks/useCurrency';
+import { formatDate } from '@/lib/utils';
 
 function ChildAttendance({ childId }: { childId: string }) {
   const { data, isLoading } = useQuery({ queryKey: ['parent-att', childId], queryFn: () => parentService.getAttendance(childId) });
@@ -57,15 +60,16 @@ function ChildMarks({ childId }: { childId: string }) {
 
 function ChildFees({ childId }: { childId: string }) {
   const { data, isLoading } = useQuery({ queryKey: ['parent-fees', childId], queryFn: () => parentService.getFees(childId) });
+  const { formatCurrency } = useCurrency();
   const d = data?.data;
   if (isLoading) return <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin" /></div>;
   if (!d) return <p className="text-sm text-muted-foreground py-4">No fee data.</p>;
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-2">
-        <Card><CardContent className="p-3 text-center"><div className="text-lg font-bold">₹{d.summary.totalDue}</div><div className="text-xs text-muted-foreground">Total Due</div></CardContent></Card>
-        <Card><CardContent className="p-3 text-center"><div className="text-lg font-bold text-green-600">₹{d.summary.totalPaid}</div><div className="text-xs text-muted-foreground">Paid</div></CardContent></Card>
-        <Card><CardContent className="p-3 text-center"><div className="text-lg font-bold text-red-600">₹{d.summary.balance}</div><div className="text-xs text-muted-foreground">Balance</div></CardContent></Card>
+        <Card><CardContent className="p-3 text-center"><div className="text-lg font-bold">{formatCurrency(d.summary.totalDue)}</div><div className="text-xs text-muted-foreground">Total Due</div></CardContent></Card>
+        <Card><CardContent className="p-3 text-center"><div className="text-lg font-bold text-green-600">{formatCurrency(d.summary.totalPaid)}</div><div className="text-xs text-muted-foreground">Paid</div></CardContent></Card>
+        <Card><CardContent className="p-3 text-center"><div className="text-lg font-bold text-red-600">{formatCurrency(d.summary.balance)}</div><div className="text-xs text-muted-foreground">Balance</div></CardContent></Card>
       </div>
       {d.payments?.length > 0 && (
         <Card><CardContent className="p-0">
@@ -73,7 +77,7 @@ function ChildFees({ childId }: { childId: string }) {
             <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Receipt</TableHead><TableHead>Amount</TableHead></TableRow></TableHeader>
             <TableBody>
               {d.payments.map((p: any) => (
-                <TableRow key={p._id}><TableCell className="text-sm">{p.paymentDate ? new Date(p.paymentDate).toLocaleDateString() : '—'}</TableCell><TableCell className="text-xs font-mono">{p.receiptNo || '—'}</TableCell><TableCell>₹{p.totalAmount}</TableCell></TableRow>
+                <TableRow key={p._id}><TableCell className="text-sm">{formatDate(p.paymentDate)}</TableCell><TableCell className="text-xs font-mono">{p.receiptNo || '—'}</TableCell><TableCell>{formatCurrency(p.totalAmount)}</TableCell></TableRow>
               ))}
             </TableBody>
           </Table>
@@ -131,11 +135,8 @@ export default function ParentPortal() {
 
   return (
     <AppLayout>
-      <div className="font-inter space-y-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Parent Portal</h1>
-          <p className="text-sm text-muted-foreground">View your children's attendance, marks, fees and library books.</p>
-        </div>
+      <div className="font-inter space-y-6">
+        <PageHeader title="Parent Portal" subtitle="View your children's attendance, marks, fees and library books." icon={Users} />
 
         {isLoading ? (
           <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>

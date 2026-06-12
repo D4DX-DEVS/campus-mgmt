@@ -5,7 +5,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Loader2 } from 'lucide-react';
+import { StatusChip } from '@/components/common/StatusChip';
+import { Loader2, Trophy } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { academicYearApi, AcademicYear } from '@/services/academicYearService';
 import { examApi, Exam } from '@/services/examService';
 import { classesApi, Class } from '@/services/classes';
@@ -84,7 +86,7 @@ const ExamScore = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">EXAM SCORE</h1>
+        <PageHeader title="Exam Score" subtitle="Consolidated exam scores by class and division" icon={Trophy} />
 
         <Card>
           <CardContent className="pt-6">
@@ -142,7 +144,7 @@ const ExamScore = () => {
               <Badge variant="outline" className="text-sm">{data.examName}</Badge>
               <Badge variant="outline">{data.className}{data.divisionName ? ' - ' + data.divisionName : ''}</Badge>
               <Badge variant="outline">{data.academicYear}</Badge>
-              <Badge className="bg-blue-100 text-blue-800">{data.students.length} Students</Badge>
+              <StatusChip status="students" tone="blue" label={`${data.students.length} Students`} />
             </div>
 
             <Card>

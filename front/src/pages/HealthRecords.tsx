@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Loader2, Plus, Trash2, Pencil, HeartPulse, Stethoscope } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { healthService, HealthRecord, HealthIncident } from '@/services/operationsService';
@@ -77,11 +78,8 @@ export default function HealthRecords() {
 
   return (
     <AppLayout>
-      <div className="font-inter space-y-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Health Records</h1>
-          <p className="text-sm text-muted-foreground">Student medical profiles and clinic visit log.</p>
-        </div>
+      <div className="font-inter space-y-6">
+        <PageHeader title="Health Records" subtitle="Student medical profiles and clinic visit log." icon={HeartPulse} />
 
         <Tabs defaultValue="records">
           <TabsList>

@@ -1,10 +1,12 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import Joi from 'joi';
+import sanitizeHtml from 'sanitize-html';
 import { authenticate } from '../middleware/auth';
 import { validate } from '../middleware/validation';
 import { AuthenticatedRequest } from '../types';
 import { WebsiteContent } from '../models/WebsiteContent';
+import { WebsitePage } from '../models/WebsitePage';
 import {
   WebsiteFacility,
   WebsiteFeature,
@@ -80,6 +82,7 @@ const contentSchema = Joi.object({
       Joi.object({
         label: Joi.string().allow('').max(60),
         href: Joi.string().allow('').max(300),
+        external: Joi.boolean().default(false),
       })
     )
     .optional(),
@@ -259,6 +262,202 @@ registerSection('features', WebsiteFeature, featureSchema, { order: 1, createdAt
 registerSection('programs', WebsiteProgram, programSchema, { date: 1, createdAt: -1 });
 registerSection('gallery', WebsiteGallery, gallerySchema, { order: 1, createdAt: -1 });
 registerSection('testimonials', WebsiteTestimonial, testimonialSchema, { order: 1, createdAt: -1 });
+
+// ─── Custom pages (HTML content) ──────────────────────────────────────────
+const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
+  allowedTags: sanitizeHtml.defaults.allowedTags.concat([
+    'img', 'h1', 'h2', 'figure', 'figcaption', 'iframe', 'span', 'u', 's',
+  ]),
+  allowedAttributes: {
+    '*': ['style', 'class', 'align'],
+    a: ['href', 'name', 'target', 'rel'],
+    img: ['src', 'alt', 'title', 'width', 'height'],
+    iframe: ['src', 'width', 'height', 'allow', 'allowfullscreen', 'frameborder'],
+  },
+  allowedIframeHostnames: ['www.youtube.com', 'youtube.com', 'player.vimeo.com', 'www.google.com'],
+  allowedSchemes: ['http', 'https', 'mailto', 'tel'],
+  transformTags: {
+    // Force external links to open safely in a new tab.
+    a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer' }, false),
+  },
+};
+
+function slugify(input: string): string {
+  return String(input)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+const segmentSchema = Joi.object({
+  id: Joi.string().required(),
+  type: Joi.string().valid('html', 'section', 'form').default('html'),
+  title: Joi.string().allow('').max(200).default(''),
+  html: Joi.string().allow('').max(100000).default(''),
+  sectionKey: Joi.string().allow('').max(60).default(''),
+  formSlug: Joi.string().allow('').max(80).default(''),
+  design: Joi.string().allow('').max(60).default(''),
+  visible: Joi.boolean().default(true),
+});
+
+const pageSchema = Joi.object({
+  organizationId: Joi.string().optional(),
+  title: Joi.string().min(1).max(200).required(),
+  slug: Joi.string().allow('').max(200),
+  content: Joi.string().allow('').max(100000),
+  segments: Joi.array().items(segmentSchema).default([]),
+  published: Joi.boolean().default(true),
+  order: Joi.number().integer().default(0),
+});
+
+// The six default pages every site has. Seeded lazily so the admin can manage
+// their segments alongside custom pages.
+const SYSTEM_PAGES: { title: string; slug: string; sectionKey: string }[] = [
+  { title: 'Home', slug: 'home', sectionKey: 'home' },
+  { title: 'About', slug: 'about', sectionKey: 'about' },
+  { title: 'Facilities', slug: 'facilities', sectionKey: 'facilities' },
+  { title: 'Programs', slug: 'programs', sectionKey: 'programs' },
+  { title: 'Gallery', slug: 'gallery', sectionKey: 'gallery' },
+  { title: 'Contact', slug: 'contact', sectionKey: 'contact' },
+];
+
+async function ensureSystemPages(orgId: any) {
+  const existing = await WebsitePage.find({ organizationId: orgId, isSystem: true }).select('slug');
+  const have = new Set(existing.map((d) => d.slug));
+  const missing = SYSTEM_PAGES.filter((p) => !have.has(p.slug));
+  if (missing.length === 0) return;
+  await WebsitePage.insertMany(
+    missing.map((p, i) => ({
+      organizationId: orgId,
+      title: p.title,
+      slug: p.slug,
+      isSystem: true,
+      published: true,
+      order: i,
+      segments: [{ id: `seed-${p.sectionKey}`, type: 'section', sectionKey: p.sectionKey, visible: true, title: p.title }],
+    })),
+    { ordered: false }
+  ).catch(() => {/* ignore duplicate-key races */});
+}
+
+function sanitizeSegments(segments: any[]): any[] {
+  if (!Array.isArray(segments)) return [];
+  const allowed = new Set(['html', 'section', 'form']);
+  return segments.map((s) => {
+    const type = allowed.has(s.type) ? s.type : 'html';
+    return {
+      id: String(s.id),
+      type,
+      title: String(s.title || ''),
+      html: type === 'html' ? sanitizeHtml(String(s.html || ''), SANITIZE_OPTIONS) : '',
+      sectionKey: type === 'section' ? String(s.sectionKey || '') : '',
+      formSlug: type === 'form' ? String(s.formSlug || '').toLowerCase().trim() : '',
+      design: String(s.design || ''),
+      visible: s.visible !== false,
+    };
+  });
+}
+
+// LIST
+router.get('/pages', async (req: AuthenticatedRequest, res) => {
+  try {
+    const orgId = getTargetOrgId(req);
+    if (!orgId) return res.status(400).json({ success: false, message: 'organizationId required' });
+    await ensureSystemPages(orgId);
+    const docs = await WebsitePage.find({ organizationId: orgId }).sort({ order: 1, createdAt: 1 });
+    return res.json({ success: true, data: docs });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// CREATE
+router.post('/pages', validate(pageSchema), async (req: AuthenticatedRequest, res) => {
+  try {
+    if (!requireManage(req, res)) return;
+    const orgId = getTargetOrgId(req);
+    if (!orgId) return res.status(400).json({ success: false, message: 'organizationId required' });
+    const slug = slugify(req.body.slug || req.body.title);
+    if (!slug) return res.status(400).json({ success: false, message: 'A valid slug or title is required' });
+    const exists = await WebsitePage.findOne({ organizationId: orgId, slug });
+    if (exists) return res.status(409).json({ success: false, message: 'A page with this slug already exists' });
+    const doc = await WebsitePage.create({
+      organizationId: orgId,
+      title: req.body.title,
+      slug,
+      content: sanitizeHtml(req.body.content || '', SANITIZE_OPTIONS),
+      segments: sanitizeSegments(req.body.segments || []),
+      published: req.body.published !== false,
+      order: req.body.order ?? 0,
+    });
+    revalidateWebsite('website-content');
+    return res.status(201).json({ success: true, data: doc });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// UPDATE
+router.put('/pages/:id', validate(pageSchema), async (req: AuthenticatedRequest, res) => {
+  try {
+    if (!requireManage(req, res)) return;
+    const orgId = getTargetOrgId(req);
+    if (!orgId) return res.status(400).json({ success: false, message: 'organizationId required' });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid id' });
+    }
+    const slug = slugify(req.body.slug || req.body.title);
+    if (!slug) return res.status(400).json({ success: false, message: 'A valid slug or title is required' });
+    const clash = await WebsitePage.findOne({ organizationId: orgId, slug, _id: { $ne: req.params.id } });
+    if (clash) return res.status(409).json({ success: false, message: 'A page with this slug already exists' });
+    const existing = await WebsitePage.findOne({ _id: req.params.id, organizationId: orgId });
+    if (!existing) return res.status(404).json({ success: false, message: 'Not found' });
+    // System pages keep their original slug; only their segments/visibility are editable.
+    const setFields: any = {
+      title: req.body.title,
+      content: sanitizeHtml(req.body.content || '', SANITIZE_OPTIONS),
+      segments: sanitizeSegments(req.body.segments || []),
+      published: req.body.published !== false,
+      order: req.body.order ?? 0,
+    };
+    if (!existing.isSystem) setFields.slug = slug;
+    const doc = await WebsitePage.findOneAndUpdate(
+      { _id: req.params.id, organizationId: orgId },
+      { $set: setFields },
+      { new: true }
+    );
+    if (!doc) return res.status(404).json({ success: false, message: 'Not found' });
+    revalidateWebsite('website-content');
+    return res.json({ success: true, data: doc });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// DELETE
+router.delete('/pages/:id', async (req: AuthenticatedRequest, res) => {
+  try {
+    if (!requireManage(req, res)) return;
+    const orgId = getTargetOrgId(req);
+    if (!orgId) return res.status(400).json({ success: false, message: 'organizationId required' });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid id' });
+    }
+    const target = await WebsitePage.findOne({ _id: req.params.id, organizationId: orgId });
+    if (!target) return res.status(404).json({ success: false, message: 'Not found' });
+    if (target.isSystem) {
+      return res.status(400).json({ success: false, message: 'Default pages cannot be deleted. You can hide them instead.' });
+    }
+    const doc = await WebsitePage.findOneAndDelete({ _id: req.params.id, organizationId: orgId });
+    if (!doc) return res.status(404).json({ success: false, message: 'Not found' });
+    revalidateWebsite('website-content');
+    return res.json({ success: true, message: 'Deleted' });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
 
 // ─── Contact messages (leads) ─────────────────────────────────────────────
 router.get('/messages', async (req: AuthenticatedRequest, res) => {

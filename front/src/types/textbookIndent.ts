@@ -97,11 +97,13 @@ export interface TextbookIndentReceipt {
   admissionNo: string;
   class: string;
   division?: string;
+  status?: 'pending' | 'issued' | 'partially_returned' | 'returned' | 'cancelled';
   items: Array<{
     title: string;
     bookCode: string;
     subject: string;
     quantity: number;
+    returnedQuantity?: number;
     price: number;
     total: number;
   }>;

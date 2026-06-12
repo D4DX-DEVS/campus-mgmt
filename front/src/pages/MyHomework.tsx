@@ -2,6 +2,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, BookOpen, Calendar } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useQuery } from '@tanstack/react-query';
 import homeworkService, { HomeworkItem } from '@/services/homeworkService';
 
@@ -30,10 +31,7 @@ const MyHomework = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Homework</h1>
-          <p className="text-muted-foreground text-sm">View assigned homework and daily diary</p>
-        </div>
+        <PageHeader title="My Homework" subtitle="View assigned homework and daily diary" icon={BookOpen} />
 
         {isLoading ? (
           <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin" /></div>

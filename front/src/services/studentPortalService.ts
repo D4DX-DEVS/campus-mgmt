@@ -43,7 +43,7 @@ export interface FeePaymentRecord {
   paymentDate: string;
   paymentMethod: string;
   status: string;
-  feeItems?: { title: string; feeType: string; amount: number }[];
+  feeItems?: { feeStructureId?: string; title: string; feeType: string; amount: number }[];
 }
 
 export interface MyFeesData {

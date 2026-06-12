@@ -8,7 +8,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
-import { Plus, Pencil, Trash2, Loader2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Loader2, Banknote } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import feeStructureService, { FeeStructure } from '@/services/feeStructureService';
@@ -20,6 +21,7 @@ import { useClasses } from '@/hooks/useClasses';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranches } from '@/hooks/useBranches';
 import { useConfirmation } from '@/hooks/useConfirmation';
+import { useCurrency } from '@/hooks/useCurrency';
 
 const FeeStructures = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -39,6 +41,7 @@ const FeeStructures = () => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const { formatCurrency } = useCurrency();
   const { confirm, ConfirmationComponent } = useConfirmation();
 
   const isSuperAdmin = (user?.role === 'platform_admin' || user?.role === 'org_admin');
@@ -372,12 +375,7 @@ const FeeStructures = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Page header */}
-        <div className="flex justify-between items-center flex-wrap gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Fee Structures</h1>
-            <p className="text-muted-foreground mt-1">Configure fee amounts for different classes</p>
-          </div>
-          <div className="flex gap-3 items-center">
+        <PageHeader title="Fee Structures" subtitle="Configure fee amounts for different classes" icon={Banknote}>
             {/* Page-level branch filter */}
             {isSuperAdmin && branches.length > 0 && (
               <Select value={selectedBranchId} onValueChange={setSelectedBranchId}>
@@ -591,7 +589,7 @@ const FeeStructures = () => {
                                     const disc = parseFloat(classStaffDiscounts['common'] || '0');
                                     const discounted = amt > 0 && disc > 0 ? amt - (amt * disc / 100) : null;
                                     return discounted !== null
-                                      ? <span className="font-semibold text-green-600">BHD {discounted.toFixed(3)}</span>
+                                      ? <span className="font-semibold text-green-600">{formatCurrency(discounted)}</span>
                                       : <span className="text-muted-foreground">-</span>;
                                   })()}
                                 </td>
@@ -653,7 +651,7 @@ const FeeStructures = () => {
                                         </td>
                                         <td className="p-3">
                                           {discountedAmount !== null ? (
-                                            <span className="font-semibold text-green-600">BHD {discountedAmount.toFixed(3)}</span>
+                                            <span className="font-semibold text-green-600">{formatCurrency(discountedAmount)}</span>
                                           ) : (
                                             <span className="text-muted-foreground">-</span>
                                           )}
@@ -687,8 +685,7 @@ const FeeStructures = () => {
                 </form>
               </DialogContent>
             </Dialog>
-          </div>
-        </div>
+        </PageHeader>
 
         {/* List */}
         <DataTable
@@ -741,7 +738,7 @@ const FeeStructures = () => {
                         )}
                         <div>
                           <span className="text-muted-foreground">Amount:</span>
-                          <span className="ml-2 font-semibold text-primary">BHD {fee.amount.toFixed(3)}</span>
+                          <span className="ml-2 font-semibold text-primary">{formatCurrency(fee.amount)}</span>
                         </div>
                         {fee.staffDiscountPercent && fee.staffDiscountPercent > 0 && (
                           <div>

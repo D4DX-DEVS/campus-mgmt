@@ -47,7 +47,8 @@ export interface IWebsiteContent extends Document {
   sectionOrder: string[];
 
   // Top navigation menu (editable). Empty => web falls back to default links.
-  navItems: { label: string; href: string }[];
+  // `external: true` => href is an outside URL, opened in a new tab.
+  navItems: { label: string; href: string; external?: boolean }[];
 
   // Hero banner carousel images (CDN URLs). Empty => web falls back to defaults.
   bannerImages: string[];
@@ -103,7 +104,7 @@ const WebsiteContentSchema = new Schema<IWebsiteContent>(
     sectionOrder: { type: [String], default: undefined },
 
     navItems: {
-      type: [{ label: { type: String, trim: true }, href: { type: String, trim: true }, _id: false }],
+      type: [{ label: { type: String, trim: true }, href: { type: String, trim: true }, external: { type: Boolean, default: false }, _id: false }],
       default: undefined,
     },
     bannerImages: { type: [String], default: undefined },

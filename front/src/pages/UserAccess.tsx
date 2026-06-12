@@ -12,11 +12,14 @@ import { useConfirmation } from '@/hooks/useConfirmation';
 import { useBranches } from '@/hooks/useBranches';
 import { useOrganizations } from '@/hooks/useOrganizations';
 import { useUsers, useCreateUser, useUpdateUser, useDeleteUser, useResetPin, useApproveUser, useRejectUser } from '@/hooks/useUsers';
-import { User, UserRole, Permission } from '@/types';
+import { useRoles } from '@/hooks/useRoles';
+import { User, UserRole, Permission, Role } from '@/types';
 import { Plus, Edit, Trash2, Users, Shield, Smartphone, Eye, EyeOff, Loader2, KeyRound, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { Badge } from '@/components/ui/badge';
+import { StatusChip } from '@/components/common/StatusChip';
 import { formatters } from '@/utils/exportUtils';
 import { normalizeModule } from '@/utils/accessControl';
 import MembershipManagerDialog from '@/components/admin/MembershipManagerDialog';
@@ -74,6 +77,7 @@ const UserAccess = () => {
     mobile: '',
     pin: '',
     role: 'staff' as UserRole,
+    roleId: '', // dynamic role template ('' = manual role + permissions)
     branchId: '', // Will be handled by backend for non-super admins
     organizationId: '',
     status: 'active' as 'active' | 'inactive',
@@ -97,6 +101,14 @@ const UserAccess = () => {
 
   const availableActions = ['create', 'read', 'update', 'delete'] as const;
 
+  // Role templates (system defaults + this org's custom roles)
+  const { data: rolesResponse } = useRoles(
+    currentUser?.role === 'platform_admin' ? (formData.organizationId || undefined) : undefined,
+    currentUser?.role !== 'platform_admin' || !!formData.organizationId || isDialogOpen
+  );
+  const roleTemplates: Role[] = (rolesResponse?.data || []).filter((r: Role) => r.status === 'active');
+  const selectedTemplate = roleTemplates.find((r) => r._id === formData.roleId);
+
   const resetForm = () => {
     setFormData({
       name: '',
@@ -104,6 +116,7 @@ const UserAccess = () => {
       mobile: '',
       pin: '',
       role: 'staff',
+      roleId: '',
       branchId: '',
       organizationId: '',
       status: 'active',
@@ -189,8 +202,11 @@ const UserAccess = () => {
     e.preventDefault();
     
     try {
+      // The template's base role decides whether branch/org are needed
+      const effectiveRole = selectedTemplate ? selectedTemplate.baseRole : formData.role;
+
       // Validate that super admin selects a branch when creating non-super admin users
-      if ((currentUser?.role === 'platform_admin' || currentUser?.role === 'org_admin') && (formData.role !== 'platform_admin' && formData.role !== 'org_admin') && !formData.branchId) {
+      if ((currentUser?.role === 'platform_admin' || currentUser?.role === 'org_admin') && (effectiveRole !== 'platform_admin' && effectiveRole !== 'org_admin') && !formData.branchId) {
         toast({ 
           title: 'Validation Error', 
           description: 'Please select a branch for this user.',
@@ -200,7 +216,7 @@ const UserAccess = () => {
       }
 
       // Validate that platform_admin selects an organization for non-platform roles
-      if (currentUser?.role === 'platform_admin' && formData.role !== 'platform_admin' && !formData.organizationId) {
+      if (currentUser?.role === 'platform_admin' && effectiveRole !== 'platform_admin' && !formData.organizationId) {
         toast({
           title: 'Validation Error',
           description: 'Please select an organization for this user.',
@@ -214,13 +230,18 @@ const UserAccess = () => {
         name: formData.name,
         email: formData.email,
         mobile: formData.mobile,
-        role: formData.role,
-        ...(currentUser?.role === 'platform_admin' && formData.role !== 'platform_admin' && formData.organizationId && { organizationId: formData.organizationId }),
-        ...((currentUser?.role === 'platform_admin' || currentUser?.role === 'org_admin') && (formData.role !== 'platform_admin' && formData.role !== 'org_admin') && formData.branchId && { branchId: formData.branchId }),
-        permissions: formData.permissions.map((permission) => ({
-          ...permission,
-          module: normalizeModule(permission.module),
-        })),
+        ...(formData.roleId
+          ? { roleId: formData.roleId }
+          : {
+              role: formData.role,
+              ...(editingUser ? { roleId: null } : {}),
+              permissions: formData.permissions.map((permission) => ({
+                ...permission,
+                module: normalizeModule(permission.module),
+              })),
+            }),
+        ...(currentUser?.role === 'platform_admin' && effectiveRole !== 'platform_admin' && formData.organizationId && { organizationId: formData.organizationId }),
+        ...((currentUser?.role === 'platform_admin' || currentUser?.role === 'org_admin') && (effectiveRole !== 'platform_admin' && effectiveRole !== 'org_admin') && formData.branchId && { branchId: formData.branchId }),
         status: formData.status
       };
 
@@ -259,12 +280,17 @@ const UserAccess = () => {
       (user as any).branchId?.id ||
       (user as any).branchId ||
       '';
+    const roleIdValue =
+      (user as any).roleId?._id ||
+      (user as any).roleId ||
+      '';
     setFormData({
       name: user.name,
       email: user.email,
       mobile: user.mobile,
       pin: '',
       role: user.role,
+      roleId: typeof roleIdValue === 'string' ? roleIdValue : '',
       branchId: branchIdValue,
       organizationId: (user as any).organizationId?._id || (user as any).organizationId || '',
       status: user.status,
@@ -425,12 +451,8 @@ const UserAccess = () => {
   };
 
   const getApprovalBadge = (approvalStatus?: string) => {
-    switch (approvalStatus) {
-      case 'pending': return <Badge className="bg-amber-100 text-amber-800"><Clock className="w-3 h-3 mr-1" />Pending</Badge>;
-      case 'rejected': return <Badge className="bg-red-100 text-red-800"><XCircle className="w-3 h-3 mr-1" />Rejected</Badge>;
-      case 'approved': return <Badge className="bg-emerald-100 text-emerald-800"><CheckCircle className="w-3 h-3 mr-1" />Approved</Badge>;
-      default: return <Badge className="bg-emerald-100 text-emerald-800"><CheckCircle className="w-3 h-3 mr-1" />Approved</Badge>;
-    }
+    const status = approvalStatus === 'pending' || approvalStatus === 'rejected' ? approvalStatus : 'approved';
+    return <StatusChip status={status} />;
   };
 
   const handleApprove = async (id: string, userName: string) => {
@@ -502,11 +524,7 @@ const UserAccess = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">User Access Management</h1>
-            <p className="text-muted-foreground mt-1">Manage user accounts and permissions</p>
-          </div>
+        <PageHeader title="User Access Management" subtitle="Manage user accounts and permissions" icon={Shield}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
             if (!open) resetForm();
@@ -588,7 +606,48 @@ const UserAccess = () => {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="role">Role *</Label>
+                    <Label htmlFor="roleTemplate">Role *</Label>
+                    <Select
+                      value={formData.roleId || 'manual'}
+                      onValueChange={(value) => {
+                        if (value === 'manual') {
+                          setFormData({ ...formData, roleId: '' });
+                        } else {
+                          const tpl = roleTemplates.find((r) => r._id === value);
+                          setFormData({
+                            ...formData,
+                            roleId: value,
+                            ...(tpl ? { role: tpl.baseRole as UserRole } : {}),
+                          });
+                        }
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select a role" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {roleTemplates.length > 0 && (
+                          <>
+                            {roleTemplates.filter((r) => !r.isSystem).map((r) => (
+                              <SelectItem key={r._id} value={r._id}>{r.name}</SelectItem>
+                            ))}
+                            {roleTemplates.filter((r) => r.isSystem).map((r) => (
+                              <SelectItem key={r._id} value={r._id}>{r.name}</SelectItem>
+                            ))}
+                          </>
+                        )}
+                        <SelectItem value="manual">Custom (manual role & permissions)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {selectedTemplate && (
+                      <p className="text-xs text-muted-foreground">
+                        {selectedTemplate.description || 'Permissions come from this role template and update automatically when the role is edited.'}
+                      </p>
+                    )}
+                  </div>
+                  {!formData.roleId && (
+                  <div className="space-y-2">
+                    <Label htmlFor="role">Access Level *</Label>
                     <Select
                       value={formData.role}
                       onValueChange={(value: UserRole) => setFormData({ ...formData, role: value })}
@@ -612,6 +671,7 @@ const UserAccess = () => {
                       </SelectContent>
                     </Select>
                   </div>
+                  )}
                   {currentUser?.role === 'platform_admin' && formData.role !== 'platform_admin' && (
                     <div className="space-y-2">
                       <Label htmlFor="organizationId">Organization *</Label>
@@ -695,7 +755,13 @@ const UserAccess = () => {
                   </div>
                 </div>
 
-                {/* Permissions Section */}
+                {/* Permissions Section (manual mode only — templates carry their own matrix) */}
+                {formData.roleId ? (
+                  <div className="rounded-lg border bg-muted/50 p-4 text-sm text-muted-foreground">
+                    <Shield className="mb-1 h-4 w-4" />
+                    Permissions are managed by the “{selectedTemplate?.name || 'selected'}” role. Edit the role in Roles &amp; Permissions to change access for everyone with this role.
+                  </div>
+                ) : (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -749,6 +815,7 @@ const UserAccess = () => {
                     ))}
                   </div>
                 </div>
+                )}
 
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
@@ -761,7 +828,7 @@ const UserAccess = () => {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
         <DataTable
           searchPlaceholder="Search by name, email, mobile, or role..."
@@ -782,10 +849,7 @@ const UserAccess = () => {
               { key: 'approvalStatus', label: 'Approval Status', formatter: formatters.capitalize },
               { key: 'lastLogin', label: 'Last Login', formatter: formatters.date },
               { key: 'createdAt', label: 'Created Date', formatter: formatters.date }
-            ].map(col => ({
-              ...col,
-              formatter: typeof col.formatter === 'string' ? formatters[col.formatter] : col.formatter
-            }))
+            ]
           }}
           pagination={{
             currentPage,
@@ -813,10 +877,15 @@ const UserAccess = () => {
                         <div className="min-w-0">
                           <h3 className="truncate text-lg font-semibold">{user.name}</h3>
                           <p className="mt-1 text-sm text-muted-foreground">
-                            {getRoleLabel(user.role)}
+                            {(user as any).roleId?.name || getRoleLabel(user.role)}
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
+                          {(user as any).roleId?.name && (
+                            <Badge variant="outline" className="border-indigo-200 bg-indigo-50 text-indigo-700">
+                              {(user as any).roleId.name}
+                            </Badge>
+                          )}
                           <Badge className={getRoleColor(user.role)}>
                             {getRoleLabel(user.role)}
                           </Badge>

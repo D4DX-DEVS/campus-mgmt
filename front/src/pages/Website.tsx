@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
   Dialog,
   DialogContent,
@@ -16,7 +17,8 @@ import {
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Edit, Trash2, Loader2, Save, Mail, MailOpen, ArrowUp, ArrowDown, Eye, EyeOff, Upload, X, Check, Palette, ExternalLink } from 'lucide-react';
+import { Plus, Edit, Trash2, Loader2, Save, Mail, MailOpen, ArrowUp, ArrowDown, Eye, EyeOff, Upload, X, Check, Palette, ExternalLink, GripVertical, Layers } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import websiteService, {
   WebsiteContent,
   WebsiteFacility,
@@ -25,9 +27,14 @@ import websiteService, {
   WebsiteGalleryImage,
   WebsiteTestimonial,
   WebsiteMessage,
+  WebsitePage,
+  WebsitePageSegment,
 } from '@/services/websiteService';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { organizationsApi } from '@/services/organizations';
 import { domainService } from '@/services/domainService';
+import { DesignPicker } from '@/components/website/DesignThumb';
+import { formService } from '@/services/formService';
 import { useAuth } from '@/contexts/AuthContext';
 
 const EMPTY_CONTENT: WebsiteContent = {
@@ -57,10 +64,11 @@ const EMPTY_CONTENT: WebsiteContent = {
 
 const WEBSITE_SECTIONS: Record<string, { title: string; desc: string }> = {
   content: { title: 'Content', desc: 'Identity, hero, about, vision/mission and contact details.' },
-  theme: { title: 'Theme & Branding', desc: 'Colours, logo, favicon and public-site visibility.' },
+  theme: { title: 'Settings', desc: 'Colours, logo, favicon and public-site visibility.' },
   menu: { title: 'Menu', desc: 'Navigation links shown in the website header.' },
+  pages: { title: 'Pages', desc: 'Every page of your website (Home, About, Facilities, Programs, Gallery, Contact + your own). Open the Home page to manage its menu, section layout & design; open any other page to add sections, forms or custom HTML.' },
   banners: { title: 'Banners', desc: 'Hero slideshow images on the homepage.' },
-  layout: { title: 'Layout', desc: 'Order and visibility of homepage sections.' },
+  layout: { title: 'Layout', desc: 'Drag to reorder homepage sections, toggle visibility, and pick each section\u2019s design.' },
   designs: { title: 'Designs', desc: 'Choose a layout style for each homepage section. Pick from four designs and preview each before saving.' },
   facilities: { title: 'Facilities', desc: 'Campus facilities shown on the website.' },
   features: { title: 'Features', desc: 'Why-choose-us highlights.' },
@@ -70,20 +78,28 @@ const WEBSITE_SECTIONS: Record<string, { title: string; desc: string }> = {
   messages: { title: 'Messages', desc: 'Contact form submissions (leads).' },
 };
 
+// Website Setup is just two simple tabs: Pages (everything about page content &
+// layout) and Settings (theme/branding). Menu & section layout are managed from
+// inside the Home page, so they aren't separate tabs.
+const SETUP_SECTIONS = ['pages', 'theme'];
+
 const Website = () => {
   const { toast } = useToast();
   const { confirm, ConfirmationComponent } = useConfirmation();
   const params = useParams<{ section?: string }>();
+  const navigate = useNavigate();
   const section =
     params.section && WEBSITE_SECTIONS[params.section] ? params.section : 'content';
   const meta = WEBSITE_SECTIONS[section];
 
-  const renderPanel = () => {
-    switch (section) {
+  const renderPanel = (key: string) => {
+    switch (key) {
       case 'theme':
         return <ThemeTab toast={toast} />;
       case 'menu':
         return <MenuTab toast={toast} />;
+      case 'pages':
+        return <PagesTab toast={toast} confirm={confirm} />;
       case 'banners':
         return <BannersTab toast={toast} />;
       case 'layout':
@@ -110,17 +126,37 @@ const Website = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">{meta.title}</h1>
-            <p className="text-sm text-muted-foreground">{meta.desc}</p>
-          </div>
+      <Tabs
+        value={section}
+        onValueChange={(value) => navigate(`/website/${value}`)}
+        className="space-y-6"
+      >
+        <PageHeader title="Website" subtitle={meta.desc} icon={Layers}>
           <PreviewWebsiteButton />
-        </div>
+        </PageHeader>
 
-        {renderPanel()}
-      </div>
+        {/* Setup sections show inline tabs; Content/Engage panels render directly */}
+        {SETUP_SECTIONS.includes(section) && (
+          <div className="flex flex-col gap-1.5 rounded-xl border bg-card p-3">
+            <span className="px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Setup Settings
+            </span>
+            <TabsList className="h-auto flex-wrap justify-start gap-1 bg-muted/60 p-1">
+              {SETUP_SECTIONS.map((key) => (
+                <TabsTrigger key={key} value={key} className="px-3 py-1.5 text-xs">
+                  {WEBSITE_SECTIONS[key].title}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+        )}
+
+        {Object.keys(WEBSITE_SECTIONS).map((key) => (
+          <TabsContent key={key} value={key} className="space-y-6">
+            {section === key && renderPanel(key)}
+          </TabsContent>
+        ))}
+      </Tabs>
       <ConfirmationComponent />
     </AppLayout>
   );
@@ -547,22 +583,23 @@ const DEFAULT_NAV: { label: string; href: string }[] = [
 ];
 
 function MenuTab({ toast }: { toast: Toast }) {
-  const [items, setItems] = useState<{ label: string; href: string }[]>(DEFAULT_NAV);
+  const [items, setItems] = useState<{ label: string; href: string; external?: boolean }[]>(DEFAULT_NAV);
+  const [pages, setPages] = useState<WebsitePage[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    websiteService
-      .getContent()
-      .then((res) => {
+    Promise.all([websiteService.getContent(), websiteService.getPages().catch(() => ({ data: [] }))])
+      .then(([res, pagesRes]) => {
         const nav = res.data?.navItems;
         setItems(nav && nav.length > 0 ? nav : DEFAULT_NAV);
+        setPages((pagesRes.data || []).filter((p: WebsitePage) => p.published));
       })
       .catch((err) => showError(toast, err, 'Failed to load menu'))
       .finally(() => setLoading(false));
   }, [toast]);
 
-  const update = (i: number, key: 'label' | 'href', value: string) =>
+  const update = (i: number, key: 'label' | 'href' | 'external', value: string | boolean) =>
     setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, [key]: value } : it)));
 
   const move = (i: number, dir: -1 | 1) =>
@@ -575,14 +612,14 @@ function MenuTab({ toast }: { toast: Toast }) {
     });
 
   const remove = (i: number) => setItems((prev) => prev.filter((_, idx) => idx !== i));
-  const add = () => setItems((prev) => [...prev, { label: '', href: '/' }]);
+  const add = () => setItems((prev) => [...prev, { label: '', href: '/', external: false }]);
   const reset = () => setItems(DEFAULT_NAV);
 
   const handleSave = async () => {
     setSaving(true);
     try {
       const navItems = items
-        .map((it) => ({ label: it.label.trim(), href: it.href.trim() }))
+        .map((it) => ({ label: it.label.trim(), href: it.href.trim(), external: !!it.external }))
         .filter((it) => it.label && it.href);
       await websiteService.updateContent({ navItems });
       toast({ title: 'Saved', description: 'Top menu updated.' });
@@ -607,36 +644,65 @@ function MenuTab({ toast }: { toast: Toast }) {
         <CardHeader>
           <CardTitle>Top Navigation Menu</CardTitle>
           <p className="text-sm text-muted-foreground">
-            These links appear in the website header. Use a path like <code>/about</code> or a full
-            URL like <code>https://...</code>. Reorder with the arrows.
+            These links appear in the website header. Link to one of your pages, an internal path
+            like <code>/about</code>, or turn on <strong>External</strong> for a full URL like{' '}
+            <code>https://...</code> (opens in a new tab). Reorder with the arrows.
           </p>
         </CardHeader>
-        <CardContent className="space-y-2">
+        <CardContent className="space-y-3">
           {items.map((it, i) => (
-            <div key={i} className="flex items-center gap-2 rounded-md border p-2">
-              <div className="flex flex-col">
-                <Button variant="ghost" size="icon" className="h-6 w-6" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">
-                  <ArrowUp className="h-4 w-4" />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-6 w-6" disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label="Move down">
-                  <ArrowDown className="h-4 w-4" />
+            <div key={i} className="space-y-2 rounded-md border p-3">
+              <div className="flex items-center gap-2">
+                <div className="flex flex-col">
+                  <Button variant="ghost" size="icon" className="h-6 w-6" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">
+                    <ArrowUp className="h-4 w-4" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-6 w-6" disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label="Move down">
+                    <ArrowDown className="h-4 w-4" />
+                  </Button>
+                </div>
+                <Input
+                  className="flex-1"
+                  placeholder="Label (e.g. About)"
+                  value={it.label}
+                  onChange={(e) => update(i, 'label', e.target.value)}
+                />
+                <Input
+                  className="flex-1"
+                  placeholder={it.external ? 'https://example.com' : 'Link (e.g. /about)'}
+                  value={it.href}
+                  onChange={(e) => update(i, 'href', e.target.value)}
+                />
+                <Button variant="ghost" size="icon" className="text-destructive" onClick={() => remove(i)} aria-label="Remove">
+                  <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
-              <Input
-                className="flex-1"
-                placeholder="Label (e.g. About)"
-                value={it.label}
-                onChange={(e) => update(i, 'label', e.target.value)}
-              />
-              <Input
-                className="flex-1"
-                placeholder="Link (e.g. /about)"
-                value={it.href}
-                onChange={(e) => update(i, 'href', e.target.value)}
-              />
-              <Button variant="ghost" size="icon" className="text-destructive" onClick={() => remove(i)} aria-label="Remove">
-                <Trash2 className="h-4 w-4" />
-              </Button>
+              <div className="flex flex-wrap items-center gap-4 pl-9">
+                {pages.length > 0 && !it.external && (
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span>Link to page:</span>
+                    <select
+                      className="h-8 rounded-md border bg-background px-2 text-xs"
+                      value={pages.some((p) => `/${p.slug}` === it.href) ? it.href : ''}
+                      onChange={(e) => e.target.value && update(i, 'href', e.target.value)}
+                    >
+                      <option value="">— choose —</option>
+                      {pages.map((p) => (
+                        <option key={p._id} value={`/${p.slug}`}>{p.title}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Switch
+                    checked={!!it.external}
+                    onCheckedChange={(v) => update(i, 'external', v)}
+                  />
+                  <span className="inline-flex items-center gap-1">
+                    External link <ExternalLink className="h-3 w-3" />
+                  </span>
+                </label>
+              </div>
             </div>
           ))}
           <Button variant="outline" size="sm" onClick={add}>
@@ -654,6 +720,511 @@ function MenuTab({ toast }: { toast: Toast }) {
           Save Menu
         </Button>
       </div>
+    </div>
+  );
+}
+
+// ─── Pages tab (custom HTML content pages) ─────────────────────────────────
+function slugifyClient(input: string): string {
+  return String(input)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+// Built-in sections that can be dropped onto any page as a "Section" segment.
+const SEGMENT_SECTION_OPTIONS: { key: string; label: string }[] = [
+  { key: 'hero', label: 'Hero Banner' },
+  { key: 'stats', label: 'Stats Counter' },
+  { key: 'about', label: 'About / Vision / Mission' },
+  { key: 'facilities', label: 'Facilities' },
+  { key: 'features', label: 'Why Choose Us (Features)' },
+  { key: 'programs', label: 'Programs & Events' },
+  { key: 'gallery', label: 'Gallery' },
+  { key: 'testimonials', label: 'Testimonials' },
+  { key: 'contact', label: 'Contact / Map' },
+  { key: 'cta', label: 'Admission Call-to-Action' },
+];
+
+function sectionLabel(key?: string): string {
+  return SEGMENT_SECTION_OPTIONS.find((s) => s.key === key)?.label || key || 'Section';
+}
+
+function newSegmentId(): string {
+  return `seg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+type PageSegment = WebsitePageSegment;
+
+function PagesTab({ toast, confirm }: { toast: Toast; confirm: Confirm }) {
+  const [pages, setPages] = useState<WebsitePage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [isSystem, setIsSystem] = useState(false);
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [form, setForm] = useState<{ title: string; slug: string; published: boolean; order: number }>({
+    title: '', slug: '', published: true, order: 0,
+  });
+  const [segments, setSegments] = useState<PageSegment[]>([]);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [forms, setForms] = useState<{ slug: string; title: string; status: string }[]>([]);
+  // The Home page's "content" is its homepage section layout, so editing it opens
+  // the layout & design editor instead of the segment builder.
+  const [layoutOpen, setLayoutOpen] = useState(false);
+
+  const isHomePage = (p: WebsitePage) => p.isSystem && p.slug === 'home';
+
+  const load = useCallback(() => {
+    setLoading(true);
+    websiteService
+      .getPages()
+      .then((res) => setPages(res.data || []))
+      .catch((err) => showError(toast, err, 'Failed to load pages'))
+      .finally(() => setLoading(false));
+  }, [toast]);
+
+  useEffect(() => { load(); }, [load]);
+
+  // Published forms available to embed as a segment.
+  useEffect(() => {
+    formService
+      .getForms({ status: 'published', limit: 100 })
+      .then((res: { data?: { slug: string; title: string; status: string }[] }) =>
+        setForms((res.data || []).map((f) => ({ slug: f.slug, title: f.title, status: f.status })))
+      )
+      .catch(() => setForms([]));
+  }, []);
+
+  const openNew = () => {
+    setEditId(null);
+    setIsSystem(false);
+    setForm({ title: '', slug: '', published: true, order: pages.length });
+    setSegments([]);
+    setSlugTouched(false);
+    setOpen(true);
+  };
+
+  const openEdit = (p: WebsitePage) => {
+    // Home = the homepage section layout → open the layout & design editor.
+    if (isHomePage(p)) {
+      setLayoutOpen(true);
+      return;
+    }
+    setEditId(p._id);
+    setIsSystem(!!p.isSystem);
+    setForm({ title: p.title, slug: p.slug, published: p.published, order: p.order });
+    // Back-compat: if a page has legacy `content` but no segments, surface it as one HTML segment.
+    const segs = (p.segments && p.segments.length > 0)
+      ? p.segments
+      : (p.content ? [{ id: newSegmentId(), type: 'html' as const, title: '', html: p.content, visible: true }] : []);
+    setSegments(segs.map((s) => ({ ...s })));
+    setSlugTouched(true);
+    setOpen(true);
+  };
+
+  const setTitle = (title: string) =>
+    setForm((prev) => ({ ...prev, title, slug: slugTouched ? prev.slug : slugifyClient(title) }));
+
+  // ── Segment editing helpers ──
+  const addHtmlSegment = () =>
+    setSegments((prev) => [...prev, { id: newSegmentId(), type: 'html', title: '', html: '', visible: true }]);
+  const addSectionSegment = () =>
+    setSegments((prev) => [...prev, { id: newSegmentId(), type: 'section', sectionKey: 'about', visible: true }]);
+  const addFormSegment = () =>
+    setSegments((prev) => [...prev, { id: newSegmentId(), type: 'form', formSlug: forms[0]?.slug || '', title: '', visible: true }]);
+  const updateSegment = (id: string, patch: Partial<PageSegment>) =>
+    setSegments((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  const removeSegment = (id: string) =>
+    setSegments((prev) => prev.filter((s) => s.id !== id));
+  const moveSegment = (index: number, dir: -1 | 1) =>
+    setSegments((prev) => {
+      const next = [...prev];
+      const t = index + dir;
+      if (t < 0 || t >= next.length) return prev;
+      [next[index], next[t]] = [next[t], next[index]];
+      return next;
+    });
+  const reorderSegment = (from: number, to: number) =>
+    setSegments((prev) => {
+      if (from === to) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+
+  const save = async () => {
+    if (!form.title.trim()) {
+      toast({ title: 'Title required', variant: 'destructive' });
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload: any = {
+        title: form.title.trim(),
+        slug: slugifyClient(form.slug || form.title),
+        content: '',
+        segments: segments.map((s) => ({
+          id: s.id,
+          type: s.type,
+          title: s.title || '',
+          html: s.type === 'html' ? (s.html || '') : '',
+          sectionKey: s.type === 'section' ? (s.sectionKey || '') : '',
+          formSlug: s.type === 'form' ? (s.formSlug || '') : '',
+          design: s.design || '',
+          visible: s.visible !== false,
+        })),
+        published: form.published,
+        order: form.order,
+      };
+      if (editId) await websiteService.updatePage(editId, payload);
+      else await websiteService.createPage(payload);
+      toast({ title: 'Saved', description: 'Page saved.' });
+      setOpen(false);
+      load();
+    } catch (err) {
+      showError(toast, err, 'Failed to save page');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const togglePublished = async (p: WebsitePage) => {
+    try {
+      await websiteService.updatePage(p._id, {
+        title: p.title,
+        slug: p.slug,
+        content: p.content || '',
+        segments: p.segments || [],
+        published: !p.published,
+        order: p.order,
+      } as any);
+      load();
+    } catch (err) {
+      showError(toast, err, 'Failed to update visibility');
+    }
+  };
+
+  const remove = async (p: WebsitePage) => {
+    if (p.isSystem) {
+      toast({ title: 'Default page', description: 'Default pages can be hidden but not deleted.', variant: 'destructive' });
+      return;
+    }
+    confirm(
+      {
+        title: 'Delete page?',
+        description: `"${p.title}" will be permanently removed from your website.`,
+        variant: 'destructive',
+      },
+      async () => {
+        try {
+          await websiteService.deletePage(p._id);
+          toast({ title: 'Deleted' });
+          load();
+        } catch (err) {
+          showError(toast, err, 'Failed to delete page');
+        }
+      }
+    );
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+          <div>
+            <CardTitle>Pages</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Default pages (Home, About, Facilities, Programs, Gallery, Contact) plus any custom pages.
+              Open a page to add segments — built-in sections or custom HTML — and reorder them.
+            </p>
+          </div>
+          <Button onClick={openNew}>
+            <Plus className="mr-2 h-4 w-4" /> New Page
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {pages.length === 0 && (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              No pages yet. Create your first page.
+            </p>
+          )}
+          {pages.map((p) => (
+            <div key={p._id} className="flex items-center gap-3 rounded-md border p-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="truncate font-medium">{p.title}</span>
+                  {p.isSystem && (
+                    <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] uppercase text-primary">Default</span>
+                  )}
+                  {!p.published && (
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">Hidden</span>
+                  )}
+                  {isHomePage(p) ? (
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                      Menu, section layout &amp; design
+                    </span>
+                  ) : (
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                      {(p.segments?.length || 0)} segment{(p.segments?.length || 0) === 1 ? '' : 's'}
+                    </span>
+                  )}
+                </div>
+                <span className="text-xs text-muted-foreground">/{p.slug}</span>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => togglePublished(p)}
+                aria-label={p.published ? 'Hide' : 'Show'}
+                title={p.published ? 'Hide from site' : 'Show on site'}
+              >
+                {p.published ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4 text-muted-foreground" />}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => openEdit(p)}
+                aria-label={isHomePage(p) ? 'Manage menu & layout' : 'Edit'}
+                title={isHomePage(p) ? 'Manage menu, section layout & design' : 'Edit page'}
+              >
+                {isHomePage(p) ? <Layers className="h-4 w-4" /> : <Edit className="h-4 w-4" />}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-destructive disabled:opacity-30"
+                disabled={p.isSystem}
+                onClick={() => remove(p)}
+                aria-label="Delete"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editId ? `Edit Page${isSystem ? ' (Default)' : ''}` : 'New Page'}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Title</Label>
+                <Input value={form.title} onChange={(e) => setTitle(e.target.value)} placeholder="About Us" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Slug (URL)</Label>
+                <Input
+                  value={form.slug}
+                  disabled={isSystem}
+                  onChange={(e) => { setSlugTouched(true); setForm((p) => ({ ...p, slug: e.target.value })); }}
+                  onBlur={(e) => setForm((p) => ({ ...p, slug: slugifyClient(e.target.value) }))}
+                  placeholder="about-us"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Page URL: /{isSystem ? form.slug : (slugifyClient(form.slug || form.title) || '…')}
+                  {isSystem && ' (default page — slug is fixed)'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Switch checked={form.published} onCheckedChange={(v) => setForm((p) => ({ ...p, published: v }))} />
+              <Label className="font-normal">Published (visible on the website)</Label>
+            </div>
+
+            {/* Segment builder */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label className="text-sm font-semibold">Page content blocks</Label>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={addSectionSegment}>
+                    <Plus className="mr-1.5 h-3.5 w-3.5" /> Add Section
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={addFormSegment}>
+                    <Plus className="mr-1.5 h-3.5 w-3.5" /> Add Form
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={addHtmlSegment}>
+                    <Plus className="mr-1.5 h-3.5 w-3.5" /> Add HTML
+                  </Button>
+                </div>
+              </div>
+
+              <div className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
+                Build this page by stacking blocks. You can mix three kinds:
+                <ul className="mt-1.5 space-y-1">
+                  <li><span className="font-medium text-foreground">Section</span> — reuse a ready-made block (About, Facilities, Gallery, etc.) that pulls live data from your Content tabs.</li>
+                  <li><span className="font-medium text-foreground">Form</span> — embed one of your published forms so visitors can submit enquiries; replies arrive under Forms &amp; Leads.</li>
+                  <li><span className="font-medium text-foreground">HTML</span> — write your own custom content (text, images, links) for anything that isn't a built-in section.</li>
+                </ul>
+                Drag blocks by the handle to reorder them.
+              </div>
+
+              {segments.length === 0 && (
+                <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
+                  No blocks yet. Add a Section, Form or HTML block above to start building this page.
+                </p>
+              )}
+
+              {segments.map((seg, i) => (
+                <div
+                  key={seg.id}
+                  className={`rounded-lg border bg-card p-3 ${dragIndex === i ? 'opacity-50' : ''}`}
+                  draggable
+                  onDragStart={() => setDragIndex(i)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => { if (dragIndex !== null) reorderSegment(dragIndex, i); setDragIndex(null); }}
+                  onDragEnd={() => setDragIndex(null)}
+                >
+                  <div className="mb-2 flex items-center gap-2">
+                    <GripVertical className="h-4 w-4 cursor-grab text-muted-foreground" />
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
+                      {seg.type === 'section' ? 'Section' : seg.type === 'form' ? 'Form' : 'HTML'}
+                    </span>
+                    <span className="truncate text-sm font-medium">
+                      {seg.type === 'section'
+                        ? sectionLabel(seg.sectionKey)
+                        : seg.type === 'form'
+                        ? (forms.find((f) => f.slug === seg.formSlug)?.title || seg.formSlug || 'Select a form')
+                        : (seg.title || 'Custom HTML')}
+                    </span>
+                    <div className="ml-auto flex items-center gap-1">
+                      <Button type="button" variant="ghost" size="icon" className="h-7 w-7" disabled={i === 0} onClick={() => moveSegment(i, -1)} aria-label="Up">
+                        <ArrowUp className="h-4 w-4" />
+                      </Button>
+                      <Button type="button" variant="ghost" size="icon" className="h-7 w-7" disabled={i === segments.length - 1} onClick={() => moveSegment(i, 1)} aria-label="Down">
+                        <ArrowDown className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={() => updateSegment(seg.id, { visible: !(seg.visible !== false) })}
+                        aria-label="Toggle visibility"
+                        title={seg.visible !== false ? 'Visible' : 'Hidden'}
+                      >
+                        {seg.visible !== false ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4 text-muted-foreground" />}
+                      </Button>
+                      <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => removeSegment(seg.id)} aria-label="Remove">
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {seg.type === 'section' ? (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Built-in section</Label>
+                      <select
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                        value={seg.sectionKey || ''}
+                        onChange={(e) => updateSegment(seg.id, { sectionKey: e.target.value })}
+                      >
+                        {SEGMENT_SECTION_OPTIONS.map((o) => (
+                          <option key={o.key} value={o.key}>{o.label}</option>
+                        ))}
+                      </select>
+                      <p className="text-xs text-muted-foreground">
+                        Pulls live data managed under the Content tabs.
+                      </p>
+                    </div>
+                  ) : seg.type === 'form' ? (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">Form to embed</Label>
+                      {forms.length === 0 ? (
+                        <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
+                          No published forms yet. Create and publish a form under{' '}
+                          <span className="font-medium">Forms &amp; Leads</span> first, then it will appear here.
+                        </p>
+                      ) : (
+                        <select
+                          className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                          value={seg.formSlug || ''}
+                          onChange={(e) => updateSegment(seg.id, { formSlug: e.target.value })}
+                        >
+                          <option value="">Select a form…</option>
+                          {forms.map((f) => (
+                            <option key={f.slug} value={f.slug}>{f.title}</option>
+                          ))}
+                        </select>
+                      )}
+                      <Input
+                        value={seg.title || ''}
+                        placeholder="Heading above the form (optional)"
+                        onChange={(e) => updateSegment(seg.id, { title: e.target.value })}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Visitor submissions appear under Forms &amp; Leads &rarr; Responses.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <Input
+                        value={seg.title || ''}
+                        placeholder="Segment heading (optional)"
+                        onChange={(e) => updateSegment(seg.id, { title: e.target.value })}
+                      />
+                      <RichTextEditor
+                        value={seg.html || ''}
+                        onChange={(html) => updateSegment(seg.id, { html })}
+                        placeholder="Write the segment content…"
+                      />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>
+            <Button onClick={save} disabled={saving}>
+              {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              Save Page
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Home page layout & design editor (the Home page's content IS its layout) */}
+      <Dialog open={layoutOpen} onOpenChange={setLayoutOpen}>
+        <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Home Page — Menu &amp; Layout</DialogTitle>
+            <p className="text-sm text-muted-foreground">
+              Manage your website's navigation menu, reorder the homepage sections, show/hide them
+              and pick a design for each — all from the Home page.
+            </p>
+          </DialogHeader>
+          <Tabs defaultValue="layout" className="space-y-4">
+            <TabsList>
+              <TabsTrigger value="layout">Section Layout &amp; Design</TabsTrigger>
+              <TabsTrigger value="menu">Navigation Menu</TabsTrigger>
+            </TabsList>
+            <TabsContent value="layout">
+              <LayoutTab toast={toast} />
+            </TabsContent>
+            <TabsContent value="menu">
+              <MenuTab toast={toast} />
+            </TabsContent>
+          </Tabs>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -842,13 +1413,21 @@ function buildRows(sectionOrder?: string[]): SectionRow[] {
 
 function LayoutTab({ toast }: { toast: Toast }) {
   const [rows, setRows] = useState<SectionRow[]>(buildRows());
+  const [designs, setDesigns] = useState<Record<string, string>>({});
+  const [pageDesigns, setPageDesigns] = useState<Record<string, string>>({});
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     websiteService
       .getContent()
-      .then((res) => setRows(buildRows(res.data?.sectionOrder)))
+      .then((res) => {
+        setRows(buildRows(res.data?.sectionOrder));
+        setDesigns(res.data?.sectionDesigns || {});
+        setPageDesigns(res.data?.pageDesigns || {});
+      })
       .catch((err) => showError(toast, err, 'Failed to load layout'))
       .finally(() => setLoading(false));
   }, [toast]);
@@ -863,10 +1442,26 @@ function LayoutTab({ toast }: { toast: Toast }) {
     });
   };
 
+  const reorder = (from: number, to: number) => {
+    setRows((prev) => {
+      if (from === to || from < 0 || to < 0 || from >= prev.length || to >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  };
+
   const toggle = (index: number) =>
     setRows((prev) =>
       prev.map((r, i) => (i === index ? { ...r, visible: !r.visible } : r))
     );
+
+  const setDesign = (key: string, value: string) =>
+    setDesigns((prev) => ({ ...prev, [key]: value }));
+
+  const setPageDesign = (key: string, value: string) =>
+    setPageDesigns((prev) => ({ ...prev, [key]: value }));
 
   const reset = () => setRows(buildRows());
 
@@ -874,8 +1469,8 @@ function LayoutTab({ toast }: { toast: Toast }) {
     setSaving(true);
     try {
       const sectionOrder = rows.filter((r) => r.visible).map((r) => r.key);
-      await websiteService.updateContent({ sectionOrder });
-      toast({ title: 'Saved', description: 'Homepage layout updated.' });
+      await websiteService.updateContent({ sectionOrder, sectionDesigns: designs, pageDesigns });
+      toast({ title: 'Saved', description: 'Homepage layout & designs updated.' });
     } catch (err) {
       showError(toast, err, 'Failed to save layout');
     } finally {
@@ -897,55 +1492,87 @@ function LayoutTab({ toast }: { toast: Toast }) {
         <CardHeader>
           <CardTitle>Homepage Sections</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Reorder sections with the arrows and toggle visibility. Hidden
-            sections are removed from the public homepage.
+            Drag rows by the <GripVertical className="inline h-3.5 w-3.5" /> handle (or use the
+            arrows) to reorder. Toggle visibility and pick a design for each section — all in one
+            place. Hidden sections are removed from the public homepage.
           </p>
         </CardHeader>
         <CardContent className="space-y-2">
-          {rows.map((row, i) => (
-            <div
-              key={row.key}
-              className={`flex items-center gap-3 rounded-md border p-3 ${
-                row.visible ? 'bg-background' : 'bg-muted/40 opacity-70'
-              }`}
-            >
-              <div className="flex flex-col">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6"
-                  disabled={i === 0}
-                  onClick={() => move(i, -1)}
-                  aria-label="Move up"
-                >
-                  <ArrowUp className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6"
-                  disabled={i === rows.length - 1}
-                  onClick={() => move(i, 1)}
-                  aria-label="Move down"
-                >
-                  <ArrowDown className="h-4 w-4" />
-                </Button>
-              </div>
-              <span className="w-6 text-center text-sm text-muted-foreground">
-                {i + 1}
-              </span>
-              <span className="flex-1 font-medium">{row.label}</span>
-              <span className="flex items-center gap-2">
-                {row.visible ? (
-                  <Eye className="h-4 w-4 text-green-600" />
-                ) : (
-                  <EyeOff className="h-4 w-4 text-muted-foreground" />
+          {rows.map((row, i) => {
+            const designGroup = DESIGN_CATALOG.find((g) => g.section === row.key);
+            return (
+              <div
+                key={row.key}
+                draggable
+                onDragStart={() => setDragIndex(i)}
+                onDragOver={(e) => { e.preventDefault(); if (overIndex !== i) setOverIndex(i); }}
+                onDrop={() => { if (dragIndex !== null) reorder(dragIndex, i); setDragIndex(null); setOverIndex(null); }}
+                onDragEnd={() => { setDragIndex(null); setOverIndex(null); }}
+                className={`flex flex-col gap-3 rounded-md border p-3 transition ${
+                  row.visible ? 'bg-background' : 'bg-muted/40 opacity-70'
+                } ${overIndex === i && dragIndex !== null ? 'border-primary ring-1 ring-primary' : ''} ${
+                  dragIndex === i ? 'opacity-50' : ''
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground active:cursor-grabbing" />
+                  <div className="flex flex-col">
+                    <Button variant="ghost" size="icon" className="h-6 w-6" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">
+                      <ArrowUp className="h-4 w-4" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-6 w-6" disabled={i === rows.length - 1} onClick={() => move(i, 1)} aria-label="Move down">
+                      <ArrowDown className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <span className="w-6 text-center text-sm text-muted-foreground">{i + 1}</span>
+                  <span className="flex-1 font-medium">{row.label}</span>
+                  <span className="flex items-center gap-2">
+                    {row.visible ? (
+                      <Eye className="h-4 w-4 text-green-600" />
+                    ) : (
+                      <EyeOff className="h-4 w-4 text-muted-foreground" />
+                    )}
+                    <Switch checked={row.visible} onCheckedChange={() => toggle(i)} />
+                  </span>
+                </div>
+                {designGroup && row.visible && (
+                  <div className="ml-10 space-y-2 border-l-2 border-muted pl-4">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                      <Palette className="h-3.5 w-3.5" /> Choose a design — preview shows the layout shape
+                    </div>
+                    <DesignPicker
+                      section={row.key}
+                      options={designGroup.options}
+                      value={designs[row.key] || designGroup.options[0].id}
+                      onChange={(id) => setDesign(row.key, id)}
+                    />
+                  </div>
                 )}
-                <Switch
-                  checked={row.visible}
-                  onCheckedChange={() => toggle(i)}
-                />
-              </span>
+              </div>
+            );
+          })}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Dedicated Page Layouts</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Choose how the standalone Facilities, Programs and Gallery pages display their full
+            lists.
+          </p>
+        </CardHeader>
+        <CardContent className="grid gap-6 sm:grid-cols-3">
+          {DESIGN_CATALOG.filter((g) => PAGE_SECTIONS.has(g.section)).map((g) => (
+            <div key={g.section} className="space-y-2">
+              <Label className="text-xs">{g.title}</Label>
+              <DesignPicker
+                section={g.section}
+                options={g.options}
+                value={pageDesigns[g.section] || g.options[0].id}
+                onChange={(id) => setPageDesign(g.section, id)}
+                columns={2}
+              />
             </div>
           ))}
         </CardContent>

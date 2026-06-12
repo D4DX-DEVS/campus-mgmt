@@ -26,10 +26,35 @@ export interface WebsiteContent {
   statYears: string;
   statAwards: string;
   sectionOrder?: string[];
-  navItems?: { label: string; href: string }[];
+  navItems?: { label: string; href: string; external?: boolean }[];
   bannerImages?: string[];
   sectionDesigns?: Record<string, string>;
   pageDesigns?: Record<string, string>;
+}
+
+export interface WebsitePageSegment {
+  id: string;
+  type: 'html' | 'section' | 'form';
+  title?: string;
+  html?: string;
+  sectionKey?: string;
+  formSlug?: string;
+  design?: string;
+  visible: boolean;
+}
+
+export interface WebsitePage {
+  _id: string;
+  organizationId: string;
+  title: string;
+  slug: string;
+  content: string;
+  segments?: WebsitePageSegment[];
+  isSystem?: boolean;
+  published: boolean;
+  order: number;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface WebsiteFacility {
@@ -148,6 +173,15 @@ const websiteService = {
     api.put(`/website/testimonials/${id}`, data).then((r) => r.data),
   deleteTestimonial: (id: string) =>
     api.delete(`/website/testimonials/${id}`).then((r) => r.data),
+
+  // Custom pages (HTML content)
+  getPages: () => api.get('/website/pages').then((r) => r.data),
+  createPage: (data: Partial<WebsitePage>) =>
+    api.post('/website/pages', data).then((r) => r.data),
+  updatePage: (id: string, data: Partial<WebsitePage>) =>
+    api.put(`/website/pages/${id}`, data).then((r) => r.data),
+  deletePage: (id: string) =>
+    api.delete(`/website/pages/${id}`).then((r) => r.data),
 
   // Contact messages (leads)
   getMessages: (params?: { read?: boolean }) =>

@@ -2,7 +2,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useBranchContext } from '@/contexts/BranchContext';
 import { useBranch } from '@/hooks/useBranches';
 import { useCurrentOrganization, useOrganization } from '@/hooks/useOrganizations';
-import { formatCurrencyAmount } from '@/utils/currency';
+import { formatCurrencyAmount, currencyDecimals } from '@/utils/currency';
 
 interface UseCurrencyOptions {
   branchId?: string | null;
@@ -49,7 +49,7 @@ export const useCurrency = (options: UseCurrencyOptions = {}) => {
     currencyCode;
 
   const formatCurrency = (amount: number | string | undefined | null) =>
-    formatCurrencyAmount(amount, currencySymbol);
+    formatCurrencyAmount(amount, currencySymbol, currencyDecimals(currencyCode));
 
   return {
     currencyCode,

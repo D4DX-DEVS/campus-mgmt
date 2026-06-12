@@ -98,8 +98,10 @@ import {
   HeartPulse,
   Package,
   ShieldAlert,
+  Shield,
   MessageCircle,
   Baby,
+  Sparkles,
 } from 'lucide-react';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -109,7 +111,7 @@ import { UserRole } from '@/types';
 import { useOrgBranding } from '@/contexts/OrgBrandingContext';
 import { useFeatureAccess } from '@/contexts/FeatureContext';
 import { apiClient } from '@/lib/api';
-import { HelpButton } from '@/components/help/HelpButton';
+import { CopilotButton } from '@/components/copilot/CopilotButton';
 import { NotificationBell } from '@/components/layout/NotificationBell';
 import { Button } from '@/components/ui/button';
 
@@ -121,6 +123,7 @@ type MenuItem = {
   icon: LucideIcon;
   label: string;
   path: string;
+  group?: string;
   permission?: {
     module?: string;
     action?: PermissionAction;
@@ -155,6 +158,7 @@ const platformAdminItems: MenuItem[] = [
   { icon: School, label: 'Org Templates', path: '/org-templates', permission: { roles: ['platform_admin'] } },
   { icon: Download, label: 'Import to Branch', path: '/branch-import', permission: { roles: ['platform_admin'] } },
   { icon: UserCog, label: 'User Access', path: '/user-access', permission: { roles: ['platform_admin'] } },
+  { icon: Shield, label: 'Roles & Permissions', path: '/roles', permission: { roles: ['platform_admin'] } },
   { icon: Activity, label: 'Activity Log', path: '/activity-log', permission: { roles: ['platform_admin'] } },
 ];
 
@@ -164,23 +168,28 @@ const orgAdminItems: MenuItem[] = [
   { icon: School, label: 'Org Templates', path: '/org-templates', permission: { roles: ['org_admin'] } },
   { icon: Download, label: 'Import to Branch', path: '/branch-import', permission: { roles: ['org_admin'] } },
   { icon: UserCog, label: 'User Access', path: '/user-access', permission: { roles: ['org_admin'] } },
+  { icon: Shield, label: 'Roles & Permissions', path: '/roles', permission: { roles: ['org_admin'] } },
 ];
 
-// Website (public marketing site) — platform & org admins
+// Website (public marketing site) — platform & org admins.
+// Grouped + ordered by the natural workflow: first set up the site, then add
+// content, then publish/go live.
 const websiteItems: MenuItem[] = [
-  { icon: FileText, label: 'Content', path: '/website/content', permission: { roles: ['platform_admin', 'org_admin'] } },
-  { icon: Palette, label: 'Theme', path: '/website/theme', permission: { roles: ['platform_admin', 'org_admin'] } },
-  { icon: ListChecks, label: 'Menu', path: '/website/menu', permission: { roles: ['platform_admin', 'org_admin'] } },
-  { icon: ImageIcon, label: 'Banners', path: '/website/banners', permission: { roles: ['platform_admin', 'org_admin'] } },
-  { icon: Layers, label: 'Layout', path: '/website/layout', permission: { roles: ['platform_admin', 'org_admin'] } },
-  { icon: Grid3X3, label: 'Designs', path: '/website/designs', permission: { roles: ['platform_admin', 'org_admin'] } },
-  { icon: Building2, label: 'Facilities', path: '/website/facilities', permission: { roles: ['platform_admin', 'org_admin'] } },
-  { icon: Trophy, label: 'Features', path: '/website/features', permission: { roles: ['platform_admin', 'org_admin'] } },
-  { icon: Calendar, label: 'Programs', path: '/website/programs', permission: { roles: ['platform_admin', 'org_admin'] } },
-  { icon: Frame, label: 'Gallery', path: '/website/gallery', permission: { roles: ['platform_admin', 'org_admin'] } },
-  { icon: Quote, label: 'Testimonials', path: '/website/testimonials', permission: { roles: ['platform_admin', 'org_admin'] } },
-  { icon: Mail, label: 'Messages', path: '/website/messages', permission: { roles: ['platform_admin', 'org_admin'] } },
-  { icon: Globe, label: 'Domain', path: '/domain-management', permission: { roles: ['platform_admin', 'org_admin'] } },
+  // 1) Setup — a single entry that opens the Theme / Layout / Menu / Pages page
+  { icon: Settings, label: 'Setup Settings', path: '/website/theme', group: 'Setup', permission: { roles: ['platform_admin', 'org_admin'] } },
+
+  // 2) Content — each item is its own sub-menu of Website
+  { icon: FileText, label: 'Content', path: '/website/content', group: 'Content', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: ImageIcon, label: 'Banners', path: '/website/banners', group: 'Content', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Building2, label: 'Facilities', path: '/website/facilities', group: 'Content', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Trophy, label: 'Features', path: '/website/features', group: 'Content', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Calendar, label: 'Programs', path: '/website/programs', group: 'Content', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Frame, label: 'Gallery', path: '/website/gallery', group: 'Content', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Quote, label: 'Testimonials', path: '/website/testimonials', group: 'Content', permission: { roles: ['platform_admin', 'org_admin'] } },
+
+  // 3) Engage — each item is its own sub-menu of Website
+  { icon: Mail, label: 'Messages', path: '/website/messages', group: 'Engage', permission: { roles: ['platform_admin', 'org_admin'] } },
+  { icon: Globe, label: 'Domain', path: '/domain-management', group: 'Engage', permission: { roles: ['platform_admin', 'org_admin'] } },
 ];
 
 // Design Studio (maker tools) — platform & org admins
@@ -210,26 +219,27 @@ const academicSetupItems: MenuItem[] = [
   { icon: UserCheck, label: 'Teacher Allocations', path: '/teacher-allocations', permission: { roles: ['branch_admin', 'org_admin', 'platform_admin'] } },
   { icon: BookOpen, label: 'Text Books', path: '/textbooks', permission: { module: 'textbooks' } },
   { icon: BookOpen, label: 'Textbook Indents', path: '/textbook-indents', permission: { module: 'textbooks' } },
-  { icon: Clock, label: 'Timetable Configs', path: '/timetable-configs', permission: { roles: ['org_admin', 'branch_admin'] } },
-  { icon: Grid3X3, label: 'Timetable', path: '/timetable', permission: { roles: ['org_admin', 'branch_admin'] } },
+  { icon: Clock, label: 'Timetable Configs', path: '/timetable-configs', permission: { module: 'timetable', action: 'update' } },
+  { icon: Grid3X3, label: 'Timetable', path: '/timetable', permission: { module: 'timetable', action: 'update' } },
 ];
 
 const examItems: MenuItem[] = [
-  { icon: ClipboardList, label: 'Exams', path: '/exams', permission: { module: 'classes' } },
-  { icon: PenLine, label: 'Mark Entry', path: '/mark-entry', permission: { module: 'classes' } },
-  { icon: BarChart2, label: 'Exam Score', path: '/exam-score', permission: { module: 'classes' } },
-  { icon: FileCheck, label: 'Progress Card', path: '/progress-card', permission: { module: 'classes' } },
-  { icon: ArrowUpCircle, label: 'Promotion', path: '/student-promotion', permission: { roles: ['branch_admin', 'org_admin', 'platform_admin'] } },
+  { icon: ClipboardList, label: 'Exams', path: '/exams', permission: { module: 'exams' } },
+  { icon: PenLine, label: 'Mark Entry', path: '/mark-entry', permission: { module: 'marks' } },
+  { icon: BarChart2, label: 'Exam Score', path: '/exam-score', permission: { module: 'marks' } },
+  { icon: FileCheck, label: 'Progress Card', path: '/progress-card', permission: { module: 'marks' } },
+  { icon: ArrowUpCircle, label: 'Promotion', path: '/student-promotion', permission: { module: 'promotions', action: 'update' } },
 ];
 
 const attendanceItems: MenuItem[] = [
-  { icon: CalendarCheck, label: 'Mark Attendance', path: '/attendance', permission: { roles: ['branch_admin', 'org_admin', 'platform_admin', 'teacher'] } },
-  { icon: BarChart2, label: 'Attendance Report', path: '/attendance-report', permission: { roles: ['branch_admin', 'org_admin', 'platform_admin', 'teacher'] } },
-  { icon: CalendarMinus, label: 'Leave Requests', path: '/leave-requests', permission: { roles: ['branch_admin', 'org_admin', 'platform_admin', 'teacher', 'student'] } },
-  { icon: CalendarMinus, label: 'Staff Leave', path: '/staff-leave-requests', permission: { roles: ['branch_admin', 'org_admin', 'platform_admin'] } },
+  { icon: CalendarCheck, label: 'Mark Attendance', path: '/attendance', permission: { module: 'attendance' } },
+  { icon: BarChart2, label: 'Attendance Report', path: '/attendance-report', permission: { module: 'attendance' } },
+  { icon: CalendarMinus, label: 'Leave Requests', path: '/leave-requests', permission: { module: 'leave_requests' } },
+  { icon: CalendarMinus, label: 'Leave Requests', path: '/leave-requests', permission: { roles: ['student'] } },
+  { icon: CalendarMinus, label: 'Staff Leave', path: '/staff-leave-requests', permission: { module: 'staff', action: 'update' } },
   { icon: Clock, label: 'My Leave', path: '/staff-leave-requests', permission: { roles: ['teacher', 'staff'] } },
   { icon: Grid3X3, label: 'My Schedule', path: '/my-schedule', permission: { roles: ['teacher'] } },
-  { icon: NotebookPen, label: 'Homework', path: '/homework', permission: { roles: ['branch_admin', 'org_admin', 'platform_admin', 'teacher'] } },
+  { icon: NotebookPen, label: 'Homework', path: '/homework', permission: { module: 'homework' } },
   { icon: Grid3X3, label: 'My Timetable', path: '/my-timetable', permission: { roles: ['student'] } },
 ];
 
@@ -238,15 +248,15 @@ const attendanceItems: MenuItem[] = [
 // ── LMS (Learning Management) ────────────────────────────────────────
 
 const lmsTeacherItems: MenuItem[] = [
-  { icon: Layers, label: 'Chapters', path: '/lms/chapters', permission: { module: 'classes' } },
-  { icon: Library, label: 'Content Library', path: '/lms/content-library', permission: { module: 'classes' } },
-  { icon: Calendar, label: 'Schedule', path: '/lms/schedule', permission: { module: 'classes' } },
-  { icon: CalendarCheck, label: 'Calendar', path: '/lms/calendar', permission: { module: 'classes' } },
-  { icon: ListChecks, label: 'Assessments', path: '/lms/assessments', permission: { module: 'classes' } },
-  { icon: Clipboard, label: 'Question Pools', path: '/lms/question-pools', permission: { module: 'classes' } },
-  { icon: FileCheck, label: 'Submissions', path: '/lms/submissions', permission: { module: 'classes' } },
-  { icon: BarChart2, label: 'LMS Reports', path: '/lms/reports', permission: { module: 'classes' } },
-  { icon: Trophy, label: 'Progress Dashboard', path: '/lms/progress', permission: { module: 'classes' } },
+  { icon: Layers, label: 'Chapters', path: '/lms/chapters', permission: { module: 'lms' } },
+  { icon: Library, label: 'Content Library', path: '/lms/content-library', permission: { module: 'lms' } },
+  { icon: Calendar, label: 'Schedule', path: '/lms/schedule', permission: { module: 'lms' } },
+  { icon: CalendarCheck, label: 'Calendar', path: '/lms/calendar', permission: { module: 'lms' } },
+  { icon: ListChecks, label: 'Assessments', path: '/lms/assessments', permission: { module: 'lms' } },
+  { icon: Clipboard, label: 'Question Pools', path: '/lms/question-pools', permission: { module: 'lms' } },
+  { icon: FileCheck, label: 'Submissions', path: '/lms/submissions', permission: { module: 'lms' } },
+  { icon: BarChart2, label: 'LMS Reports', path: '/lms/reports', permission: { module: 'lms' } },
+  { icon: Trophy, label: 'Progress Dashboard', path: '/lms/progress', permission: { module: 'lms' } },
   { icon: Copy, label: 'Clone Content', path: '/lms/clone', permission: { roles: ['platform_admin', 'org_admin', 'branch_admin'] } },
 ];
 
@@ -270,11 +280,12 @@ const financeItems: MenuItem[] = [
   { icon: DollarSign, label: 'Fee Management', path: '/fees', permission: { module: 'fees' } },
   { icon: Settings, label: 'Fee Structures', path: '/fee-structures', permission: { module: 'fees' } },
   { icon: Tags, label: 'Fee Types', path: '/fee-type-configs', permission: { module: 'fees' } },
+  { icon: Tags, label: 'Coupons', path: '/coupons', permission: { module: 'fees' } },
   { icon: Receipt, label: 'Payroll', path: '/payroll', permission: { module: 'payroll' } },
   { icon: FileText, label: 'Expenses', path: '/expenses', permission: { module: 'expenses' } },
   { icon: Receipt, label: 'Expense Categories', path: '/expense-categories', permission: { module: 'expenses' } },
-  { icon: TrendingUp, label: 'Income', path: '/income', permission: { module: 'accounting' } },
-  { icon: TrendingUp, label: 'Income Categories', path: '/income-categories', permission: { module: 'fees' } },
+  { icon: TrendingUp, label: 'Income', path: '/income', permission: { module: 'income' } },
+  { icon: TrendingUp, label: 'Income Categories', path: '/income-categories', permission: { module: 'income' } },
 ];
 
 const accountingItems: MenuItem[] = [
@@ -296,7 +307,7 @@ const adminItems: MenuItem[] = [
   { icon: Building2, label: 'Departments', path: '/departments', permission: { module: 'departments' } },
   { icon: Briefcase, label: 'Designations', path: '/designations', permission: { module: 'designations' } },
   { icon: Tags, label: 'Staff Categories', path: '/staff-categories', permission: { module: 'staff' } },
-  { icon: MapPin, label: 'Transport Routes', path: '/transport-routes', permission: { roles: ['branch_admin', 'org_admin', 'platform_admin'] } },
+  { icon: MapPin, label: 'Transport Routes', path: '/transport-routes', permission: { module: 'transport_routes' } },
   { icon: UserCog, label: 'User Access', path: '/user-access', permission: { roles: ['branch_admin'] } },
 ];
 
@@ -446,7 +457,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
     if (designStudioItems.some((i) => i.path === path) && !isDesignStudioOpen) {
       setIsDesignStudioOpen(true); setStoredBoolean('sidebar:designStudio', true);
     }
-    if (websiteItems.some((i) => i.path === path) && !isWebsiteOpen) {
+    if ((websiteItems.some((i) => i.path === path) || path.startsWith('/website')) && !isWebsiteOpen) {
       setIsWebsiteOpen(true); setStoredBoolean('sidebar:website', true);
     }
     if ([...lmsTeacherItems, ...lmsStudentItems].some((i) => i.path === path) && !isLmsOpen) {
@@ -470,7 +481,8 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   };
 
   const filterMenuItems = (items: MenuItem[]) =>
-    items.filter((item) => {
+    (items || []).filter((item) => {
+      if (!item) return false;
       if (!userHasAccess(user, item.permission)) return false;
       if (item.permission?.module && !isModuleEnabled(item.permission.module)) return false;
       return true;
@@ -496,7 +508,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   // All accessible items for Command dialog
   const allCommandItems = useMemo(() => {
     const groups: { heading: string; items: MenuItem[] }[] = [
-      { heading: 'Dashboard', items: [{ icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' }, { icon: Megaphone, label: 'Announcements', path: '/announcements' }, { icon: MessagesSquare, label: 'Messages', path: '/messages' }] },
+      { heading: 'Dashboard', items: [{ icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' }, { icon: Megaphone, label: 'Announcements', path: '/announcements' }, { icon: Sparkles, label: 'AI Studio', path: '/ai-studio' }, { icon: MessagesSquare, label: 'Messages', path: '/messages' }] },
     ];
     if (isPlatformAdmin && filteredPlatformAdminItems.length > 0) {
       groups.push({ heading: 'Platform Management', items: filteredPlatformAdminItems });
@@ -584,7 +596,20 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
         </button>
         {shouldExpand && (
           <div className="ml-4 mt-1 space-y-0.5">
-            {items.map(renderSubNavButton)}
+            {items.map((item, idx) => {
+              const prevGroup = idx > 0 ? items[idx - 1].group : undefined;
+              const showGroupHeader = item.group && item.group !== prevGroup;
+              return (
+                <div key={item.path}>
+                  {showGroupHeader && (
+                    <p className={`px-3 ${idx === 0 ? 'pt-0' : 'pt-2'} pb-1 text-[10px] font-semibold uppercase tracking-wide text-sidebar-foreground/50`}>
+                      {item.group}
+                    </p>
+                  )}
+                  {renderSubNavButton(item)}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -723,6 +748,9 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
                   {/* Announcements - standalone link */}
                   {renderNavButton({ icon: Megaphone, label: 'Announcements', path: '/announcements' })}
 
+                  {/* AI Studio - standalone link */}
+                  {filterMenuItems([{ icon: Sparkles, label: 'AI Studio', path: '/ai-studio', permission: { module: 'ai' } }]).map((item) => renderNavButton(item))}
+
                   {/* Messages - standalone link, all roles */}
                   <ChatNavButton />
 
@@ -804,8 +832,31 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
 
       {/* Main Content */}
       <main className="flex-1 overflow-auto">
-        {/* Top bar — account, search & notifications */}
+        {/* Top bar — branch switcher, account, search & notifications */}
         <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-2 border-b border-border bg-background/85 px-4 lg:px-8 backdrop-blur">
+          {/* Branch Switcher — only for org_admin */}
+          {isOrgAdmin && branches.length > 0 && (
+            <Select
+              value={selectedBranchId || '__all__'}
+              onValueChange={(val) => { switchBranch(val === '__all__' ? null : val); navigate('/dashboard'); }}
+            >
+              <SelectTrigger className="h-9 w-auto min-w-[150px] max-w-[220px] gap-1.5 text-xs font-medium bg-accent/40 hover:bg-accent/60 border-border mr-auto ml-10 lg:ml-0">
+                <Building2 className="w-3.5 h-3.5 flex-shrink-0 text-muted-foreground" />
+                <SelectValue placeholder="All Branches" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">
+                  <span className="font-semibold">All Branches (Org Level)</span>
+                </SelectItem>
+                {branches.map((b) => (
+                  <SelectItem key={b._id || b.id} value={b._id || b.id || ''}>
+                    {b.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
           {/* Command (⌘K) search */}
           <Button
             variant="outline"
@@ -888,7 +939,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
           {children}
         </div>
       </main>
-      <HelpButton />
+      <CopilotButton />
       <ConfirmationComponent />
 
       {/* Command Menu (⌘K) */}

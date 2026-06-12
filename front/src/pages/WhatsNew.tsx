@@ -17,6 +17,7 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 import { Loader2, Plus, Trash2, Pencil, Sparkles, CheckCheck } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -129,29 +130,18 @@ const WhatsNew = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <Sparkles className="w-5 h-5" />
-            </span>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">What's New</h1>
-              <p className="text-sm text-muted-foreground">Product updates and improvements to the platform.</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {hasUnread && (
-              <Button variant="outline" size="sm" onClick={() => markAllReadMutation.mutate()}>
-                <CheckCheck className="w-4 h-4 mr-2" /> Mark all read
-              </Button>
-            )}
-            {isPlatformAdmin && (
-              <Button size="sm" onClick={openCreate}>
-                <Plus className="w-4 h-4 mr-2" /> New update
-              </Button>
-            )}
-          </div>
-        </div>
+        <PageHeader title="What's New" subtitle="Product updates and improvements to the platform." icon={Sparkles}>
+          {hasUnread && (
+            <Button variant="outline" size="sm" onClick={() => markAllReadMutation.mutate()}>
+              <CheckCheck className="w-4 h-4 mr-2" /> Mark all read
+            </Button>
+          )}
+          {isPlatformAdmin && (
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="w-4 h-4 mr-2" /> New update
+            </Button>
+          )}
+        </PageHeader>
 
         {isLoading ? (
           <div className="flex items-center justify-center py-20 text-muted-foreground">

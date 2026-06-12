@@ -24,7 +24,9 @@ import {
 import { useCurrency } from '@/hooks/useCurrency';
 import { useFeeDetails } from '@/hooks/useAccounting';
 import { Download, Printer, DollarSign, Users, CreditCard } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
+import { openPrintWindow, escapeHtml } from '@/utils/print';
 import { format } from 'date-fns';
 
 export const FeeDetails = () => {
@@ -129,131 +131,87 @@ export const FeeDetails = () => {
   };
 
   const handlePrint = () => {
-    const printWindow = window.open('', '_blank', 'width=800,height=600');
-    if (!printWindow) return;
-
-    const printContent = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Fee Details Report</title>
-          <style>
-            body { font-family: Arial, sans-serif; padding: 20px; }
-            .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #333; padding-bottom: 10px; }
-            .header h1 { margin: 0; font-size: 24px; }
-            .header p { margin: 5px 0; color: #666; }
-            .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin: 20px 0; }
-            .summary-card { padding: 15px; background: #f5f5f5; border-radius: 8px; }
-            .summary-card label { display: block; font-size: 12px; color: #666; margin-bottom: 5px; }
-            .summary-card value { display: block; font-size: 18px; font-weight: bold; color: #16a34a; }
-            table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 11px; }
-            th, td { border: 1px solid #ddd; padding: 6px; text-align: left; }
-            th { background-color: #333; color: white; }
-            tr:nth-child(even) { background-color: #f9f9f9; }
-            .footer { margin-top: 30px; text-align: center; font-size: 11px; color: #666; border-top: 1px solid #ddd; padding-top: 10px; }
-            @media print { body { padding: 10px; } .no-print { display: none; } }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <h1>Fee Details Report</h1>
-            <p>Period: ${format(new Date(startDate), 'dd MMM yyyy')} to ${format(new Date(endDate), 'dd MMM yyyy')}</p>
+    const summaryHtml = breakdown
+      ? `
+        <div class="summary">
+          <div class="summary-card">
+            <label>Total Collected</label>
+            <value>${escapeHtml(formatCurrency(breakdown.totalPaid))}</value>
           </div>
-
-          ${
-            breakdown
-              ? `
-          <div class="summary">
-            <div class="summary-card">
-              <label>Total Collected</label>
-              <value>${formatCurrency(breakdown.totalPaid)}</value>
-            </div>
-            <div class="summary-card">
-              <label>Paid Payments</label>
-              <value>${breakdown.paidCount}</value>
-            </div>
-            <div class="summary-card">
-              <label>Pending Payments</label>
-              <value>${breakdown.pendingCount}</value>
-            </div>
+          <div class="summary-card">
+            <label>Paid Payments</label>
+            <value>${escapeHtml(breakdown.paidCount)}</value>
           </div>
-          `
-              : ''
-          }
+          <div class="summary-card">
+            <label>Pending Payments</label>
+            <value>${escapeHtml(breakdown.pendingCount)}</value>
+          </div>
+        </div>
+      `
+      : '';
 
-          <table>
-            <thead>
+    openPrintWindow({
+      title: 'Fee Details Report',
+      subtitleLines: [`Period: ${format(new Date(startDate), 'dd MMM yyyy')} to ${format(new Date(endDate), 'dd MMM yyyy')}`],
+      extraCss: `
+        table { font-size: 11px; }
+        th, td { padding: 6px; }
+      `,
+      bodyHtml: `
+        ${summaryHtml}
+        <table>
+          <thead>
+            <tr>
+              <th>Receipt No.</th>
+              <th>Student</th>
+              <th>Class</th>
+              <th>Date</th>
+              <th>Amount</th>
+              <th>Method</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${feePayments
+              .map(
+                (payment: any) => `
               <tr>
-                <th>Receipt No.</th>
-                <th>Student</th>
-                <th>Class</th>
-                <th>Date</th>
-                <th>Amount</th>
-                <th>Method</th>
-                <th>Status</th>
+                <td>${escapeHtml(payment.receiptNumber || payment.receiptNo)}</td>
+                <td>${escapeHtml(payment.studentName || payment.studentId?.name || 'N/A')}</td>
+                <td>${escapeHtml(payment.className || payment.classId?.name || 'N/A')}</td>
+                <td>${escapeHtml(format(new Date(payment.paymentDate), 'dd MMM yyyy'))}</td>
+                <td>${escapeHtml(formatCurrency(payment.totalAmount || 0))}</td>
+                <td>${escapeHtml((payment.paymentMethod || '').toUpperCase())}</td>
+                <td>${escapeHtml((payment.status || '').toUpperCase())}</td>
               </tr>
-            </thead>
-            <tbody>
-              ${feePayments
-                .map(
-                  (payment: any) => `
-                <tr>
-                  <td>${payment.receiptNumber || payment.receiptNo}</td>
-                  <td>${payment.studentName || payment.studentId?.name || 'N/A'}</td>
-                  <td>${payment.className || payment.classId?.name || 'N/A'}</td>
-                  <td>${format(new Date(payment.paymentDate), 'dd MMM yyyy')}</td>
-                  <td>${formatCurrency(payment.totalAmount || 0)}</td>
-                  <td>${(payment.paymentMethod || '').toUpperCase()}</td>
-                  <td>${(payment.status || '').toUpperCase()}</td>
-                </tr>
-              `
-                )
-                .join('')}
-            </tbody>
-          </table>
-
-          <div class="footer">
-            <p>Generated on ${format(new Date(), 'dd MMM yyyy HH:mm')}</p>
-            <p>Total Records: ${feePayments.length}</p>
-          </div>
-
-          <div class="no-print" style="text-align: center; margin-top: 20px;">
-            <button onclick="window.print()" style="padding: 10px 20px; font-size: 14px; cursor: pointer;">
-              Print Report
-            </button>
-          </div>
-        </body>
-      </html>
-    `;
-
-    printWindow.document.write(printContent);
-    printWindow.document.close();
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      `,
+      footerLines: [`Total Records: ${feePayments.length}`],
+    });
   };
 
   return (
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Fee Details</h1>
-            <p className="text-muted-foreground">Comprehensive fee payment analysis</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={handlePrint}>
-              <Printer className="w-4 h-4 mr-2" />
-              Print
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleExportCSV}>
-              <Download className="w-4 h-4 mr-2" />
-              CSV
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleExportExcel}>
-              <Download className="w-4 h-4 mr-2" />
-              Excel
-            </Button>
-          </div>
-        </div>
+        <PageHeader title="Fee Details" subtitle="Comprehensive fee payment analysis" icon={CreditCard}>
+          <Button variant="outline" size="sm" onClick={handlePrint}>
+            <Printer className="w-4 h-4 mr-2" />
+            Print
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleExportCSV}>
+            <Download className="w-4 h-4 mr-2" />
+            CSV
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleExportExcel}>
+            <Download className="w-4 h-4 mr-2" />
+            Excel
+          </Button>
+        </PageHeader>
 
         {/* Summary Cards */}
         {breakdown && (

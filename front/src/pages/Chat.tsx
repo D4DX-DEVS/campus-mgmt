@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Loader2, Plus, Send, Search, MessagesSquare, ArrowLeft, Users } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -92,14 +93,10 @@ export default function Chat() {
 
   return (
     <AppLayout>
-      <div className="font-inter">
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Messages</h1>
-            <p className="text-sm text-muted-foreground">Chat with staff, teachers, parents and students in your school.</p>
-          </div>
+      <div className="font-inter space-y-6">
+        <PageHeader title="Messages" subtitle="Chat with staff, teachers, parents and students in your school." icon={MessagesSquare}>
           <Button onClick={() => setNewOpen(true)}><Plus className="h-4 w-4 mr-1" /> New chat</Button>
-        </div>
+        </PageHeader>
 
         <div className="grid grid-cols-1 md:grid-cols-[320px_1fr] gap-0 border rounded-lg overflow-hidden bg-card" style={{ height: 'calc(100vh - 200px)', minHeight: 420 }}>
           {/* Conversation list */}

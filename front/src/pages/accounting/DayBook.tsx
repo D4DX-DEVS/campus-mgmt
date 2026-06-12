@@ -30,6 +30,7 @@ import {
 import { useCurrency } from '@/hooks/useCurrency';
 import { useDayBook } from '@/hooks/useAccounting';
 import { Download, Printer, TrendingUp, TrendingDown, DollarSign } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
 import { format } from 'date-fns';
 import type { Transaction } from '@/services/accountingService';
@@ -269,26 +270,20 @@ export const DayBook = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Day Book</h1>
-            <p className="text-muted-foreground">Chronological record of all transactions</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={handlePrint}>
-              <Printer className="w-4 h-4 mr-2" />
-              Print
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleExportCSV}>
-              <Download className="w-4 h-4 mr-2" />
-              CSV
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleExportExcel}>
-              <Download className="w-4 h-4 mr-2" />
-              Excel
-            </Button>
-          </div>
-        </div>
+        <PageHeader title="Day Book" subtitle="Chronological record of all transactions" icon={DollarSign}>
+          <Button variant="outline" size="sm" onClick={handlePrint}>
+            <Printer className="w-4 h-4 mr-2" />
+            Print
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleExportCSV}>
+            <Download className="w-4 h-4 mr-2" />
+            CSV
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleExportExcel}>
+            <Download className="w-4 h-4 mr-2" />
+            Excel
+          </Button>
+        </PageHeader>
 
         {/* Summary Cards */}
         {summary && (

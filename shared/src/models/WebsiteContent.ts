@@ -30,7 +30,7 @@ export interface ISharedWebsiteContent extends Document {
   statYears?: string;
   statAwards?: string;
   sectionOrder?: string[];
-  navItems?: { label: string; href: string }[];
+  navItems?: { label: string; href: string; external?: boolean }[];
   bannerImages?: string[];
   sectionDesigns?: Record<string, string>;
   pageDesigns?: Record<string, string>;
@@ -62,7 +62,7 @@ const WebsiteContentSchema = new Schema<ISharedWebsiteContent>(
     statYears: String,
     statAwards: String,
     sectionOrder: [String],
-    navItems: { type: [{ label: String, href: String, _id: false }], default: undefined },
+    navItems: { type: [{ label: String, href: String, external: { type: Boolean, default: false }, _id: false }], default: undefined },
     bannerImages: { type: [String], default: undefined },
     sectionDesigns: { type: Schema.Types.Mixed, default: undefined },
     pageDesigns: { type: Schema.Types.Mixed, default: undefined },

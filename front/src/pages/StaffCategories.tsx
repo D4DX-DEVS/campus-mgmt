@@ -10,6 +10,7 @@ import { DataTable } from '@/components/ui/data-table';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useStaffCategories, useCreateStaffCategory, useUpdateStaffCategory, useDeleteStaffCategory } from '@/hooks/useStaffCategories';
 import { Plus, Edit, Trash2, Tags, Loader2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranches } from '@/hooks/useBranches';
@@ -162,11 +163,7 @@ const StaffCategories = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Staff Categories</h1>
-            <p className="text-muted-foreground mt-1">Manage staff categories like Teaching Staff, Non-Teaching Staff, Drivers, etc.</p>
-          </div>
+        <PageHeader title="Staff Categories" subtitle="Manage staff categories like Teaching Staff, Non-Teaching Staff, Drivers, etc." icon={Tags}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
             if (!open) resetForm();
@@ -260,7 +257,7 @@ const StaffCategories = () => {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
         <DataTable
           searchPlaceholder="Search by name or description..."

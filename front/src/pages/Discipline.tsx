@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Loader2, Plus, Trash2, Pencil, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { disciplineService, DisciplineRecord } from '@/services/operationsService';
@@ -72,14 +73,10 @@ export default function Discipline() {
 
   return (
     <AppLayout>
-      <div className="font-inter space-y-4">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Discipline & Conduct</h1>
-            <p className="text-sm text-muted-foreground">Track incidents, warnings, merits and awards.</p>
-          </div>
+      <div className="font-inter space-y-6">
+        <PageHeader title="Discipline & Conduct" subtitle="Track incidents, warnings, merits and awards." icon={ShieldAlert}>
           <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" /> New Record</Button>
-        </div>
+        </PageHeader>
 
         <div className="flex flex-wrap gap-2">
           <Badge variant="outline" className="cursor-pointer" onClick={() => setTypeFilter('')}>All</Badge>

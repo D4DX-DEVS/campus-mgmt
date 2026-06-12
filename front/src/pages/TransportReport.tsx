@@ -5,7 +5,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useState, useEffect } from 'react';
-import { Bus, Users, MapPin, Download, Phone, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Bus, Users, MapPin, Download, Phone, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
@@ -161,7 +163,7 @@ const TransportReport = () => {
     return (
       <AppLayout>
         <div className="flex justify-center items-center min-h-[400px]">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
       </AppLayout>
     );
@@ -170,65 +172,39 @@ const TransportReport = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Transport Report</h1>
-            <p className="text-muted-foreground">Student transport statistics and route details</p>
-          </div>
-        </div>
+        <PageHeader title="Transport Report" subtitle="Student transport statistics and route details" icon={Bus} />
 
         {/* Statistics Cards */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Students</CardTitle>
-              <Users className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{data?.statistics.total}</div>
-              <p className="text-xs text-muted-foreground mt-1">Active students</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">School Transport</CardTitle>
-              <Bus className="h-4 w-4 text-blue-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-blue-600">{data?.statistics.schoolTransport}</div>
-              <p className="text-xs text-muted-foreground mt-1">
-                {data?.statistics.total ? ((data.statistics.schoolTransport / data.statistics.total) * 100).toFixed(1) : 0}% of total
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Own Transport</CardTitle>
-              <MapPin className="h-4 w-4 text-green-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-green-600">{data?.statistics.ownTransport}</div>
-              <p className="text-xs text-muted-foreground mt-1">
-                {data?.statistics.total ? ((data.statistics.ownTransport / data.statistics.total) * 100).toFixed(1) : 0}% of total
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">No Transport</CardTitle>
-              <Users className="h-4 w-4 text-gray-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-600">{data?.statistics.noTransport}</div>
-              <p className="text-xs text-muted-foreground mt-1">
-                {data?.statistics.total ? ((data.statistics.noTransport / data.statistics.total) * 100).toFixed(1) : 0}% of total
-              </p>
-            </CardContent>
-          </Card>
-        </div>
+        <StatGrid columns={4}>
+          <StatCard
+            label="Total Students"
+            value={data?.statistics.total ?? 0}
+            icon={Users}
+            tone="blue"
+            sub="Active students"
+          />
+          <StatCard
+            label="School Transport"
+            value={data?.statistics.schoolTransport ?? 0}
+            icon={Bus}
+            tone="purple"
+            sub={`${data?.statistics.total ? ((data.statistics.schoolTransport / data.statistics.total) * 100).toFixed(1) : 0}% of total`}
+          />
+          <StatCard
+            label="Own Transport"
+            value={data?.statistics.ownTransport ?? 0}
+            icon={MapPin}
+            tone="green"
+            sub={`${data?.statistics.total ? ((data.statistics.ownTransport / data.statistics.total) * 100).toFixed(1) : 0}% of total`}
+          />
+          <StatCard
+            label="No Transport"
+            value={data?.statistics.noTransport ?? 0}
+            icon={Users}
+            tone="gray"
+            sub={`${data?.statistics.total ? ((data.statistics.noTransport / data.statistics.total) * 100).toFixed(1) : 0}% of total`}
+          />
+        </StatGrid>
 
         {/* Tabs for different views */}
         <Tabs value={activeTab} onValueChange={setActiveTab}>

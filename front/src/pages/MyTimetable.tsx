@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CalendarDays, Grid3X3 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { TimetableGrid } from '@/components/timetable/TimetableGrid';
 import { useMyTimetable } from '@/hooks/useTimetable';
 import type { TimetableConfig, DaySchedule } from '@/types/timetable';
@@ -48,10 +49,7 @@ export default function MyTimetable() {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Timetable</h1>
-          <p className="text-muted-foreground">Your class schedule</p>
-        </div>
+        <PageHeader title="My Timetable" subtitle="Your class schedule" icon={CalendarDays} />
 
         {isLoading ? (
           <div className="space-y-4">

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 
 interface ConfirmationOptions {
@@ -17,24 +17,34 @@ export function useConfirmation() {
   });
   const [onConfirm, setOnConfirm] = useState<(() => void) | null>(null);
 
+  // Keep latest state readable by the stable component below.
+  const stateRef = useRef({ isOpen, options, onConfirm, setIsOpen });
+  stateRef.current = { isOpen, options, onConfirm, setIsOpen };
+
   const confirm = (confirmOptions: ConfirmationOptions, callback: () => void) => {
     setOptions(confirmOptions);
     setOnConfirm(() => callback);
     setIsOpen(true);
   };
 
-  const ConfirmationComponent = () => (
-    <ConfirmationDialog
-      open={isOpen}
-      onOpenChange={setIsOpen}
-      title={options.title}
-      description={options.description}
-      confirmText={options.confirmText}
-      cancelText={options.cancelText}
-      variant={options.variant}
-      onConfirm={() => onConfirm?.()}
-    />
-  );
+  // Stable component identity across renders. Defining the component inline on
+  // every render would change its type and force React to remount the dialog,
+  // breaking open/close animations.
+  const ConfirmationComponent = useRef(function ConfirmationHost() {
+    const s = stateRef.current;
+    return (
+      <ConfirmationDialog
+        open={s.isOpen}
+        onOpenChange={s.setIsOpen}
+        title={s.options.title}
+        description={s.options.description}
+        confirmText={s.options.confirmText}
+        cancelText={s.options.cancelText}
+        variant={s.options.variant}
+        onConfirm={() => s.onConfirm?.()}
+      />
+    );
+  }).current;
 
   return { confirm, ConfirmationComponent };
 }

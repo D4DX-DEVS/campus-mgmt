@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { BookOpen, FileText, Video, Image, Link, Layers, Search, ChevronRight, Plus, FolderOpen } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { classesApi, Class } from '@/services/classes';
 import { subjectApi, Subject } from '@/services/subjectService';
@@ -110,12 +111,7 @@ const ContentLibrary = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Learning Management</h1>
-            <p className="text-muted-foreground text-sm mt-1">Manage content, chapters and learning materials</p>
-          </div>
-        </div>
+        <PageHeader title="Learning Management" subtitle="Manage content, chapters and learning materials" icon={FolderOpen} />
 
         {/* Filters */}
         <Card>

@@ -6,7 +6,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, Printer } from 'lucide-react';
+import { StatusChip } from '@/components/common/StatusChip';
+import { Loader2, Printer, GraduationCap } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useBranchContext } from '@/contexts/BranchContext';
 import { academicYearApi, AcademicYear } from '@/services/academicYearService';
@@ -276,7 +278,7 @@ const ProgressCard = () => {
       `}</style>
 
       <div className="space-y-6 no-print">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">PROGRESS CARD</h1>
+        <PageHeader title="Progress Card" subtitle="Generate and print student progress cards" icon={GraduationCap} />
 
         {/* Filters */}
         <Card>
@@ -393,9 +395,9 @@ const ProgressCard = () => {
             <div className="flex flex-wrap items-center gap-3">
               <Badge variant="outline">{data.className}{data.divisionName ? ' - ' + data.divisionName : ''}</Badge>
               <Badge variant="outline">{data.academicYear}</Badge>
-              <Badge className="bg-blue-100 text-blue-800">{data.students.length} Students</Badge>
-              <Badge className="bg-green-100 text-green-800">{filteredExams.length} Exams</Badge>
-              <Badge className="bg-purple-100 text-purple-800">{filteredSubjects.length} Subjects</Badge>
+              <StatusChip status="students" tone="blue" label={`${data.students.length} Students`} />
+              <StatusChip status="exams" tone="green" label={`${filteredExams.length} Exams`} />
+              <StatusChip status="subjects" tone="purple" label={`${filteredSubjects.length} Subjects`} />
               <div className="flex-1" />
               <Button variant="default" onClick={() => handlePrint()}>
                 <Printer className="w-4 h-4 mr-2" />

@@ -1,5 +1,4 @@
 import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
 import { ErrorModal } from "@/components/ui/error-modal";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -14,6 +13,7 @@ import AdminLogin from "./pages/AdminLogin";
 import Dashboard from "./pages/Dashboard";
 import Students from "./pages/Students";
 import Staff from "./pages/Staff";
+import StaffProfile from "./pages/StaffProfile";
 import Fees from "./pages/Fees";
 import FeeStructures from "./pages/FeeStructures";
 import FeeTypeConfigs from "./pages/FeeTypeConfigs";
@@ -28,6 +28,7 @@ import Classes from "./pages/Classes";
 import Divisions from "./pages/Divisions";
 import ExpenseCategories from "./pages/ExpenseCategories";
 import IncomeCategories from "./pages/IncomeCategories";
+import Coupons from "./pages/Coupons";
 import Income from "./pages/Income";
 import Departments from "./pages/Departments";
 import Designations from "./pages/Designations";
@@ -35,6 +36,7 @@ import StaffCategories from "./pages/StaffCategories";
 import TransportRoutes from "./pages/TransportRoutes";
 import ActivityLog from "./pages/ActivityLog";
 import UserAccess from "./pages/UserAccess";
+import RoleManagement from "./pages/RoleManagement";
 import BranchManagement from "./pages/BranchManagement";
 import OrganizationManagement from "./pages/OrganizationManagement";
 import OrgTemplates from "./pages/OrgTemplates";
@@ -86,6 +88,7 @@ import MyFees from './pages/MyFees';
 import StaffLeaveRequests from './pages/StaffLeaveRequests';
 import Announcements from './pages/Announcements';
 import Chat from './pages/Chat';
+import AiStudio from './pages/AiStudio';
 import WhatsNew from './pages/WhatsNew';
 import Website from './pages/Website';
 import CertificateMakerPage from './pages/makers/CertificateMakerPage';
@@ -153,7 +156,6 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
-      <Sonner />
       <ErrorModal />
       <OrgBrandingProvider>
       <BrowserRouter
@@ -195,6 +197,14 @@ const App = () => (
               }
             />
             <Route
+              path="/staff/:id"
+              element={
+                <ProtectedRoute access={{ module: 'staff' }}>
+                  <StaffProfile />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/fees"
               element={
                 <ProtectedRoute access={{ module: 'fees' }}>
@@ -219,6 +229,14 @@ const App = () => (
               }
             />
             <Route
+              path="/coupons"
+              element={
+                <ProtectedRoute access={{ module: 'fees' }}>
+                  <Coupons />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/payroll"
               element={
                 <ProtectedRoute access={{ module: 'payroll' }}>
@@ -237,7 +255,7 @@ const App = () => (
             <Route
               path="/income"
               element={
-                <ProtectedRoute access={{ module: 'accounting' }}>
+                <ProtectedRoute access={{ module: 'income' }}>
                   <Income />
                 </ProtectedRoute>
               }
@@ -309,7 +327,7 @@ const App = () => (
             <Route
               path="/income-categories"
               element={
-                <ProtectedRoute access={{ module: 'fees' }}>
+                <ProtectedRoute access={{ module: 'income' }}>
                   <IncomeCategories />
                 </ProtectedRoute>
               }
@@ -325,7 +343,7 @@ const App = () => (
             <Route
               path="/designations"
               element={
-                <ProtectedRoute access={{ module: 'staff' }}>
+                <ProtectedRoute access={{ module: 'designations' }}>
                   <Designations />
                 </ProtectedRoute>
               }
@@ -341,7 +359,7 @@ const App = () => (
             <Route
               path="/transport-routes"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'transport_routes' }}>
                   <TransportRoutes />
                 </ProtectedRoute>
               }
@@ -359,6 +377,14 @@ const App = () => (
               element={
                 <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin', 'branch_admin'] }}>
                   <UserAccess />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/roles"
+              element={
+                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
+                  <RoleManagement />
                 </ProtectedRoute>
               }
             />
@@ -446,7 +472,7 @@ const App = () => (
             <Route
               path="/exams"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'exams' }}>
                   <ExamManagement />
                 </ProtectedRoute>
               }
@@ -470,7 +496,7 @@ const App = () => (
             <Route
               path="/mark-entry"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'marks' }}>
                   <MarkEntryPage />
                 </ProtectedRoute>
               }
@@ -478,7 +504,7 @@ const App = () => (
             <Route
               path="/student-promotion"
               element={
-                <ProtectedRoute access={{ module: 'students' }}>
+                <ProtectedRoute access={{ module: 'promotions', action: 'update' }}>
                   <StudentPromotion />
                 </ProtectedRoute>
               }
@@ -486,7 +512,7 @@ const App = () => (
             <Route
               path="/exam-score"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'marks' }}>
                   <ExamScore />
                 </ProtectedRoute>
               }
@@ -494,7 +520,7 @@ const App = () => (
             <Route
               path="/progress-card"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'marks' }}>
                   <ProgressCard />
                 </ProtectedRoute>
               }
@@ -502,7 +528,7 @@ const App = () => (
             <Route
               path="/attendance"
               element={
-                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin', 'branch_admin', 'teacher'] }}>
+                <ProtectedRoute access={{ module: 'attendance' }}>
                   <AttendanceMarking />
                 </ProtectedRoute>
               }
@@ -510,7 +536,7 @@ const App = () => (
             <Route
               path="/attendance-report"
               element={
-                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin', 'branch_admin', 'teacher'] }}>
+                <ProtectedRoute access={{ module: 'attendance' }}>
                   <AttendanceReport />
                 </ProtectedRoute>
               }
@@ -526,7 +552,7 @@ const App = () => (
             <Route
               path="/staff-leave-requests"
               element={
-                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin', 'branch_admin', 'teacher', 'staff'] }}>
+                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin', 'branch_admin', 'teacher', 'staff', 'accountant'] }}>
                   <StaffLeaveRequests />
                 </ProtectedRoute>
               }
@@ -536,6 +562,14 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <Announcements />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/ai-studio"
+              element={
+                <ProtectedRoute access={{ module: 'ai' }}>
+                  <AiStudio />
                 </ProtectedRoute>
               }
             />
@@ -638,7 +672,7 @@ const App = () => (
             <Route
               path="/homework"
               element={
-                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin', 'branch_admin', 'teacher'] }}>
+                <ProtectedRoute access={{ module: 'homework' }}>
                   <HomeworkManagement />
                 </ProtectedRoute>
               }
@@ -662,7 +696,7 @@ const App = () => (
             <Route
               path="/timetable-configs"
               element={
-                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin', 'branch_admin'] }}>
+                <ProtectedRoute access={{ module: 'timetable', action: 'update' }}>
                   <TimetableConfigs />
                 </ProtectedRoute>
               }
@@ -670,7 +704,7 @@ const App = () => (
             <Route
               path="/timetable"
               element={
-                <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin', 'branch_admin'] }}>
+                <ProtectedRoute access={{ module: 'timetable', action: 'update' }}>
                   <TimetableManager />
                 </ProtectedRoute>
               }
@@ -703,7 +737,7 @@ const App = () => (
             <Route
               path="/lms/chapters"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'lms' }}>
                   <ChapterManagement />
                 </ProtectedRoute>
               }
@@ -711,7 +745,7 @@ const App = () => (
             <Route
               path="/lms/chapters/:chapterId/content"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'lms' }}>
                   <ChapterContent />
                 </ProtectedRoute>
               }
@@ -719,7 +753,7 @@ const App = () => (
             <Route
               path="/lms/content-library"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'lms' }}>
                   <ContentLibrary />
                 </ProtectedRoute>
               }
@@ -727,7 +761,7 @@ const App = () => (
             <Route
               path="/lms/schedule"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'lms' }}>
                   <ContentSchedule />
                 </ProtectedRoute>
               }
@@ -735,7 +769,7 @@ const App = () => (
             <Route
               path="/lms/calendar"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'lms' }}>
                   <LmsCalendar />
                 </ProtectedRoute>
               }
@@ -743,7 +777,7 @@ const App = () => (
             <Route
               path="/lms/assessments"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'lms' }}>
                   <Assessments />
                 </ProtectedRoute>
               }
@@ -751,7 +785,7 @@ const App = () => (
             <Route
               path="/lms/assessments/builder"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'lms' }}>
                   <AssessmentBuilder />
                 </ProtectedRoute>
               }
@@ -759,7 +793,7 @@ const App = () => (
             <Route
               path="/lms/assessments/builder/:id"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'lms' }}>
                   <AssessmentBuilder />
                 </ProtectedRoute>
               }
@@ -767,7 +801,7 @@ const App = () => (
             <Route
               path="/lms/assessments/:id/results"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'lms' }}>
                   <AssessmentResults />
                 </ProtectedRoute>
               }
@@ -775,7 +809,7 @@ const App = () => (
             <Route
               path="/lms/question-pools"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'lms' }}>
                   <QuestionPools />
                 </ProtectedRoute>
               }
@@ -783,7 +817,7 @@ const App = () => (
             <Route
               path="/lms/submissions"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'lms' }}>
                   <Submissions />
                 </ProtectedRoute>
               }
@@ -791,7 +825,7 @@ const App = () => (
             <Route
               path="/lms/reports"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'lms' }}>
                   <LmsReports />
                 </ProtectedRoute>
               }
@@ -799,7 +833,7 @@ const App = () => (
             <Route
               path="/lms/progress"
               element={
-                <ProtectedRoute access={{ module: 'classes' }}>
+                <ProtectedRoute access={{ module: 'lms' }}>
                   <ProgressDashboard />
                 </ProtectedRoute>
               }

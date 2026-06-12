@@ -18,6 +18,7 @@ import {
   Loader2,
   CircleHelp,
 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { helpApi } from '@/services/helpService';
 import type { HelpArticle, HelpCategory } from '@/types/help';
 
@@ -122,22 +123,19 @@ const Help = () => {
           )}
 
           {view === 'home' && (
-            <>
-              <div className="flex items-center gap-3 mb-2">
-                <CircleHelp className="w-8 h-8 text-primary" />
-                <h1 className="text-2xl font-bold tracking-tight text-foreground">Help Center</h1>
-              </div>
-              <p className="text-muted-foreground text-lg">
-                Find guides & how-to articles for every feature in CampusWise
-              </p>
-            </>
+            <PageHeader
+              title="Help Center"
+              subtitle="Find guides & how-to articles for every feature in CampusWise"
+              icon={CircleHelp}
+            />
           )}
 
           {view === 'category' && selectedCategory && (
-            <>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">{selectedCategory.name}</h1>
-              <p className="text-muted-foreground mt-1">{selectedCategory.description}</p>
-            </>
+            <PageHeader
+              title={selectedCategory.name}
+              subtitle={selectedCategory.description}
+              icon={CircleHelp}
+            />
           )}
 
           {view === 'article' && article && (

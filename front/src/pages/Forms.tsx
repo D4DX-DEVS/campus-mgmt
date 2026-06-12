@@ -14,7 +14,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import {
   Loader2, Plus, Trash2, Pencil, Inbox, Copy, ArrowUp, ArrowDown, ExternalLink, GripVertical,
 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
+import { useConfirmation } from '@/hooks/useConfirmation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { formService, CustomForm, FormField, FormFieldType } from '@/services/formService';
@@ -55,11 +57,13 @@ function newField(): FormField {
 
 export default function Forms() {
   const { toast } = useToast();
+  const { confirm, ConfirmationComponent } = useConfirmation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { selectedBranchId } = useBranchContext();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [tab, setTab] = useState('details');
   const [form, setForm] = useState<Partial<CustomForm>>(emptyForm);
   const [fields, setFields] = useState<FormField[]>([]);
   const [search, setSearch] = useState('');
@@ -74,10 +78,21 @@ export default function Forms() {
   const upsert = useMutation({
     mutationFn: (payload: Partial<CustomForm>) =>
       editId ? formService.updateForm(editId, payload) : formService.createForm(payload),
-    onSuccess: () => {
+    onSuccess: (res: any) => {
       queryClient.invalidateQueries({ queryKey: ['forms'] });
-      toast({ title: editId ? 'Form updated' : 'Form created' });
-      setOpen(false);
+      if (!editId) {
+        // Form just created from step 1 — stay open and move to the fields step.
+        const created = res?.data;
+        if (created?._id) {
+          setEditId(created._id);
+          setForm((prev) => ({ ...prev, ...created }));
+        }
+        setTab('fields');
+        toast({ title: 'Form created', description: 'Now add the fields people should fill in.' });
+      } else {
+        toast({ title: 'Form updated' });
+        setOpen(false);
+      }
     },
     onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message || 'Failed to save', variant: 'destructive' }),
   });
@@ -88,11 +103,12 @@ export default function Forms() {
     onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message || 'Failed', variant: 'destructive' }),
   });
 
-  const openCreate = () => { setEditId(null); setForm(emptyForm); setFields([]); setOpen(true); };
+  const openCreate = () => { setEditId(null); setForm(emptyForm); setFields([]); setTab('details'); setOpen(true); };
   const openEdit = (f: CustomForm) => {
     setEditId(f._id);
     setForm({ ...f });
     setFields((f.fields || []).map((fl) => ({ ...fl, options: fl.options || [] })));
+    setTab('details');
     setOpen(true);
   };
 
@@ -109,21 +125,46 @@ export default function Forms() {
       return next;
     });
 
-  const submit = () => {
+  // Step 1 — create the form with its basic details only; fields come next.
+  // API validation rejects unknown keys, so send only the editable ones.
+  const toPayload = (withFields: boolean): Partial<CustomForm> => ({
+    title: form.title,
+    description: form.description || '',
+    purpose: form.purpose,
+    status: form.status,
+    submitButtonText: form.submitButtonText || '',
+    successMessage: form.successMessage || '',
+    notifyEmail: form.notifyEmail || '',
+    fields: withFields
+      ? fields.map((f, i) => ({
+          key: f.key || '',
+          label: f.label,
+          type: f.type,
+          required: !!f.required,
+          placeholder: f.placeholder || '',
+          helpText: f.helpText || '',
+          options: HAS_OPTIONS.includes(f.type) ? (f.options || []).filter((o) => o.label) : [],
+          order: i,
+        }))
+      : [],
+  });
+
+  const createForm = () => {
     if (!form.title?.trim()) { toast({ title: 'Form title is required', variant: 'destructive' }); return; }
-    for (const f of fields) {
-      if (!f.label?.trim()) { toast({ title: 'Every field needs a label', variant: 'destructive' }); return; }
-    }
-    const payload: Partial<CustomForm> = {
-      ...form,
-      fields: fields.map((f, i) => ({
-        ...f,
-        order: i,
-        options: HAS_OPTIONS.includes(f.type) ? (f.options || []).filter((o) => o.label) : [],
-      })),
-    };
-    upsert.mutate(payload);
+    upsert.mutate(toPayload(false));
   };
+
+  const saveAll = () => {
+    if (!form.title?.trim()) { toast({ title: 'Form title is required', variant: 'destructive' }); setTab('details'); return; }
+    for (const f of fields) {
+      if (!f.label?.trim()) { toast({ title: 'Every field needs a label', variant: 'destructive' }); setTab('fields'); return; }
+    }
+    upsert.mutate(toPayload(true));
+  };
+
+  const publicLink = form.slug
+    ? (form.publicUrl && form.publicUrl.startsWith('http') ? form.publicUrl : `${window.location.origin}/forms/${form.slug}`)
+    : '';
 
   const copyLink = (f: CustomForm) => {
     const url = f.publicUrl && f.publicUrl.startsWith('http')
@@ -135,16 +176,10 @@ export default function Forms() {
 
   return (
     <AppLayout>
-      <div className="font-inter space-y-4">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Forms & Leads</h1>
-            <p className="text-sm text-muted-foreground">
-              Build public enquiry / application forms, collect responses and convert them into leads & admissions.
-            </p>
-          </div>
+      <div className="font-inter space-y-6">
+        <PageHeader title="Forms & Leads" subtitle="Build public enquiry / application forms, collect responses and convert them into leads & admissions." icon={Inbox}>
           <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" /> New Form</Button>
-        </div>
+        </PageHeader>
 
         <div className="flex flex-wrap gap-2 items-center">
           <Input placeholder="Search forms…" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs" />
@@ -188,15 +223,15 @@ export default function Forms() {
                       <TableCell className="text-center">{f.responseCount || 0}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
-                          <Button size="icon" variant="ghost" title="Copy public link" onClick={() => copyLink(f)}><Copy className="h-4 w-4" /></Button>
+                          <Button size="icon" variant="ghost" title="Copy public link" aria-label="Copy public link" onClick={() => copyLink(f)}><Copy className="h-4 w-4" /></Button>
                           {f.status === 'published' && (
-                            <Button size="icon" variant="ghost" title="Open public form" asChild>
+                            <Button size="icon" variant="ghost" title="Open public form" aria-label="Open public form" asChild>
                               <a href={`${window.location.origin}/forms/${f.slug}`} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /></a>
                             </Button>
                           )}
-                          <Button size="icon" variant="ghost" title="View responses" onClick={() => navigate(`/forms/${f._id}/responses`)}><Inbox className="h-4 w-4" /></Button>
-                          <Button size="icon" variant="ghost" title="Edit" onClick={() => openEdit(f)}><Pencil className="h-4 w-4" /></Button>
-                          <Button size="icon" variant="ghost" title="Delete" onClick={() => { if (confirm('Delete this form and all its responses?')) del.mutate(f._id); }}><Trash2 className="h-4 w-4 text-red-500" /></Button>
+                          <Button size="icon" variant="ghost" title="View responses" aria-label="View responses" onClick={() => navigate(`/forms/${f._id}/responses`)}><Inbox className="h-4 w-4" /></Button>
+                          <Button size="icon" variant="ghost" title="Edit" aria-label="Edit form" onClick={() => openEdit(f)}><Pencil className="h-4 w-4" /></Button>
+                          <Button size="icon" variant="ghost" title="Delete" aria-label="Delete form" onClick={() => confirm({ title: 'Delete form', description: `Delete "${f.title}" and all ${f.responseCount || 0} of its responses? This cannot be undone.`, confirmText: 'Delete', variant: 'destructive' }, () => del.mutate(f._id))}><Trash2 className="h-4 w-4 text-red-500" /></Button>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -212,11 +247,50 @@ export default function Forms() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editId ? 'Edit form' : 'New form'}</DialogTitle></DialogHeader>
-          <Tabs defaultValue="fields">
-            <TabsList>
-              <TabsTrigger value="fields">Fields ({fields.length})</TabsTrigger>
-              <TabsTrigger value="settings">Settings</TabsTrigger>
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList className="w-full">
+              <TabsTrigger value="details" className="flex-1">1. Details</TabsTrigger>
+              <TabsTrigger value="fields" className="flex-1" disabled={!editId}>2. Fields{editId ? ` (${fields.length})` : ''}</TabsTrigger>
+              <TabsTrigger value="share" className="flex-1" disabled={!editId}>3. Publish & share</TabsTrigger>
             </TabsList>
+
+            <TabsContent value="details" className="space-y-3 pt-2">
+              {!editId && (
+                <p className="text-sm text-muted-foreground">
+                  Start with the basics. After creating the form you can add fields and publish it.
+                </p>
+              )}
+              <div>
+                <Label>Title *</Label>
+                <Input value={form.title || ''} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Admission Enquiry 2026" />
+              </div>
+              <div>
+                <Label>Description</Label>
+                <Textarea rows={2} value={form.description || ''} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Short intro shown above the form." />
+              </div>
+              <div>
+                <Label>Purpose</Label>
+                <Select value={form.purpose} onValueChange={(v) => setForm({ ...form, purpose: v as any })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{PURPOSES.map((p) => <SelectItem key={p} value={p} className="capitalize">{p}</SelectItem>)}</SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground mt-1">Used to organise responses — e.g. admission enquiries can be converted into admissions.</p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label>Submit button text</Label>
+                  <Input value={form.submitButtonText || ''} onChange={(e) => setForm({ ...form, submitButtonText: e.target.value })} placeholder="Submit" />
+                </div>
+                <div>
+                  <Label>Notify email (optional)</Label>
+                  <Input value={form.notifyEmail || ''} onChange={(e) => setForm({ ...form, notifyEmail: e.target.value })} placeholder="admissions@school.com" />
+                </div>
+              </div>
+              <div>
+                <Label>Success message</Label>
+                <Textarea rows={2} value={form.successMessage || ''} onChange={(e) => setForm({ ...form, successMessage: e.target.value })} placeholder="Shown to the person after they submit." />
+              </div>
+            </TabsContent>
 
             <TabsContent value="fields" className="space-y-3 pt-2">
               {fields.length === 0 && (
@@ -277,64 +351,63 @@ export default function Forms() {
               <Button variant="outline" onClick={addField} className="w-full"><Plus className="h-4 w-4 mr-1" /> Add field</Button>
             </TabsContent>
 
-            <TabsContent value="settings" className="space-y-3 pt-2">
+            <TabsContent value="share" className="space-y-4 pt-2">
               <div>
-                <Label>Title *</Label>
-                <Input value={form.title || ''} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Admission Enquiry 2026" />
+                <Label>Status</Label>
+                <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v as any })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>)}</SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Only <span className="font-medium">published</span> forms are reachable on the public link. Use <span className="font-medium">closed</span> to stop accepting responses.
+                </p>
               </div>
-              <div>
-                <Label>Description</Label>
-                <Textarea rows={2} value={form.description || ''} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Short intro shown above the form." />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <Label>Purpose</Label>
-                  <Select value={form.purpose} onValueChange={(v) => setForm({ ...form, purpose: v as any })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>{PURPOSES.map((p) => <SelectItem key={p} value={p} className="capitalize">{p}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label>Status</Label>
-                  <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v as any })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
-              </div>
-              {editId && form.slug && (
+              {publicLink && (
                 <div>
                   <Label>Public link</Label>
                   <div className="flex items-center gap-2">
-                    <Input readOnly value={`${window.location.origin}/forms/${form.slug}`} className="text-xs" />
-                    <Button type="button" variant="outline" size="icon" onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/forms/${form.slug}`); toast({ title: 'Copied' }); }}><Copy className="h-4 w-4" /></Button>
+                    <Input readOnly value={publicLink} className="text-xs" />
+                    <Button type="button" variant="outline" size="icon" title="Copy link" onClick={() => { navigator.clipboard?.writeText(publicLink); toast({ title: 'Public link copied' }); }}><Copy className="h-4 w-4" /></Button>
+                    <Button type="button" variant="outline" size="icon" title="Open public form" asChild>
+                      <a href={publicLink} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /></a>
+                    </Button>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-1">Publish the form (Status = published) so it is reachable on your website domain.</p>
+                  <p className="text-xs text-muted-foreground mt-1">Share this link on your website, WhatsApp or social media to collect responses.</p>
                 </div>
               )}
-              <div>
-                <Label>Submit button text</Label>
-                <Input value={form.submitButtonText || ''} onChange={(e) => setForm({ ...form, submitButtonText: e.target.value })} placeholder="Submit" />
-              </div>
-              <div>
-                <Label>Success message</Label>
-                <Textarea rows={2} value={form.successMessage || ''} onChange={(e) => setForm({ ...form, successMessage: e.target.value })} />
-              </div>
-              <div>
-                <Label>Notify email (optional)</Label>
-                <Input value={form.notifyEmail || ''} onChange={(e) => setForm({ ...form, notifyEmail: e.target.value })} placeholder="admissions@school.com" />
+              <div className="rounded-lg border p-3 flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-medium">Responses</div>
+                  <div className="text-xs text-muted-foreground">{form.responseCount || 0} received so far</div>
+                </div>
+                <Button type="button" variant="outline" size="sm" onClick={() => { setOpen(false); navigate(`/forms/${editId}/responses`); }}>
+                  <Inbox className="h-4 w-4 mr-1" /> View responses
+                </Button>
               </div>
             </TabsContent>
           </Tabs>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={submit} disabled={upsert.isPending}>
-              {upsert.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
-              {editId ? 'Save changes' : 'Create form'}
-            </Button>
+            <Button variant="outline" onClick={() => setOpen(false)}>{editId ? 'Close' : 'Cancel'}</Button>
+            {!editId ? (
+              <Button onClick={createForm} disabled={upsert.isPending}>
+                {upsert.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+                Create form & add fields
+              </Button>
+            ) : (
+              <>
+                {tab !== 'share' && (
+                  <Button variant="secondary" onClick={() => setTab(tab === 'details' ? 'fields' : 'share')}>Next</Button>
+                )}
+                <Button onClick={saveAll} disabled={upsert.isPending}>
+                  {upsert.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+                  Save changes
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ConfirmationComponent />
     </AppLayout>
   );
 }

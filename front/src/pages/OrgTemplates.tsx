@@ -13,6 +13,7 @@ import {
   Search, School, CheckCircle, Calendar, Building2, Briefcase,
   Users, Receipt, Wallet, CreditCard,
 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import {
@@ -249,10 +250,11 @@ const OrgTemplates = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2"><School className="w-6 h-6" />Organization Templates</h1>
-          <p className="text-muted-foreground text-sm mt-1">Define master data at the organization level. Branches can import these templates.</p>
-        </div>
+        <PageHeader
+          title="Organization Templates"
+          subtitle="Define master data at the organization level. Branches can import these templates."
+          icon={School}
+        />
 
         {/* Tabs */}
         <div className="flex flex-wrap gap-1 bg-muted rounded-lg p-1">

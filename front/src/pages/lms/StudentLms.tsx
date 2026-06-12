@@ -17,6 +17,7 @@ import {
   contentApi, LessonContent
 } from '@/services/lmsService';
 import ContentViewer from '@/components/lms/ContentViewer';
+import { PageHeader } from '@/components/layout/PageHeader';
 
 const formatTime = (seconds: number) => {
   if (seconds < 60) return `${seconds}s`;
@@ -116,10 +117,7 @@ const StudentLms = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Learning</h1>
-          <p className="text-sm text-muted-foreground">Track your progress across subjects</p>
-        </div>
+        <PageHeader title="My Learning" subtitle="Track your progress across subjects" icon={BookOpen} />
 
         {/* Overview Stats */}
         <div className="grid gap-3 grid-cols-2 md:grid-cols-4">

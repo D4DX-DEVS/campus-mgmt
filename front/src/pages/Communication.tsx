@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Loader2, Mail, MessageCircle, Send, AlertTriangle } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { communicationService, MessageLog } from '@/services/operationsService';
@@ -47,11 +48,8 @@ export default function Communication() {
 
   return (
     <AppLayout>
-      <div className="font-inter space-y-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Communication</h1>
-          <p className="text-sm text-muted-foreground">Send emails and WhatsApp messages to parents and staff.</p>
-        </div>
+      <div className="font-inter space-y-6">
+        <PageHeader title="Communication" subtitle="Send emails and WhatsApp messages to parents and staff." icon={Send} />
 
         <Tabs defaultValue="compose">
           <TabsList>

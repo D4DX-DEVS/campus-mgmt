@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -9,19 +10,39 @@ import { Textarea } from '@/components/ui/textarea';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { DataTable } from '@/components/ui/data-table';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Search, Edit, Trash2, UserCog, Loader2, TrendingUp, UserX, Award, MoreHorizontal } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, UserCog, Loader2, TrendingUp, UserX, Award, MoreHorizontal, UserCircle, FileText } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useStaff, useCreateStaff, useUpdateStaff, useDeleteStaff, useSalaryIncrement, useStaffSeparation } from '@/hooks/useStaff';
 import { staffService } from '@/services/staffService';
-import { useDesignations } from '@/hooks/useDesignations';
-import { useDepartments } from '@/hooks/useDepartments';
-import { useStaffCategories } from '@/hooks/useStaffCategories';
+import { useDesignations, useCreateDesignation } from '@/hooks/useDesignations';
+import { useDepartments, useCreateDepartment } from '@/hooks/useDepartments';
+import { useStaffCategories, useCreateStaffCategory } from '@/hooks/useStaffCategories';
 import { useBranches } from '@/hooks/useBranches';
 import { useAuth } from '@/contexts/AuthContext';
+import { useCurrency } from '@/hooks/useCurrency';
 import { formatters } from '@/utils/exportUtils';
 import { createApiFilters, filterMappings, createExportDataFetcher } from '@/utils/apiFilters';
+import { QuickAddDialog, type QuickAddField } from '@/components/common/QuickAddDialog';
+
+const STATUS_OPTIONS = [
+  { value: 'active', label: 'Active' },
+  { value: 'inactive', label: 'Inactive' },
+];
+
+// Field configs mirror each entity's normal "Add" form so quick-add collects the same data.
+const QUICK_ADD_FIELDS: Record<'category' | 'designation' | 'department', QuickAddField[]> = {
+  category: [
+    { key: 'name', label: 'Category Name', required: true, placeholder: 'e.g. Teaching Staff' },
+  ],
+  designation: [
+    { key: 'name', label: 'Designation Name', required: true, placeholder: 'e.g. Senior Teacher' },
+  ],
+  department: [
+    { key: 'name', label: 'Department Name', required: true, placeholder: 'e.g. Mathematics' },
+  ],
+};
 
 const Staff = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -33,6 +54,8 @@ const Staff = () => {
   const { confirm, ConfirmationComponent } = useConfirmation();
   const { toast } = useToast();
   const { user } = useAuth();
+  const { currencySymbol, formatCurrency } = useCurrency();
+  const navigate = useNavigate();
 
   const isAdminRole = user?.role === 'platform_admin' || user?.role === 'org_admin';
 
@@ -46,6 +69,8 @@ const Staff = () => {
   const [separationForm, setSeparationForm] = useState({ separationType: 'resigned' as 'terminated' | 'resigned', separationDate: '', lastWorkingDate: '', separationReason: '' });
   const [certData, setCertData] = useState<any>(null);
   const [salaryHistoryData, setSalaryHistoryData] = useState<any>(null);
+  const [quickAddValues, setQuickAddValues] = useState({ category: '', designation: '', department: '' });
+  const [quickAddField, setQuickAddField] = useState<'category' | 'designation' | 'department' | null>(null);
   const certRef = useRef<HTMLDivElement>(null);
   const [employeeIdLoading, setEmployeeIdLoading] = useState(false);
 
@@ -71,6 +96,9 @@ const Staff = () => {
   const deleteStaffMutation = useDeleteStaff();
   const salaryIncrementMutation = useSalaryIncrement();
   const separationMutation = useStaffSeparation();
+  const createStaffCategoryMutation = useCreateStaffCategory();
+  const createDesignationMutation = useCreateDesignation();
+  const createDepartmentMutation = useCreateDepartment();
 
   const designations = designationsResponse?.data || [];
   const departments = departmentsResponse?.data || [];
@@ -160,7 +188,82 @@ const Staff = () => {
       address: '',
       salary: '',
     });
+    setQuickAddValues({ category: '', designation: '', department: '' });
     setEditingStaff(null);
+  };
+
+  const resolveTargetBranchId = () => {
+    if (isAdminRole) return formData.branchId || '';
+    return user?.branchId || '';
+  };
+
+  const buildDepartmentCode = (name: string) => {
+    const alpha = name
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 6);
+    const suffix = String(Date.now()).slice(-3);
+    return `${alpha || 'DEPT'}${suffix}`.slice(0, 10);
+  };
+
+  const handleQuickAdd = async (
+    field: 'category' | 'designation' | 'department',
+    values: Record<string, string>,
+  ) => {
+    const name = (values.name || '').trim();
+    if (!name) return;
+
+    const branchId = resolveTargetBranchId();
+    if (!branchId) {
+      toast({
+        title: 'Branch Required',
+        description: 'Select a branch before adding new options.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    try {
+      if (field === 'category') {
+        const response = await createStaffCategoryMutation.mutateAsync({
+          name,
+          description: values.description?.trim() || '',
+          status: (values.status as 'active' | 'inactive') || 'active',
+          branchId,
+        } as any);
+        const createdName = response?.data?.name || name;
+        setFormData((prev) => ({ ...prev, category: createdName }));
+      }
+
+      if (field === 'designation') {
+        const response = await createDesignationMutation.mutateAsync({
+          name,
+          description: values.description?.trim() || '',
+          status: (values.status as 'active' | 'inactive') || 'active',
+          branchId,
+        } as any);
+        const createdName = response?.data?.name || name;
+        setFormData((prev) => ({ ...prev, designation: createdName }));
+      }
+
+      if (field === 'department') {
+        const response = await createDepartmentMutation.mutateAsync({
+          name,
+          code: values.code?.trim().toUpperCase() || buildDepartmentCode(name),
+          description: values.description?.trim() || '',
+          headOfDepartment: values.headOfDepartment?.trim() || '',
+          status: (values.status as 'active' | 'inactive') || 'active',
+          branchId,
+        } as any);
+        const createdName = response?.data?.name || name;
+        setFormData((prev) => ({ ...prev, department: createdName }));
+      }
+
+      setQuickAddValues((prev) => ({ ...prev, [field]: '' }));
+      setQuickAddField(null);
+    } catch {
+      // Error toast is handled by corresponding mutation hook.
+    }
   };
 
   // Auto-generate employee ID when dialog opens for new staff
@@ -517,8 +620,20 @@ const Staff = () => {
                             </SelectItem>
                           ))
                         )}
+                        <div className="border-t mt-1 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => { setQuickAddValues((p) => ({ ...p, category: '' })); setQuickAddField('category'); }}
+                            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm font-medium text-primary hover:bg-accent"
+                          >
+                            <Plus className="w-4 h-4" /> Add new category
+                          </button>
+                        </div>
                       </SelectContent>
                     </Select>
+                    {isAdminRole && !formData.branchId && (
+                      <p className="text-xs text-muted-foreground">Select a branch to add a new category.</p>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="designation">Designation *</Label>
@@ -555,8 +670,20 @@ const Staff = () => {
                             </SelectItem>
                           ))
                         )}
+                        <div className="border-t mt-1 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => { setQuickAddValues((p) => ({ ...p, designation: '' })); setQuickAddField('designation'); }}
+                            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm font-medium text-primary hover:bg-accent"
+                          >
+                            <Plus className="w-4 h-4" /> Add new designation
+                          </button>
+                        </div>
                       </SelectContent>
                     </Select>
+                    {isAdminRole && !formData.branchId && (
+                      <p className="text-xs text-muted-foreground">Select a branch to add a new designation.</p>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="department">Department *</Label>
@@ -593,8 +720,20 @@ const Staff = () => {
                             </SelectItem>
                           ))
                         )}
+                        <div className="border-t mt-1 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => { setQuickAddValues((p) => ({ ...p, department: '' })); setQuickAddField('department'); }}
+                            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm font-medium text-primary hover:bg-accent"
+                          >
+                            <Plus className="w-4 h-4" /> Add new department
+                          </button>
+                        </div>
                       </SelectContent>
                     </Select>
+                    {isAdminRole && !formData.branchId && (
+                      <p className="text-xs text-muted-foreground">Select a branch to add a new department.</p>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="dateOfJoining">Date of Joining *</Label>
@@ -665,6 +804,29 @@ const Staff = () => {
               </form>
             </DialogContent>
           </Dialog>
+
+          {/* Quick-add dialog for Category / Designation / Department (reusable, full fields) */}
+          <QuickAddDialog
+            open={quickAddField !== null}
+            onOpenChange={(open) => { if (!open) setQuickAddField(null); }}
+            title={
+              quickAddField === 'category'
+                ? 'Add Staff Category'
+                : quickAddField === 'designation'
+                ? 'Add Designation'
+                : 'Add Department'
+            }
+            description={`Create a new ${quickAddField ?? ''} and it will be selected automatically.`}
+            fields={quickAddField ? QUICK_ADD_FIELDS[quickAddField] : []}
+            warning={isAdminRole && !formData.branchId ? 'Select a branch first to add a new option.' : undefined}
+            disabled={!resolveTargetBranchId()}
+            submitting={
+              createStaffCategoryMutation.isPending ||
+              createDesignationMutation.isPending ||
+              createDepartmentMutation.isPending
+            }
+            onSubmit={(values) => quickAddField && handleQuickAdd(quickAddField, values)}
+          />
         </PageHeader>
 
         <DataTable
@@ -713,7 +875,7 @@ const Staff = () => {
                   <th className="text-left p-3 font-semibold">Department</th>
                   <th className="text-left p-3 font-semibold">Phone</th>
                   <th className="text-left p-3 font-semibold">Status</th>
-                  <th className="text-right p-3 font-semibold">Salary (BHD)</th>
+                  <th className="text-right p-3 font-semibold">Salary ({currencySymbol})</th>
                   <th className="text-right p-3 font-semibold">Actions</th>
                 </tr>
               </thead>
@@ -742,7 +904,7 @@ const Staff = () => {
                       {getStatusBadge(staffMember.status)}
                     </td>
                     <td className="p-3 text-right">
-                      <span className="font-medium">BHD {staffMember.salary.toFixed(3)}</span>
+                      <span className="font-medium">{formatCurrency(staffMember.salary)}</span>
                     </td>
                     <td className="p-3">
                       <div className="flex gap-1 justify-end">
@@ -756,6 +918,12 @@ const Staff = () => {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => navigate(`/staff/${staffMember._id}`)}>
+                              <UserCircle className="w-4 h-4 mr-2" /> Open Profile
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => navigate(`/staff/${staffMember._id}?letter=1`)}>
+                              <FileText className="w-4 h-4 mr-2" /> Generate Letter
+                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => {
                               setSelectedStaff(staffMember);
                               setSalaryForm({ newSalary: '', effectiveDate: '', reason: '' });
@@ -802,12 +970,12 @@ const Staff = () => {
           <DialogHeader>
             <DialogTitle>Salary Increment</DialogTitle>
             <DialogDescription>
-              Record salary increment for {selectedStaff?.name}. Current salary: BHD {selectedStaff?.salary?.toFixed(3)}
+              Record salary increment for {selectedStaff?.name}. Current salary: {formatCurrency(selectedStaff?.salary)}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSalaryIncrement} className="space-y-4">
             <div className="space-y-2">
-              <Label>New Salary (BHD) *</Label>
+              <Label>New Salary ({currencySymbol}) *</Label>
               <Input
                 type="number"
                 step="0.001"
@@ -851,7 +1019,7 @@ const Staff = () => {
           <DialogHeader>
             <DialogTitle>Salary History</DialogTitle>
             <DialogDescription>
-              {salaryHistoryData?.name} ({salaryHistoryData?.employeeId}) — Current: BHD {salaryHistoryData?.currentSalary?.toFixed(3)}
+              {salaryHistoryData?.name} ({salaryHistoryData?.employeeId}) — Current: {formatCurrency(salaryHistoryData?.currentSalary)}
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-80 overflow-y-auto">
@@ -869,8 +1037,8 @@ const Staff = () => {
                   {salaryHistoryData.history.map((h: any, i: number) => (
                     <tr key={i} className="border-b">
                       <td className="p-2">{new Date(h.effectiveDate).toLocaleDateString()}</td>
-                      <td className="p-2 text-right">BHD {h.previousSalary?.toFixed(3)}</td>
-                      <td className="p-2 text-right font-medium">BHD {h.newSalary?.toFixed(3)}</td>
+                      <td className="p-2 text-right">{formatCurrency(h.previousSalary)}</td>
+                      <td className="p-2 text-right font-medium">{formatCurrency(h.newSalary)}</td>
                       <td className="p-2 text-muted-foreground">{h.reason}</td>
                     </tr>
                   ))}

@@ -13,7 +13,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/ui/data-table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ArrowLeft, ArrowRight, CalendarDays, CircleOff, Clock3, Download, FileSpreadsheet, Loader2, MoreHorizontal, Pencil, Plus, Receipt, Search, User, Users, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, CircleOff, Clock3, Download, FileSpreadsheet, Loader2, MoreHorizontal, Pencil, Plus, Receipt, Search, User, Users, Zap, Wallet } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { useToast } from '@/hooks/use-toast';
 import { useCancelFeePayment, useCreateBulkFeePayment, useCreateFeePayment, useFeePayments, useFeeStats, usePaidFeeStructureIds, usePaidStudentIds, useUpdateFeePayment, usePreviousYearDueStudents, useMonthlyDueStudents } from '@/hooks/useFees';
 import { useStudents } from '@/hooks/useStudents';
@@ -29,6 +31,7 @@ import { academicYearApi, AcademicYear } from '@/services/academicYearService';
 import type { FeePayment as HistoryPayment } from '@/types';
 import { cn } from '@/lib/utils';
 import { formatters, exportToExcel } from '@/utils/exportUtils';
+import { currencyDecimals } from '@/utils/currency';
 import { downloadReceipt } from '@/utils/receiptGenerator';
 import { receiptService } from '@/services/receiptService';
 
@@ -549,7 +552,8 @@ const Fees = () => {
     selectedOrganizationResponse?.data?.currencySymbol ||
     currentOrganizationResponse?.data?.currencySymbol ||
     feeCurrencyCode;
-  const formatFeeAmount = (amount: number | string | undefined | null) => `${feeCurrencySymbol} ${Number(amount || 0).toFixed(3)}`;
+  const formatFeeAmount = (amount: number | string | undefined | null) =>
+    `${feeCurrencySymbol} ${Number(amount || 0).toFixed(currencyDecimals(feeCurrencyCode))}`;
 
   // Academic years
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
@@ -659,24 +663,24 @@ const Fees = () => {
             key: 'unpaidFees',
             label: 'Unpaid Fees',
             formatter: (fees: any[]) =>
-              (fees || []).map((f: any) => `${f.title}: ${feeCurrencySymbol} ${Number(f.discountedAmount || f.amount).toFixed(3)}`).join(', '),
+              (fees || []).map((f: any) => `${f.title}: ${formatFeeAmount(f.discountedAmount || f.amount)}`).join(', '),
           },
           {
             key: 'totalDueAmount',
             label: 'Total Due',
-            formatter: (v: number) => `${feeCurrencySymbol} ${Number(v || 0).toFixed(3)}`,
+            formatter: (v: number) => formatFeeAmount(v),
           },
         ] : [
           {
             key: 'paidFees',
             label: 'Paid Fees',
             formatter: (fees: any[]) =>
-              (fees || []).map((f: any) => `${f.title}: ${feeCurrencySymbol} ${Number(f.amount).toFixed(3)}`).join(', '),
+              (fees || []).map((f: any) => `${f.title}: ${formatFeeAmount(f.amount)}`).join(', '),
           },
           {
             key: 'totalPaid',
             label: 'Total Paid',
-            formatter: (v: number) => `${feeCurrencySymbol} ${Number(v || 0).toFixed(3)}`,
+            formatter: (v: number) => formatFeeAmount(v),
           },
         ]),
       ],
@@ -702,12 +706,12 @@ const Fees = () => {
           key: 'unpaidFees',
           label: 'Outstanding Fees',
           formatter: (fees: any[]) =>
-            (fees || []).map((f: any) => `${f.title}: ${feeCurrencySymbol} ${Number(f.discountedAmount || f.amount).toFixed(3)}`).join(', '),
+            (fees || []).map((f: any) => `${f.title}: ${formatFeeAmount(f.discountedAmount || f.amount)}`).join(', '),
         },
         {
           key: 'totalDueAmount',
           label: 'Total Due Amount',
-          formatter: (v: number) => `${feeCurrencySymbol} ${Number(v || 0).toFixed(3)}`,
+          formatter: (v: number) => formatFeeAmount(v),
         },
       ],
     });
@@ -1139,7 +1143,7 @@ const Fees = () => {
       toast({ title: 'Error', description: 'Select at least one student', variant: 'destructive' });
       return;
     }
-    const paymentEntries: Array<{ studentId: string; feeItems: FeeItemPayload[] }> = [];
+    const paymentEntries: Array<{ studentId: string; feeItems: FeeItemPayload[]; discountAmount?: number; discountNote?: string }> = [];
     for (const sel of bSelections) {
       if (sel.selectedFeeIds.length === 0) {
         toast({ title: 'Error', description: `Choose at least one fee for ${sel.student.name}`, variant: 'destructive' });
@@ -1657,38 +1661,16 @@ const Fees = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Fee Management</h1>
-            <p className="text-muted-foreground mt-1">Collect and manage student fees</p>
-          </div>
+        <PageHeader title="Fee Management" subtitle="Collect and manage student fees" icon={Receipt}>
           {renderBranchSelector()}
-        </div>
+        </PageHeader>
 
         {/* Stats cards */}
-        <div className="grid gap-4 md:grid-cols-3">
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Total Collected</CardTitle></CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{formatFeeAmount(stats?.totalCollection?.total || 0)}</div>
-              <p className="text-xs text-muted-foreground mt-1">{stats?.totalCollection?.count || 0} payments</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Monthly Collection</CardTitle></CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{formatFeeAmount(stats?.monthlyCollection?.total || 0)}</div>
-              <p className="text-xs text-muted-foreground mt-1">{stats?.monthlyCollection?.count || 0} this month</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Today's Collection</CardTitle></CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{formatFeeAmount(stats?.dailyCollection?.total || 0)}</div>
-              <p className="text-xs text-muted-foreground mt-1">{stats?.dailyCollection?.count || 0} today</p>
-            </CardContent>
-          </Card>
-        </div>
+        <StatGrid columns={3}>
+          <StatCard label="Total Collected" value={formatFeeAmount(stats?.totalCollection?.total || 0)} icon={Wallet} tone="green" sub={`${stats?.totalCollection?.count || 0} payments`} />
+          <StatCard label="Monthly Collection" value={formatFeeAmount(stats?.monthlyCollection?.total || 0)} icon={CalendarDays} tone="blue" sub={`${stats?.monthlyCollection?.count || 0} this month`} />
+          <StatCard label="Today's Collection" value={formatFeeAmount(stats?.dailyCollection?.total || 0)} icon={Receipt} tone="purple" sub={`${stats?.dailyCollection?.count || 0} today`} />
+        </StatGrid>
 
         {/* Main content with tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab}>

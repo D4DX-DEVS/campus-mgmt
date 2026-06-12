@@ -29,6 +29,7 @@ export const FEATURE_KEYS = [
   // ── Communication & Engagement ──
   'communication',
   'chat',
+  'ai',
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -110,7 +111,7 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     label: 'Finance',
     description: 'Fee management, payroll, expenses, income and receipt configuration',
     category: 'finance',
-    routePrefixes: ['/api/fees', '/api/fee-structures', '/api/fee-type-configs', '/api/payroll', '/api/expenses', '/api/expense-categories', '/api/income-categories', '/api/income', '/api/receipt-configs'],
+    routePrefixes: ['/api/fees', '/api/fee-structures', '/api/fee-type-configs', '/api/payroll', '/api/expenses', '/api/expense-categories', '/api/income-categories', '/api/income', '/api/receipt-configs', '/api/payments', '/api/coupons'],
     modules: ['fees', 'fee_structures', 'fee_type_configs', 'payroll', 'expenses', 'expense_categories', 'income_categories', 'income', 'receipt_configs'],
   },
   accounting: {
@@ -210,6 +211,14 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     category: 'engagement',
     routePrefixes: ['/api/chat'],
     modules: ['chat'],
+  },
+  ai: {
+    key: 'ai',
+    label: 'AI Assistant',
+    description: 'AI-powered drafting, question generation, analytics and insights across modules',
+    category: 'engagement',
+    routePrefixes: ['/api/ai'],
+    modules: ['ai'],
   },
 };
 

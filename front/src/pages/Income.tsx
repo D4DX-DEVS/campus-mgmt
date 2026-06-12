@@ -8,10 +8,17 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, TrendingUp, Trash2, Loader2 } from 'lucide-react';
+import { Plus, TrendingUp, Trash2, Loader2, Wallet, CalendarDays, BarChart3, Pencil, FileDown } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { useIncomes, useCreateIncome, useDeleteIncome, useIncomeStats } from '@/hooks/useIncome';
-import { useIncomeCategories } from '@/hooks/useIncomeCategories';
+import { useIncomes, useCreateIncome, useUpdateIncome, useDeleteIncome, useIncomeStats } from '@/hooks/useIncome';
+import { incomeService } from '@/services/incomeService';
+import { downloadReceipt } from '@/utils/receiptGenerator';
+import { useIncomeCategories, useCreateIncomeCategory } from '@/hooks/useIncomeCategories';
+import { QuickAddDialog, type QuickAddField } from '@/components/common/QuickAddDialog';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { useAuth } from '@/contexts/AuthContext';
+import { userHasAccess } from '@/utils/accessControl';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useCurrency } from '@/hooks/useCurrency';
 import { formatters } from '@/utils/exportUtils';
@@ -49,7 +56,32 @@ const IncomeContent = () => {
   const { data: statsResponse } = useIncomeStats();
   const { data: categoriesResponse } = useIncomeCategories({ status: 'active', limit: 100 });
   const createIncomeMutation = useCreateIncome();
+  const updateIncomeMutation = useUpdateIncome();
   const deleteIncomeMutation = useDeleteIncome();
+  const createIncomeCategoryMutation = useCreateIncomeCategory();
+  const [editingIncome, setEditingIncome] = useState<any | null>(null);
+  const [downloadingReceiptId, setDownloadingReceiptId] = useState<string | null>(null);
+
+  const { user } = useAuth();
+  const canAddCategory = userHasAccess(user, { module: 'fees', action: 'create' });
+  const [categoryQuickAddOpen, setCategoryQuickAddOpen] = useState(false);
+
+  const INCOME_CATEGORY_FIELDS: QuickAddField[] = [
+    { key: 'name', label: 'Category Name', required: true, placeholder: 'e.g. Donation' },
+  ];
+
+  const handleAddIncomeCategory = async (values: Record<string, string>) => {
+    const name = (values.name || '').trim();
+    if (!name) return;
+    try {
+      const response = await createIncomeCategoryMutation.mutateAsync({ name, status: 'active' } as any);
+      const createdName = (response as any)?.data?.name || name;
+      setFormData((prev) => ({ ...prev, category: createdName }));
+      setCategoryQuickAddOpen(false);
+    } catch {
+      // Error toast handled by the mutation hook.
+    }
+  };
 
   if (error && (error as any).response?.status === 401) {
     return (
@@ -81,6 +113,39 @@ const IncomeContent = () => {
       contactInfo: '',
       remarks: '',
     });
+    setEditingIncome(null);
+  };
+
+  const handleEdit = (income: any) => {
+    setEditingIncome(income);
+    setFormData({
+      date: income.date ? new Date(income.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+      category: income.category || '',
+      description: income.description || '',
+      amount: String(income.amount ?? ''),
+      paymentMethod: income.paymentMethod || 'bank',
+      receivedFrom: income.receivedFrom || '',
+      contactInfo: income.contactInfo || '',
+      remarks: income.remarks || '',
+    });
+    setIsDialogOpen(true);
+  };
+
+  const handleDownloadReceipt = async (income: any) => {
+    setDownloadingReceiptId(income._id);
+    try {
+      const response = await incomeService.getReceiptData(income._id);
+      await downloadReceipt(response.data);
+      toast({ title: 'Receipt downloaded', description: `Receipt ${income.receiptNo} saved as PDF.` });
+    } catch (err: any) {
+      toast({
+        title: 'Error',
+        description: err.response?.data?.message || "Couldn't generate the receipt. Please try again.",
+        variant: 'destructive',
+      });
+    } finally {
+      setDownloadingReceiptId(null);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -104,7 +169,7 @@ const IncomeContent = () => {
     }
 
     try {
-      await createIncomeMutation.mutateAsync({
+      const payload = {
         date: formData.date,
         category: formData.category,
         description: formData.description,
@@ -113,7 +178,13 @@ const IncomeContent = () => {
         receivedFrom: formData.receivedFrom,
         contactInfo: formData.contactInfo || undefined,
         remarks: formData.remarks || undefined,
-      });
+      };
+
+      if (editingIncome) {
+        await updateIncomeMutation.mutateAsync({ id: editingIncome._id, data: payload });
+      } else {
+        await createIncomeMutation.mutateAsync(payload);
+      }
 
       setIsDialogOpen(false);
       resetForm();
@@ -212,11 +283,7 @@ const IncomeContent = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Income Management</h1>
-          <p className="text-muted-foreground mt-1">Track and manage institutional income</p>
-        </div>
+      <PageHeader title="Income Management" subtitle="Track and manage institutional income" icon={TrendingUp}>
         <Dialog open={isDialogOpen} onOpenChange={(open) => {
           setIsDialogOpen(open);
           if (!open) resetForm();
@@ -229,9 +296,11 @@ const IncomeContent = () => {
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Record New Income</DialogTitle>
+              <DialogTitle>{editingIncome ? 'Edit Income' : 'Record New Income'}</DialogTitle>
               <DialogDescription>
-                Enter the income details to record a new income transaction.
+                {editingIncome
+                  ? `Update the details of ${editingIncome.receiptNo}.`
+                  : 'Enter the income details to record a new income transaction.'}
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -247,7 +316,20 @@ const IncomeContent = () => {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="category">Category *</Label>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="category">Category *</Label>
+                  {canAddCategory && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      onClick={() => setCategoryQuickAddOpen(true)}
+                    >
+                      <Plus className="h-3.5 w-3.5 mr-1" /> Add new
+                    </Button>
+                  )}
+                </div>
                 <Select
                   value={formData.category}
                   onValueChange={(value) => setFormData({ ...formData, category: value })}
@@ -272,6 +354,16 @@ const IncomeContent = () => {
                   </SelectContent>
                 </Select>
               </div>
+
+              <QuickAddDialog
+                open={categoryQuickAddOpen}
+                onOpenChange={setCategoryQuickAddOpen}
+                title="Add Income Category"
+                description="Create a new income category and it will be selected automatically."
+                fields={INCOME_CATEGORY_FIELDS}
+                onSubmit={handleAddIncomeCategory}
+                submitting={createIncomeCategoryMutation.isPending}
+              />
 
               <div className="space-y-2">
                 <Label htmlFor="description">Description *</Label>
@@ -346,51 +438,39 @@ const IncomeContent = () => {
                 <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={createIncomeMutation.isPending}>
-                  {createIncomeMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                  Record Income
+                <Button type="submit" disabled={createIncomeMutation.isPending || updateIncomeMutation.isPending}>
+                  {(createIncomeMutation.isPending || updateIncomeMutation.isPending) && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  {editingIncome ? 'Save Changes' : 'Record Income'}
                 </Button>
               </div>
             </form>
           </DialogContent>
         </Dialog>
-      </div>
+      </PageHeader>
 
-      <div className="grid gap-6 md:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <p className="text-sm font-medium text-muted-foreground">Total Income</p>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{formatCurrency(totalIncome.total || 0)}</div>
-            <p className="text-xs text-muted-foreground mt-2">{totalIncome.count || 0} transactions</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <p className="text-sm font-medium text-muted-foreground">This Month</p>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{formatCurrency(monthlyIncome.total || 0)}</div>
-            <p className="text-xs text-muted-foreground mt-2">{monthlyIncome.count || 0} entries</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <p className="text-sm font-medium text-muted-foreground">Average Income</p>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">
-              {formatCurrency(
-                totalIncome.count > 0 ? (totalIncome.total || 0) / totalIncome.count : 0
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground mt-2">per transaction</p>
-          </CardContent>
-        </Card>
-      </div>
+      <StatGrid columns={3}>
+        <StatCard
+          label="Total Income"
+          value={formatCurrency(totalIncome.total || 0)}
+          icon={Wallet}
+          tone="green"
+          sub={`${totalIncome.count || 0} transactions`}
+        />
+        <StatCard
+          label="This Month"
+          value={formatCurrency(monthlyIncome.total || 0)}
+          icon={CalendarDays}
+          tone="blue"
+          sub={`${monthlyIncome.count || 0} entries`}
+        />
+        <StatCard
+          label="Average Income"
+          value={formatCurrency(totalIncome.count > 0 ? (totalIncome.total || 0) / totalIncome.count : 0)}
+          icon={BarChart3}
+          tone="purple"
+          sub="per transaction"
+        />
+      </StatGrid>
 
       <DataTable
         searchPlaceholder="Search by description, receipt no, or source..."
@@ -457,18 +537,42 @@ const IncomeContent = () => {
                       </div>
                     </div>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleDelete(income._id, income.description)}
-                    disabled={deleteIncomeMutation.isPending}
-                  >
-                    {deleteIncomeMutation.isPending ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Trash2 className="w-4 h-4" />
-                    )}
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      title="Download receipt"
+                      onClick={() => handleDownloadReceipt(income)}
+                      disabled={downloadingReceiptId === income._id}
+                    >
+                      {downloadingReceiptId === income._id ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <FileDown className="w-4 h-4" />
+                      )}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      title="Edit income"
+                      onClick={() => handleEdit(income)}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      title="Delete income"
+                      onClick={() => handleDelete(income._id, income.description)}
+                      disabled={deleteIncomeMutation.isPending}
+                    >
+                      {deleteIncomeMutation.isPending ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-4 h-4" />
+                      )}
+                    </Button>
+                  </div>
                 </div>
               </CardContent>
             </Card>

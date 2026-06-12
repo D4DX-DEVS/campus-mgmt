@@ -26,6 +26,10 @@ export interface IUser {
   pin: string;
   name: string;
   role: UserRole;
+  /** Dynamic role assignment — effective permissions resolve from the Role document */
+  roleId?: string | null;
+  /** Display name of the assigned role (resolved at auth time, not persisted) */
+  roleName?: string;
   organizationId?: string;
   branchId?: string;
   permissions: IPermission[];
@@ -187,6 +191,13 @@ export interface ITransportRoute {
       reason?: string;
     }>;
   }>;
+  stops?: Array<{
+    name: string;
+    lat?: number;
+    lng?: number;
+    pickupTime?: string;
+    dropTime?: string;
+  }>;
   status: 'active' | 'inactive';
   organizationId: string;
   branchId: string;
@@ -230,6 +241,16 @@ export interface IStaff {
   separationReason?: string;
   lastWorkingDate?: Date;
   separationType?: 'terminated' | 'resigned';
+  documents?: Array<{
+    _id?: string;
+    title: string;
+    type: 'id_proof' | 'resume' | 'certificate' | 'contract' | 'offer_letter' | 'appointment_letter' | 'qualification' | 'other';
+    url: string;
+    fileName?: string;
+    note?: string;
+    uploadedBy?: string;
+    uploadedAt: Date;
+  }>;
   organizationId: string;
   branchId: string;
   createdAt: Date;

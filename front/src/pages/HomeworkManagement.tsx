@@ -17,6 +17,7 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 import { Loader2, Plus, Trash2, Pencil, BookOpen } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -111,17 +112,13 @@ const HomeworkManagement = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Homework / Daily Diary</h1>
-            <p className="text-muted-foreground text-sm">Assign and manage daily homework</p>
-          </div>
+        <PageHeader title="Homework / Daily Diary" subtitle="Assign and manage daily homework" icon={BookOpen}>
           {canCreate && (
             <Button onClick={() => { resetForm(); setCreateOpen(true); }}>
               <Plus className="w-4 h-4 mr-2" />Assign Homework
             </Button>
           )}
-        </div>
+        </PageHeader>
 
         {/* Filter */}
         <div className="flex gap-3">

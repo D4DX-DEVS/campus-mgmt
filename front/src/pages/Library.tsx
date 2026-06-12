@@ -11,6 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Loader2, Plus, Trash2, Pencil, BookOpen, BookCopy, History, RotateCcw, AlertTriangle } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { libraryService, LibraryBook, BookIssue, LibraryStats } from '@/services/libraryService';
@@ -168,36 +170,23 @@ export default function Library() {
   });
   const history: BookIssue[] = historyData?.data || [];
 
-  const StatCard = ({ label, value, tone }: { label: string; value: number | string; tone?: string }) => (
-    <Card><CardContent className="p-4">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={`text-2xl font-bold ${tone || ''}`}>{value}</div>
-    </CardContent></Card>
-  );
-
   return (
     <AppLayout>
-      <div className="font-inter space-y-4">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Library</h1>
-            <p className="text-sm text-muted-foreground">Manage the book catalogue, issue & return, and borrowing history.</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => openIssue()}><BookCopy className="h-4 w-4 mr-1" /> Issue Book</Button>
-            <Button onClick={openCreateBook}><Plus className="h-4 w-4 mr-1" /> New Book</Button>
-          </div>
-        </div>
+      <div className="font-inter space-y-6">
+        <PageHeader title="Library" subtitle="Manage the book catalogue, issue & return, and borrowing history." icon={BookOpen}>
+          <Button variant="outline" onClick={() => openIssue()}><BookCopy className="h-4 w-4 mr-1" /> Issue Book</Button>
+          <Button onClick={openCreateBook}><Plus className="h-4 w-4 mr-1" /> New Book</Button>
+        </PageHeader>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
-          <StatCard label="Titles" value={stats?.titles ?? 0} />
-          <StatCard label="Total Copies" value={stats?.totalCopies ?? 0} />
-          <StatCard label="Available" value={stats?.availableCopies ?? 0} tone="text-green-600" />
-          <StatCard label="Issued Now" value={stats?.issuedNow ?? 0} tone="text-blue-600" />
-          <StatCard label="Overdue" value={stats?.overdue ?? 0} tone="text-amber-600" />
-          <StatCard label="Damaged" value={stats?.damaged ?? 0} tone="text-amber-700" />
-          <StatCard label="Lost" value={stats?.lost ?? 0} tone="text-red-600" />
-        </div>
+        <StatGrid columns={4}>
+          <StatCard label="Titles" value={stats?.titles ?? 0} icon={BookOpen} tone="blue" />
+          <StatCard label="Total Copies" value={stats?.totalCopies ?? 0} icon={BookCopy} tone="purple" />
+          <StatCard label="Available" value={stats?.availableCopies ?? 0} icon={BookOpen} tone="green" />
+          <StatCard label="Issued Now" value={stats?.issuedNow ?? 0} icon={History} tone="indigo" />
+          <StatCard label="Overdue" value={stats?.overdue ?? 0} icon={AlertTriangle} tone="orange" />
+          <StatCard label="Damaged" value={stats?.damaged ?? 0} icon={AlertTriangle} tone="yellow" />
+          <StatCard label="Lost" value={stats?.lost ?? 0} icon={AlertTriangle} tone="red" />
+        </StatGrid>
 
         <Tabs defaultValue="books">
           <TabsList>

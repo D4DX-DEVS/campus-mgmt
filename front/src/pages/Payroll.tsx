@@ -8,6 +8,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
 import { Plus, Receipt, Loader2, User, Briefcase, Building2, CreditCard, Download } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { usePayrollEntries, useCreatePayrollEntry, usePayrollStats } from '@/hooks/usePayroll';
@@ -18,6 +20,7 @@ import { pageConfigurations } from '@/utils/pageTemplates';
 import { receiptService } from '@/services/receiptService';
 import { downloadPayrollReceipt } from '@/utils/receiptGenerator';
 import { branchesApi } from '@/services/branches';
+import { useCurrency } from '@/hooks/useCurrency';
 
 
 const PayrollContent = () => {
@@ -27,6 +30,7 @@ const PayrollContent = () => {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [filterValues, setFilterValues] = useState({});
   const { toast } = useToast();
+  const { currencyCode, currencySymbol, formatCurrency } = useCurrency();
 
   // API hooks - only pass basic parameters
   const { data: payrollResponse, isLoading, error } = usePayrollEntries({
@@ -65,8 +69,8 @@ const PayrollContent = () => {
               address: branch.address || '',
               phone: branch.phone || '',
               email: branch.email || '',
-              currency: branch.currency || 'BHD',
-              currencySymbol: branch.currencySymbol || 'BHD',
+              currency: branch.currency || currencyCode,
+              currencySymbol: branch.currencySymbol || currencySymbol,
             };
           }
         } catch {
@@ -198,11 +202,7 @@ const PayrollContent = () => {
 
   return (
     <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Payroll Management</h1>
-            <p className="text-muted-foreground mt-1">Manage staff salary payments</p>
-          </div>
+        <PageHeader title="Payroll Management" subtitle="Manage staff salary payments" icon={Receipt}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
             if (!open) resetForm();
@@ -234,7 +234,7 @@ const PayrollContent = () => {
                     <SelectContent>
                       {staff?.map(s => (
                         <SelectItem key={s._id} value={s._id}>
-                          {s.name} - {s.designation} (BHD {(s.salary || 0).toFixed(3)})
+                          {s.name} - {s.designation} ({formatCurrency(s.salary || 0)})
                         </SelectItem>
                       )) || []}
                     </SelectContent>
@@ -329,19 +329,19 @@ const PayrollContent = () => {
                     <div className="space-y-1 text-sm">
                       <div className="flex justify-between">
                         <span>Basic Salary:</span>
-                        <span>BHD {(staff?.find(s => s._id === formData.staffId)?.salary || 0).toFixed(3)}</span>
+                        <span>{formatCurrency(staff?.find(s => s._id === formData.staffId)?.salary || 0)}</span>
                       </div>
                       <div className="flex justify-between">
                         <span>Allowances:</span>
-                        <span className="text-green-600">+BHD {(Number(formData.allowances) || 0).toFixed(3)}</span>
+                        <span className="text-green-600">+{formatCurrency(Number(formData.allowances) || 0)}</span>
                       </div>
                       <div className="flex justify-between">
                         <span>Deductions:</span>
-                        <span className="text-destructive">-BHD {(Number(formData.deductions) || 0).toFixed(3)}</span>
+                        <span className="text-destructive">-{formatCurrency(Number(formData.deductions) || 0)}</span>
                       </div>
                       <div className="flex justify-between font-bold pt-2 border-t">
                         <span>Net Salary:</span>
-                        <span>BHD {((staff?.find(s => s._id === formData.staffId)?.salary || 0) + (Number(formData.allowances) || 0) - (Number(formData.deductions) || 0)).toFixed(3)}</span>
+                        <span>{formatCurrency((staff?.find(s => s._id === formData.staffId)?.salary || 0) + (Number(formData.allowances) || 0) - (Number(formData.deductions) || 0))}</span>
                       </div>
                     </div>
                   </div>
@@ -359,39 +359,13 @@ const PayrollContent = () => {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
-        <div className="grid gap-6 md:grid-cols-3">
-          <Card>
-            <CardHeader className="pb-2">
-              <p className="text-sm font-medium text-muted-foreground">Total Paid</p>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">BHD {(stats.totalPaid || stats.totalAmountPaid || 0).toFixed(3)}</div>
-              <p className="text-xs text-muted-foreground mt-2">{stats.totalEntries || 0} entries</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <p className="text-sm font-medium text-muted-foreground">This Month</p>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">BHD {(stats.thisMonthTotal || 0).toFixed(3)}</div>
-              <p className="text-xs text-muted-foreground mt-2">{stats.thisMonthEntries || 0} staff paid</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <p className="text-sm font-medium text-muted-foreground">Active Staff</p>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">{staff?.length || 0}</div>
-              <p className="text-xs text-muted-foreground mt-2">total staff members</p>
-            </CardContent>
-          </Card>
-        </div>
+        <StatGrid columns={3}>
+          <StatCard label="Total Paid" value={formatCurrency(stats.totalPaid || stats.totalAmountPaid || 0)} icon={CreditCard} tone="green" sub={`${stats.totalEntries || 0} entries`} />
+          <StatCard label="This Month" value={formatCurrency(stats.thisMonthTotal || 0)} icon={Receipt} tone="blue" sub={`${stats.thisMonthEntries || 0} staff paid`} />
+          <StatCard label="Active Staff" value={staff?.length || 0} icon={User} tone="purple" sub="total staff members" />
+        </StatGrid>
 
         <DataTable
           searchPlaceholder="Search by staff name or month..."
@@ -484,19 +458,19 @@ const PayrollContent = () => {
                     <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm pt-2 border-t">
                       <div>
                         <span className="text-muted-foreground">Basic:</span>
-                        <span className="ml-2 font-medium">BHD {(entry.basicSalary || 0).toFixed(3)}</span>
+                        <span className="ml-2 font-medium">{formatCurrency(entry.basicSalary || 0)}</span>
                       </div>
                       <div>
                         <span className="text-muted-foreground">Allowances:</span>
-                        <span className="ml-2 font-medium text-green-600">+BHD {(entry.allowances || 0).toFixed(3)}</span>
+                        <span className="ml-2 font-medium text-green-600">+{formatCurrency(entry.allowances || 0)}</span>
                       </div>
                       <div>
                         <span className="text-muted-foreground">Deductions:</span>
-                        <span className="ml-2 font-medium text-destructive">-BHD {(entry.deductions || 0).toFixed(3)}</span>
+                        <span className="ml-2 font-medium text-destructive">-{formatCurrency(entry.deductions || 0)}</span>
                       </div>
                       <div>
                         <span className="text-muted-foreground">Net Salary:</span>
-                        <span className="ml-2 font-bold text-primary">BHD {(entry.netSalary || 0).toFixed(3)}</span>
+                        <span className="ml-2 font-bold text-primary">{formatCurrency(entry.netSalary || 0)}</span>
                       </div>
                       <div>
                         <span className="text-muted-foreground">Paid:</span>

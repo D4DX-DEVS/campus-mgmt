@@ -6,7 +6,7 @@ interface PageHeaderProps {
   /** Main page title. Use Title Case (e.g. "Staff Management"). */
   title: string;
   /** Optional short description shown beneath the title. */
-  subtitle?: string;
+  subtitle?: ReactNode;
   /** Optional icon rendered to the left of the title. */
   icon?: LucideIcon;
   /** Action buttons / controls, rendered right-aligned on the same row. */
@@ -38,7 +38,7 @@ export const PageHeader = ({
   return (
     <div
       className={cn(
-        'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
+        'flex animate-fade-slide-up flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
         className
       )}
     >
@@ -51,7 +51,7 @@ export const PageHeader = ({
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
           {subtitle && (
-            <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>
+            <div className="mt-0.5 text-sm text-muted-foreground">{subtitle}</div>
           )}
         </div>
       </div>

@@ -3,6 +3,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, Award, BookOpen } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { studentPortalApi, ExamResult } from '@/services/studentPortalService';
 
 const MyMarks = () => {
@@ -16,10 +17,7 @@ const MyMarks = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">My Marks & Grades</h1>
-          <p className="text-muted-foreground mt-1">View your exam results</p>
-        </div>
+        <PageHeader title="My Marks & Grades" subtitle="View your exam results" icon={Award} />
 
         {isLoading ? (
           <div className="flex items-center justify-center py-12">

@@ -11,6 +11,7 @@ const DEFAULT_LINKS = [
   { href: "/facilities", label: "Facilities" },
   { href: "/programs", label: "Programs" },
   { href: "/gallery", label: "Gallery" },
+  { href: "/pay-fees", label: "Pay Fees" },
   { href: "/contact", label: "Contact" },
 ];
 
@@ -21,12 +22,12 @@ export default function Navbar({
 }: {
   logo?: string | null;
   schoolName?: string;
-  navItems?: { label: string; href: string }[];
+  navItems?: { label: string; href: string; external?: boolean }[];
 }) {
   const links =
     navItems && navItems.length > 0
-      ? navItems.map((n) => ({ href: n.href, label: n.label }))
-      : DEFAULT_LINKS;
+      ? navItems.map((n) => ({ href: n.href, label: n.label, external: !!n.external }))
+      : DEFAULT_LINKS.map((l) => ({ ...l, external: false }));
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -59,18 +60,22 @@ export default function Navbar({
               link.href === "/"
                 ? pathname === "/"
                 : pathname.startsWith(link.href);
+            const cls = `rounded-full px-4 py-2 text-sm font-medium transition ${
+              active
+                ? "bg-brand/10 text-brand"
+                : "text-ink/70 hover:bg-black/5 hover:text-ink"
+            }`;
             return (
               <li key={link.href}>
-                <Link
-                  href={link.href}
-                  className={`rounded-full px-4 py-2 text-sm font-medium transition ${
-                    active
-                      ? "bg-brand/10 text-brand"
-                      : "text-ink/70 hover:bg-black/5 hover:text-ink"
-                  }`}
-                >
-                  {link.label}
-                </Link>
+                {link.external ? (
+                  <a href={link.href} target="_blank" rel="noopener noreferrer" className={cls}>
+                    {link.label}
+                  </a>
+                ) : (
+                  <Link href={link.href} className={cls}>
+                    {link.label}
+                  </Link>
+                )}
               </li>
             );
           })}
@@ -115,12 +120,23 @@ export default function Navbar({
           <ul className="container-page flex flex-col py-3">
             {links.map((link) => (
               <li key={link.href}>
-                <Link
-                  href={link.href}
-                  className="block rounded-lg px-3 py-2.5 text-sm font-medium text-ink/80 hover:bg-black/5"
-                >
-                  {link.label}
-                </Link>
+                {link.external ? (
+                  <a
+                    href={link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block rounded-lg px-3 py-2.5 text-sm font-medium text-ink/80 hover:bg-black/5"
+                  >
+                    {link.label}
+                  </a>
+                ) : (
+                  <Link
+                    href={link.href}
+                    className="block rounded-lg px-3 py-2.5 text-sm font-medium text-ink/80 hover:bg-black/5"
+                  >
+                    {link.label}
+                  </Link>
+                )}
               </li>
             ))}
             <li className="mt-2 px-3">

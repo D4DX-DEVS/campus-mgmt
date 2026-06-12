@@ -731,4 +731,143 @@ router.get('/:id/experience-certificate', checkPermission('staff', 'read'), asyn
   }
 });
 
+// ── LETTER CONTEXT (appointment / promotion / experience / termination) ──
+
+// @desc    Get the full context needed to generate any HR letter for a staff member
+// @route   GET /api/staff/:id/letter-context
+// @access  Private
+router.get('/:id/letter-context', checkPermission('staff', 'read'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const filter: any = { _id: req.params.id };
+    Object.assign(filter, getOrgBranchFilter(req));
+
+    const staff = await Staff.findOne(filter);
+    if (!staff) {
+      return res.status(404).json({ success: false, message: 'Staff member was not found.' } as ApiResponse);
+    }
+
+    const [org, branch] = await Promise.all([
+      Organization.findById(staff.organizationId),
+      Branch.findById(staff.branchId)
+    ]);
+
+    const endDate = staff.lastWorkingDate || (staff.status === 'active' ? new Date() : staff.separationDate || new Date());
+    const diffMs = new Date(endDate).getTime() - new Date(staff.dateOfJoining).getTime();
+    const diffYears = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24 * 365.25)));
+    const diffMonths = Math.max(0, Math.floor((diffMs % (1000 * 60 * 60 * 24 * 365.25)) / (1000 * 60 * 60 * 24 * 30.44)));
+
+    const lastIncrement = (staff.salaryHistory || [])
+      .slice()
+      .sort((a: any, b: any) => new Date(b.effectiveDate).getTime() - new Date(a.effectiveDate).getTime())[0];
+
+    res.json({
+      success: true,
+      message: 'Letter context generated',
+      data: {
+        staffName: staff.name,
+        employeeId: staff.employeeId,
+        designation: staff.designation,
+        department: staff.department,
+        category: staff.category,
+        address: staff.address,
+        phone: staff.phone,
+        email: staff.email,
+        dateOfJoining: staff.dateOfJoining,
+        salary: staff.salary,
+        status: staff.status,
+        separationType: staff.separationType,
+        separationDate: staff.separationDate,
+        separationReason: staff.separationReason,
+        lastWorkingDate: endDate,
+        duration: `${diffYears} year(s) and ${diffMonths} month(s)`,
+        previousDesignation: lastIncrement ? staff.designation : staff.designation,
+        previousSalary: lastIncrement?.previousSalary,
+        organizationName: org?.name || '',
+        organizationAddress: org?.address || '',
+        organizationPhone: org?.phone || '',
+        organizationEmail: org?.email || '',
+        organizationLogo: org?.logo || '',
+        branchName: branch?.name || '',
+        branchAddress: branch?.address || '',
+        principalName: branch?.principalName || '',
+        issueDate: new Date(),
+      }
+    } as ApiResponse);
+  } catch (error) {
+    console.error('Letter context error:', error);
+    res.status(500).json({ success: false, message: 'Something went wrong while preparing the letter. Please try again.' } as ApiResponse);
+  }
+});
+
+// ── STAFF DOCUMENTS ─────────────────────────────────────────────────
+
+const addDocumentSchema = Joi.object({
+  title: Joi.string().min(1).max(200).required().trim(),
+  type: Joi.string()
+    .valid('id_proof', 'resume', 'certificate', 'contract', 'offer_letter', 'appointment_letter', 'qualification', 'other')
+    .default('other'),
+  url: Joi.string().min(1).max(2000).required().trim(),
+  fileName: Joi.string().allow('').max(300),
+  note: Joi.string().allow('').max(1000),
+});
+
+// @desc    Add a document to a staff member
+// @route   POST /api/staff/:id/documents
+// @access  Private
+router.post('/:id/documents', checkPermission('staff', 'update'), validate(addDocumentSchema), async (req: AuthenticatedRequest, res) => {
+  try {
+    const filter: any = { _id: req.params.id };
+    Object.assign(filter, getOrgBranchFilter(req));
+
+    const staff = await Staff.findOne(filter);
+    if (!staff) {
+      return res.status(404).json({ success: false, message: 'Staff member was not found.' } as ApiResponse);
+    }
+
+    staff.documents = staff.documents || [];
+    staff.documents.push({
+      title: req.body.title,
+      type: req.body.type || 'other',
+      url: req.body.url,
+      fileName: req.body.fileName || '',
+      note: req.body.note || '',
+      uploadedBy: req.user!.name,
+      uploadedAt: new Date(),
+    } as any);
+    await staff.save();
+
+    res.status(201).json({ success: true, message: 'Document added successfully', data: staff.documents } as ApiResponse);
+  } catch (error) {
+    console.error('Add staff document error:', error);
+    res.status(500).json({ success: false, message: 'Something went wrong while adding the document. Please try again.' } as ApiResponse);
+  }
+});
+
+// @desc    Delete a document from a staff member
+// @route   DELETE /api/staff/:id/documents/:docId
+// @access  Private
+router.delete('/:id/documents/:docId', checkPermission('staff', 'update'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const filter: any = { _id: req.params.id };
+    Object.assign(filter, getOrgBranchFilter(req));
+
+    const staff = await Staff.findOne(filter);
+    if (!staff) {
+      return res.status(404).json({ success: false, message: 'Staff member was not found.' } as ApiResponse);
+    }
+
+    const before = (staff.documents || []).length;
+    staff.documents = (staff.documents || []).filter((d: any) => String(d._id) !== req.params.docId) as any;
+    if ((staff.documents || []).length === before) {
+      return res.status(404).json({ success: false, message: 'Document was not found.' } as ApiResponse);
+    }
+    await staff.save();
+
+    res.json({ success: true, message: 'Document deleted successfully', data: staff.documents } as ApiResponse);
+  } catch (error) {
+    console.error('Delete staff document error:', error);
+    res.status(500).json({ success: false, message: 'Something went wrong while deleting the document. Please try again.' } as ApiResponse);
+  }
+});
+
 export default router;

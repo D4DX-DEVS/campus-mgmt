@@ -95,6 +95,7 @@ export const initializeMasterData = () => {
   if (!localStorage.getItem('campuswise_branches')) {
     const defaultBranch: Branch = {
       id: 'branch1',
+      organizationId: 'org1',
       name: 'Main Campus',
       code: 'MAIN',
       address: '123 Education Street, City, State - 123456',

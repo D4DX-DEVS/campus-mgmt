@@ -101,6 +101,17 @@ const AdminLogin = () => {
           <p className="text-xs text-slate-500 text-center mt-4">
             This portal is restricted to platform administrators only.
           </p>
+          <p className="mt-3 text-center text-xs text-slate-500">
+            Published by{' '}
+            <a
+              href="https://d4dx.co/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-primary hover:underline"
+            >
+              d4dx.co
+            </a>
+          </p>
         </CardContent>
       </Card>
     </div>

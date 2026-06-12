@@ -14,6 +14,7 @@ import {
   Plus, Search, Trash2, Edit, BookOpen, Loader2, Database, BarChart2,
   ChevronDown, ChevronUp, Copy, Shuffle
 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { classesApi, Class } from '@/services/classes';
@@ -264,15 +265,11 @@ const QuestionPools = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold">Question Pools</h1>
-            <p className="text-sm text-muted-foreground">Manage question banks for assessments</p>
-          </div>
+        <PageHeader title="Question Pools" subtitle="Manage question banks for assessments" icon={Database}>
           <Button onClick={openCreateDialog} className="gap-2 w-full sm:w-auto">
             <Plus className="w-4 h-4" /> New Pool
           </Button>
-        </div>
+        </PageHeader>
 
         {/* Filters */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

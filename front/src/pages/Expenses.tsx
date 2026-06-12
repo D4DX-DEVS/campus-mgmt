@@ -8,11 +8,15 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, FileText, Trash2, Loader2, Printer, Pencil } from 'lucide-react';
+import { Plus, FileText, Trash2, Loader2, Printer, Pencil, Wallet, CalendarDays, BarChart3 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useExpenses, useCreateExpense, useDeleteExpense, useUpdateExpense, useExpenseStats } from '@/hooks/useExpenses';
-import { useExpenseCategories } from '@/hooks/useExpenseCategories';
+import { useExpenseCategories, useCreateExpenseCategory } from '@/hooks/useExpenseCategories';
+import { QuickAddDialog, type QuickAddField } from '@/components/common/QuickAddDialog';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { userHasAccess } from '@/utils/accessControl';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useCurrency } from '@/hooks/useCurrency';
 import { formatters } from '@/utils/exportUtils';
@@ -299,6 +303,25 @@ const ExpensesContent = () => {
   // Get data from API (server-side filtered and paginated)
   const expenses = (expensesResponse?.data || []) as any[];
   const categories = (categoriesResponse?.data || []) as any[];
+
+  const createExpenseCategoryMutation = useCreateExpenseCategory();
+  const canAddCategory = userHasAccess(user, { module: 'expenses', action: 'create' });
+  const [categoryQuickAddOpen, setCategoryQuickAddOpen] = useState(false);
+  const EXPENSE_CATEGORY_FIELDS: QuickAddField[] = [
+    { key: 'name', label: 'Category Name', required: true, placeholder: 'e.g. Maintenance' },
+  ];
+  const handleAddExpenseCategory = async (values: Record<string, string>) => {
+    const name = (values.name || '').trim();
+    if (!name) return;
+    try {
+      const response = await createExpenseCategoryMutation.mutateAsync({ name, status: 'active' } as any);
+      const createdName = (response as any)?.data?.name || name;
+      setFormData((prev) => ({ ...prev, category: createdName }));
+      setCategoryQuickAddOpen(false);
+    } catch {
+      // Error toast handled by the mutation hook.
+    }
+  };
   const statsData = statsResponse?.data?.totalExpenses ? statsResponse.data : (statsResponse || {
     totalExpenses: { total: 0, count: 0 }, 
     monthlyExpenses: { total: 0, count: 0 },
@@ -378,11 +401,7 @@ const ExpensesContent = () => {
 
   return (
     <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Expense Management</h1>
-            <p className="text-muted-foreground mt-1">Track and manage institutional expenses</p>
-          </div>
+        <PageHeader title="Expense Management" subtitle="Track and manage institutional expenses" icon={FileText}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
             if (!open) resetForm();
@@ -442,7 +461,20 @@ const ExpensesContent = () => {
                 </div>
                 
                 <div className="space-y-2">
-                  <Label htmlFor="category">Category *</Label>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="category">Category *</Label>
+                    {canAddCategory && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-xs"
+                        onClick={() => setCategoryQuickAddOpen(true)}
+                      >
+                        <Plus className="h-3.5 w-3.5 mr-1" /> Add new
+                      </Button>
+                    )}
+                  </div>
                   <Select
                     value={formData.category}
                     onValueChange={(value: any) => setFormData({ ...formData, category: value })}
@@ -470,6 +502,16 @@ const ExpensesContent = () => {
                     </SelectContent>
                   </Select>
                 </div>
+
+                <QuickAddDialog
+                  open={categoryQuickAddOpen}
+                  onOpenChange={setCategoryQuickAddOpen}
+                  title="Add Expense Category"
+                  description="Create a new expense category and it will be selected automatically."
+                  fields={EXPENSE_CATEGORY_FIELDS}
+                  onSubmit={handleAddExpenseCategory}
+                  submitting={createExpenseCategoryMutation.isPending}
+                />
 
                 <div className="space-y-2">
                   <Label htmlFor="description">Description *</Label>
@@ -529,45 +571,35 @@ const ExpensesContent = () => {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
-        <div className="grid gap-6 md:grid-cols-3">
-          <Card>
-            <CardHeader className="pb-2">
-              <p className="text-sm font-medium text-muted-foreground">Total Expenses</p>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">{formatCurrency(stats.totalExpenses?.total || 0)}</div>
-              <p className="text-xs text-muted-foreground mt-2">{stats.totalExpenses?.count || 0} transactions</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <p className="text-sm font-medium text-muted-foreground">This Month</p>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">{formatCurrency(stats.monthlyExpenses?.total || 0)}</div>
-              <p className="text-xs text-muted-foreground mt-2">{stats.monthlyExpenses?.count || 0} expenses</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <p className="text-sm font-medium text-muted-foreground">Average Expense</p>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">
-                {formatCurrency(
-                  stats.totalExpenses?.count > 0
-                    ? (stats.totalExpenses?.total || 0) / stats.totalExpenses.count
-                    : 0
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground mt-2">per transaction</p>
-            </CardContent>
-          </Card>
-        </div>
+        <StatGrid columns={3}>
+          <StatCard
+            label="Total Expenses"
+            value={formatCurrency(stats.totalExpenses?.total || 0)}
+            icon={Wallet}
+            tone="red"
+            sub={`${stats.totalExpenses?.count || 0} transactions`}
+          />
+          <StatCard
+            label="This Month"
+            value={formatCurrency(stats.monthlyExpenses?.total || 0)}
+            icon={CalendarDays}
+            tone="orange"
+            sub={`${stats.monthlyExpenses?.count || 0} expenses`}
+          />
+          <StatCard
+            label="Average Expense"
+            value={formatCurrency(
+              stats.totalExpenses?.count > 0
+                ? (stats.totalExpenses?.total || 0) / stats.totalExpenses.count
+                : 0
+            )}
+            icon={BarChart3}
+            tone="purple"
+            sub="per transaction"
+          />
+        </StatGrid>
 
         <DataTable
           searchPlaceholder="Search by description, voucher no, or category..."

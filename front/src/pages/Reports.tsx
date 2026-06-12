@@ -3,7 +3,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useState } from 'react';
-import { TrendingUp, TrendingDown, DollarSign, FileText, Loader2, AlertCircle, Bus, ArrowRight } from 'lucide-react';
+import { TrendingUp, TrendingDown, DollarSign, FileText, Loader2, AlertCircle, Bus, ArrowRight, BarChart3 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useCurrency } from '@/hooks/useCurrency';
 import { useDashboardReport, useFinancialReport } from '@/hooks/useReports';
 import { useNavigate } from 'react-router-dom';
@@ -56,10 +57,7 @@ const Reports = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Reports & Analytics</h1>
-          <p className="text-muted-foreground mt-1">Financial reports and institutional statistics</p>
-        </div>
+        <PageHeader title="Reports & Analytics" subtitle="Financial reports and institutional statistics" icon={BarChart3} />
 
         <div className="flex gap-4">
           <Select value={selectedMonth} onValueChange={setSelectedMonth}>

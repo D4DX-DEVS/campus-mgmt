@@ -48,6 +48,29 @@ export const useCreateIncome = () => {
   });
 };
 
+export const useUpdateIncome = () => {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<CreateIncomeData> }) => incomeService.updateIncome(id, data),
+    onSuccess: (response) => {
+      queryClient.invalidateQueries({ queryKey: incomeKeys.all });
+      toast({
+        title: 'Success',
+        description: response.message || 'Income updated successfully',
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Error',
+        description: error.response?.data?.message || 'Something went wrong while updating the income. Please try again.',
+        variant: 'destructive',
+      });
+    },
+  });
+};
+
 export const useDeleteIncome = () => {
   const queryClient = useQueryClient();
   const { toast } = useToast();

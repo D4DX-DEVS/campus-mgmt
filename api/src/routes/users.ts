@@ -4,6 +4,7 @@ import { Types } from 'mongoose';
 import { User } from '../models/User';
 import { OrgMembership } from '../models/OrgMembership';
 import { Organization } from '../models/Organization';
+import { Role } from '../models/Role';
 import { authenticate, authorize } from '../middleware/auth';
 import { validate } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
@@ -18,7 +19,8 @@ const createUserSchema = Joi.object({
   mobile: Joi.string().pattern(/^[0-9]{10}$/).required(),
   pin: Joi.string().min(4).max(6).required(),
   name: Joi.string().min(2).max(50).required(),
-  role: Joi.string().valid('platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'parent').required(),
+  role: Joi.string().valid('platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'parent').optional(),
+  roleId: Joi.string().allow(null, '').optional(),
   organizationId: Joi.string().optional().allow(''),
   branchId: Joi.string().optional().allow(''),
   linkedStudentIds: Joi.array().items(Joi.string()).optional(),
@@ -31,7 +33,7 @@ const createUserSchema = Joi.object({
     )
     .default([]),
   status: Joi.string().valid('active', 'inactive').default('active'),
-});
+}).or('role', 'roleId');
 
 const updateUserSchema = Joi.object({
   email: Joi.string().email().optional(),
@@ -39,6 +41,7 @@ const updateUserSchema = Joi.object({
   pin: Joi.string().min(4).max(6).optional(),
   name: Joi.string().min(2).max(50).optional(),
   role: Joi.string().valid('platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'parent').optional(),
+  roleId: Joi.string().allow(null, '').optional(),
   organizationId: Joi.string().optional().allow(''),
   branchId: Joi.string().optional().allow(''),
   linkedStudentIds: Joi.array().items(Joi.string()).optional(),
@@ -52,6 +55,42 @@ const updateUserSchema = Joi.object({
     .optional(),
   status: Joi.string().valid('active', 'inactive').optional(),
 });
+
+/**
+ * Resolve and authorize a Role assignment (roleId) for the caller.
+ * Returns the role doc, or sends an error response and returns null.
+ */
+const resolveAssignableRole = async (
+  req: AuthenticatedRequest,
+  res: express.Response,
+  roleId: string,
+  targetOrgId?: string
+) => {
+  if (!Types.ObjectId.isValid(roleId)) {
+    res.status(400).json({ success: false, message: 'Invalid role ID format' });
+    return null;
+  }
+  const roleDoc = await Role.findById(roleId).lean();
+  if (!roleDoc || roleDoc.status !== 'active') {
+    res.status(400).json({ success: false, message: 'The selected role was not found or is inactive.' });
+    return null;
+  }
+  // Role must be a system role or belong to the target organization
+  if (roleDoc.organizationId) {
+    const roleOrg = String(roleDoc.organizationId);
+    const orgId = targetOrgId || (req.user!.organizationId ? String(req.user!.organizationId) : undefined);
+    if (!orgId || roleOrg !== orgId) {
+      res.status(403).json({ success: false, message: 'The selected role belongs to a different organization.' });
+      return null;
+    }
+  }
+  // Branch admins cannot hand out admin-level roles
+  if (req.user!.role === 'branch_admin' && ['org_admin', 'branch_admin'].includes(roleDoc.baseRole)) {
+    res.status(403).json({ success: false, message: 'Branch admins cannot assign admin roles' });
+    return null;
+  }
+  return roleDoc;
+};
 
 // @desc    Get all users
 // @route   GET /api/users
@@ -122,6 +161,7 @@ router.get('/', authorize('platform_admin', 'org_admin', 'branch_admin'), async 
         .select('-pin')
         .populate('branchId', 'name code')
         .populate('organizationId', 'name code')
+        .populate('roleId', 'name baseRole isSystem')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -157,7 +197,24 @@ router.get('/', authorize('platform_admin', 'org_admin', 'branch_admin'), async 
 // @access  Private (Super Admin and Branch Admin)
 router.post('/', authorize('platform_admin', 'org_admin', 'branch_admin'), validate(createUserSchema), async (req: AuthenticatedRequest, res) => {
   try {
-    const { email, mobile, pin, name, role, branchId, organizationId, permissions, status } = req.body;
+    const { email, mobile, pin, name, branchId, organizationId, permissions, status, roleId } = req.body;
+    let role = req.body.role;
+
+    // Dynamic role assignment: derive base role + permissions from the Role doc
+    let assignedRoleDoc: any = null;
+    if (roleId) {
+      // Determine target org first for scope validation
+      const targetOrg = req.user!.role === 'platform_admin'
+        ? organizationId
+        : (req.user!.organizationId ? String(req.user!.organizationId) : undefined);
+      assignedRoleDoc = await resolveAssignableRole(req, res, roleId, targetOrg);
+      if (!assignedRoleDoc) return;
+      role = assignedRoleDoc.baseRole;
+    }
+
+    if (!role) {
+      return res.status(400).json({ success: false, message: 'A role is required.' });
+    }
 
     if (req.user!.role === 'branch_admin' && ['platform_admin', 'org_admin', 'branch_admin'].includes(role)) {
       const response: ApiResponse = {
@@ -209,11 +266,18 @@ router.post('/', authorize('platform_admin', 'org_admin', 'branch_admin'), valid
     // Auto-grant default permissions based on role
     let defaultPermissions = permissions || [];
 
-    if (role === 'accountant') {
+    // Role template assigned → its permission matrix becomes the snapshot
+    if (assignedRoleDoc) {
+      defaultPermissions = assignedRoleDoc.permissions || [];
+    }
+
+    if (!assignedRoleDoc && role === 'accountant') {
       const moduleDefaults = [
         { module: 'accounting', actions: ['create', 'read', 'update', 'delete'] },
         { module: 'fees', actions: ['create', 'read', 'update', 'delete'] },
         { module: 'expenses', actions: ['create', 'read', 'update', 'delete'] },
+        { module: 'income', actions: ['create', 'read', 'update', 'delete'] },
+        { module: 'payroll', actions: ['create', 'read', 'update', 'delete'] },
         { module: 'reports', actions: ['read'] },
       ];
       for (const def of moduleDefaults) {
@@ -223,11 +287,16 @@ router.post('/', authorize('platform_admin', 'org_admin', 'branch_admin'), valid
       }
     }
 
-    if (role === 'teacher') {
+    if (!assignedRoleDoc && role === 'teacher') {
       const moduleDefaults = [
-        { module: 'classes', actions: ['create', 'read', 'update', 'delete'] },
+        { module: 'classes', actions: ['read'] },
         { module: 'students', actions: ['read'] },
         { module: 'attendance', actions: ['create', 'read', 'update'] },
+        { module: 'leave_requests', actions: ['create', 'read', 'update'] },
+        { module: 'exams', actions: ['read'] },
+        { module: 'marks', actions: ['create', 'read', 'update'] },
+        { module: 'lms', actions: ['create', 'read', 'update', 'delete'] },
+        { module: 'homework', actions: ['create', 'read', 'update', 'delete'] },
         { module: 'timetable', actions: ['read'] },
       ];
       for (const def of moduleDefaults) {
@@ -243,6 +312,7 @@ router.post('/', authorize('platform_admin', 'org_admin', 'branch_admin'), valid
       pin,
       name,
       role,
+      roleId: assignedRoleDoc ? assignedRoleDoc._id : undefined,
       organizationId: assignedOrgId,
       branchId: assignedBranchId,
       permissions: defaultPermissions,
@@ -345,8 +415,27 @@ router.put('/:id', authorize('platform_admin', 'org_admin', 'branch_admin'), val
     if (req.body.linkedStudentIds !== undefined) (userToUpdate as any).linkedStudentIds = req.body.linkedStudentIds;
     if (req.body.status !== undefined) userToUpdate.status = req.body.status;
 
-    if (req.body.role !== undefined) {
+    // Dynamic role assignment / clearing
+    if (req.body.roleId !== undefined) {
+      if (!req.body.roleId) {
+        (userToUpdate as any).roleId = null;
+      } else {
+        const targetOrg = userToUpdate.organizationId ? String(userToUpdate.organizationId) : undefined;
+        const assignedRoleDoc = await resolveAssignableRole(req, res, req.body.roleId, targetOrg);
+        if (!assignedRoleDoc) return;
+        (userToUpdate as any).roleId = assignedRoleDoc._id;
+        userToUpdate.role = assignedRoleDoc.baseRole;
+        userToUpdate.permissions = assignedRoleDoc.permissions || [];
+        if (['org_admin'].includes(assignedRoleDoc.baseRole)) {
+          userToUpdate.branchId = undefined;
+        }
+      }
+    }
+
+    if (req.body.role !== undefined && req.body.roleId === undefined) {
       userToUpdate.role = req.body.role;
+      // Manual base-role change invalidates a previous template assignment
+      (userToUpdate as any).roleId = null;
       if (['platform_admin', 'org_admin'].includes(req.body.role)) {
         userToUpdate.branchId = undefined;
       }

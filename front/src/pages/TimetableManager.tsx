@@ -38,6 +38,7 @@ import {
   Minus,
   Info,
 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { TimetableGrid } from '@/components/timetable/TimetableGrid';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -377,10 +378,7 @@ export default function TimetableManager() {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Timetable Management</h1>
-          <p className="text-muted-foreground">Assign subjects and teachers to class timetables</p>
-        </div>
+        <PageHeader title="Timetable Management" subtitle="Assign subjects and teachers to class timetables" icon={Grid3X3} />
 
         <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as any)}>
           <TabsList>

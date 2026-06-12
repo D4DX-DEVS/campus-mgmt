@@ -1,4 +1,8 @@
 export interface ReceiptConfig {
+  _id?: string;
+  id?: string;
+  branchId?: string | { _id: string; name?: string; code?: string };
+  isActive?: boolean;
   schoolName: string;
   address: string;
   phone: string;
@@ -12,6 +16,22 @@ export interface ReceiptConfig {
   registrationNumber?: string;
   footerText?: string;
 }
+
+export interface CreateReceiptConfigData {
+  branchId?: string;
+  schoolName: string;
+  address: string;
+  phone: string;
+  email: string;
+  website?: string;
+  logo?: string;
+  taxNumber?: string;
+  registrationNumber?: string;
+  footerText?: string;
+  isActive?: boolean;
+}
+
+export type UpdateReceiptConfigData = Partial<CreateReceiptConfigData>;
 
 export interface PayrollReceiptData {
   receiptNo: string;
@@ -48,7 +68,9 @@ export interface ExpenseVoucherData {
 export interface ReceiptData {
   receiptNo: string;
   transactionId?: string;
+  receiptType?: 'fee' | 'income';
   studentName: string;
+  receivedFrom?: string;
   class: string;
   admissionNo: string;
   feeType?: string;

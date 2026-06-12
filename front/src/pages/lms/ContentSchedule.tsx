@@ -15,6 +15,7 @@ import {
   Plus, Search, Calendar, Play, CheckCircle2, XCircle, Trash2, Clock,
   Loader2, Send, RotateCcw, Pencil
 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { classesApi, Class } from '@/services/classes';
@@ -263,21 +264,15 @@ const ContentSchedule = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Content Scheduling</h1>
-            <p className="text-sm text-muted-foreground">Assign content and assessments to classes with scheduling</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => navigate('/lms/calendar')}>
-              <Calendar className="w-4 h-4 mr-2" /> Calendar
-            </Button>
-            <Button onClick={openCreate}>
-              <Plus className="w-4 h-4 mr-2" /> Assign Content
-            </Button>
-          </div>
-        </div>
+      <div className="space-y-6">
+        <PageHeader title="Content Scheduling" subtitle="Assign content and assessments to classes with scheduling" icon={Calendar}>
+          <Button variant="outline" onClick={() => navigate('/lms/calendar')}>
+            <Calendar className="w-4 h-4 mr-2" /> Calendar
+          </Button>
+          <Button onClick={openCreate}>
+            <Plus className="w-4 h-4 mr-2" /> Assign Content
+          </Button>
+        </PageHeader>
 
         {/* Filters */}
         <div className="flex gap-3 flex-wrap">
