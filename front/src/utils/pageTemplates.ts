@@ -430,7 +430,6 @@ export const pageConfigurations = {
       { key: 'isCommon', label: 'Common', formatter: 'boolean' },
       { key: 'className', label: 'Class' },
       { key: 'amount', label: 'Amount (BHD)', formatter: 'currency' },
-      { key: 'staffDiscountPercent', label: 'Staff Discount (%)' },
       { key: 'academicYear', label: 'Academic Year' },
       { key: 'isActive', label: 'Active', formatter: 'boolean' }
     ]

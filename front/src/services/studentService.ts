@@ -93,6 +93,8 @@ export const studentService = {
     reason?: string;
     remarks?: string;
     tcNumber?: string;
+    transferType?: 'internal' | 'external';
+    destinationBranchId?: string;
   }) => {
     const response = await apiClient.post(`/students/${id}/transfer`, data);
     return response.data;

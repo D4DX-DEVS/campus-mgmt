@@ -35,7 +35,6 @@ const FeeStructures = () => {
   const [dialogBranchId, setDialogBranchId] = useState<string>('');
 
   const [classAmounts, setClassAmounts] = useState<Record<string, string>>({});
-  const [classStaffDiscounts, setClassStaffDiscounts] = useState<Record<string, string>>({});
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -152,7 +151,6 @@ const FeeStructures = () => {
     setEditingFee(null);
     setDialogBranchId('');
     setClassAmounts({});
-    setClassStaffDiscounts({});
   };
 
   // Populated fields from the API can be objects like { _id, name }. Extract the raw ID string.
@@ -202,14 +200,12 @@ const FeeStructures = () => {
         const commonEntry = relatedFees[0];
         if (commonEntry) {
           amounts['common'] = commonEntry.amount.toString();
-          discounts['common'] = commonEntry.staffDiscountPercent?.toString() || '0';
         }
       } else {
         relatedFees.forEach((f: FeeStructure) => {
           const clsId = toId(f.classId);
           if (clsId) {
             amounts[clsId] = f.amount.toString();
-            discounts[clsId] = f.staffDiscountPercent?.toString() || '0';
           }
         });
       }
@@ -227,7 +223,6 @@ const FeeStructures = () => {
       academicYear: fee.academicYear
     });
     setClassAmounts(amounts);
-    setClassStaffDiscounts(discounts);
     setIsDialogOpen(true);
   };
 
@@ -273,7 +268,6 @@ const FeeStructures = () => {
         feeTypeName,
         isCommon: true,
         amount,
-        staffDiscountPercent: classStaffDiscounts['common'] ? Number(classStaffDiscounts['common']) : 0,
         transportDistanceGroup: formData.transportDistanceGroup || undefined,
         distanceRange: formData.distanceRange || undefined,
         isActive: formData.isActive,
@@ -291,7 +285,6 @@ const FeeStructures = () => {
           classId: cls._id,
           className: cls.name,
           amount: Number(classAmounts[cls._id]),
-          staffDiscountPercent: classStaffDiscounts[cls._id] ? Number(classStaffDiscounts[cls._id]) : 0,
           transportDistanceGroup: formData.transportDistanceGroup || undefined,
           distanceRange: formData.distanceRange || undefined,
           isActive: formData.isActive,
@@ -422,7 +415,6 @@ const FeeStructures = () => {
                           // Reset fee type when branch changes
                           setFormData(prev => ({ ...prev, feeTypeId: '' }));
                           setClassAmounts({});
-                          setClassStaffDiscounts({});
                         }}
                       >
                         <SelectTrigger id="dialogBranch">
@@ -557,8 +549,6 @@ const FeeStructures = () => {
                             <thead>
                               <tr className="border-b bg-muted/50">
                                 <th className="text-left p-3 font-semibold">Amount (BHD) *</th>
-                                <th className="text-left p-3 font-semibold">Staff Discount (%)</th>
-                                <th className="text-left p-3 font-semibold">Discounted Amount</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -574,34 +564,13 @@ const FeeStructures = () => {
                                     required
                                   />
                                 </td>
-                                <td className="p-3">
-                                  <Input
-                                    type="number"
-                                    min="0"
-                                    max="100"
-                                    placeholder="0"
-                                    className="max-w-[120px]"
-                                    value={classStaffDiscounts['common'] || ''}
-                                    onChange={e => setClassStaffDiscounts({ common: e.target.value })}
-                                  />
-                                </td>
-                                <td className="p-3">
-                                  {(() => {
-                                    const amt = parseFloat(classAmounts['common'] || '0');
-                                    const disc = parseFloat(classStaffDiscounts['common'] || '0');
-                                    const discounted = amt > 0 && disc > 0 ? amt - (amt * disc / 100) : null;
-                                    return discounted !== null
-                                      ? <span className="font-semibold text-green-600">BHD {discounted.toFixed(3)}</span>
-                                      : <span className="text-muted-foreground">-</span>;
-                                  })()}
-                                </td>
                               </tr>
                             </tbody>
                           </table>
                         </>
                       ) : (
                         <>
-                          <Label className="text-base font-semibold">Amount and Discount per Class</Label>
+                          <Label className="text-base font-semibold">Amount per Class</Label>
                           {classes.length === 0 ? (
                             <p className="text-sm text-muted-foreground py-4 text-center">
                               No classes found for this branch.
@@ -613,54 +582,26 @@ const FeeStructures = () => {
                                   <tr className="border-b bg-muted/50">
                                     <th className="text-left p-3 font-semibold">Class</th>
                                     <th className="text-left p-3 font-semibold">Amount (BHD) *</th>
-                                    <th className="text-left p-3 font-semibold">Staff Discount (%)</th>
-                                    <th className="text-left p-3 font-semibold">Discounted Amount</th>
                                   </tr>
                                 </thead>
                                 <tbody>
-                                  {classes.map((cls: any) => {
-                                    const amount = parseFloat(classAmounts[cls._id] || '0');
-                                    const discount = parseFloat(classStaffDiscounts[cls._id] || '0');
-                                    const discountedAmount = amount > 0 && discount > 0
-                                      ? amount - (amount * discount / 100)
-                                      : null;
-
-                                    return (
-                                      <tr key={cls._id} className="border-b hover:bg-muted/30">
-                                        <td className="p-3">
-                                          <Label className="font-medium">{cls.name}</Label>
-                                        </td>
-                                        <td className="p-3">
-                                          <Input
-                                            type="number"
-                                            step="0.001"
-                                            placeholder="0.000"
-                                            className="max-w-[150px]"
-                                            value={classAmounts[cls._id] || ''}
-                                            onChange={e => setClassAmounts({ ...classAmounts, [cls._id]: e.target.value })}
-                                          />
-                                        </td>
-                                        <td className="p-3">
-                                          <Input
-                                            type="number"
-                                            min="0"
-                                            max="100"
-                                            placeholder="0"
-                                            className="max-w-[120px]"
-                                            value={classStaffDiscounts[cls._id] || ''}
-                                            onChange={e => setClassStaffDiscounts({ ...classStaffDiscounts, [cls._id]: e.target.value })}
-                                          />
-                                        </td>
-                                        <td className="p-3">
-                                          {discountedAmount !== null ? (
-                                            <span className="font-semibold text-green-600">BHD {discountedAmount.toFixed(3)}</span>
-                                          ) : (
-                                            <span className="text-muted-foreground">-</span>
-                                          )}
-                                        </td>
-                                      </tr>
-                                    );
-                                  })}
+                                  {classes.map((cls: any) => (
+                                    <tr key={cls._id} className="border-b hover:bg-muted/30">
+                                      <td className="p-3">
+                                        <Label className="font-medium">{cls.name}</Label>
+                                      </td>
+                                      <td className="p-3">
+                                        <Input
+                                          type="number"
+                                          step="0.001"
+                                          placeholder="0.000"
+                                          className="max-w-[150px]"
+                                          value={classAmounts[cls._id] || ''}
+                                          onChange={e => setClassAmounts({ ...classAmounts, [cls._id]: e.target.value })}
+                                        />
+                                      </td>
+                                    </tr>
+                                  ))}
                                 </tbody>
                               </table>
                             </div>
@@ -743,12 +684,6 @@ const FeeStructures = () => {
                           <span className="text-muted-foreground">Amount:</span>
                           <span className="ml-2 font-semibold text-primary">BHD {fee.amount.toFixed(3)}</span>
                         </div>
-                        {fee.staffDiscountPercent && fee.staffDiscountPercent > 0 && (
-                          <div>
-                            <span className="text-muted-foreground">Staff Discount:</span>
-                            <span className="ml-2 font-medium text-green-600">{fee.staffDiscountPercent}%</span>
-                          </div>
-                        )}
                         {fee.distanceRange && (
                           <div>
                             <span className="text-muted-foreground">Distance:</span>

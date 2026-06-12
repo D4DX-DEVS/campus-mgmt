@@ -972,4 +972,106 @@ router.get(
   }
 );
 
+// Validation schema for discount report query
+const discountReportSchema = Joi.object({
+  academicYear: Joi.string().optional().allow(''),
+  feeMonth: Joi.string().optional().allow(''),
+  startDate: Joi.date().optional(),
+  endDate: Joi.date().optional(),
+  classId: Joi.string().optional().allow(''),
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(0).default(50),
+});
+
+// GET /api/accounting/discount-report - Discounts given per student per period
+router.get(
+  '/discount-report',
+  checkPermission('accounting', 'read'),
+  validateQuery(discountReportSchema),
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const { academicYear, feeMonth, startDate, endDate, classId, page = 1, limit = 50 } = req.query;
+      const branchFilter: any = {};
+      Object.assign(branchFilter, getOrgBranchFilter(req));
+
+      const match: any = {
+        ...branchFilter,
+        discountAmount: { $gt: 0 },
+        status: { $ne: 'cancelled' },
+      };
+
+      if (academicYear) match.academicYear = academicYear;
+      if (feeMonth) match.feeMonth = feeMonth;
+      if (classId) match.classId = classId;
+
+      if (startDate || endDate) {
+        match.paymentDate = {};
+        if (startDate) match.paymentDate.$gte = new Date(startDate as string);
+        if (endDate) {
+          const end = new Date(endDate as string);
+          end.setUTCHours(23, 59, 59, 999);
+          match.paymentDate.$lte = end;
+        }
+      }
+
+      const skip = (Number(page) - 1) * Number(limit);
+
+      const [rows, totalCountArr, grandTotalArr] = await Promise.all([
+        FeePayment.aggregate([
+          { $match: match },
+          { $sort: { paymentDate: -1 } },
+          ...(Number(limit) > 0 ? [{ $skip: skip }, { $limit: Number(limit) }] : []),
+          {
+            $project: {
+              receiptNo: 1,
+              studentName: 1,
+              className: 1,
+              academicYear: 1,
+              feeMonth: 1,
+              paymentDate: 1,
+              paymentMethod: 1,
+              discountAmount: 1,
+              discountNote: 1,
+              totalAmount: 1,
+              feeItems: 1,
+            },
+          },
+        ]),
+        FeePayment.aggregate([
+          { $match: match },
+          { $count: 'total' },
+        ]),
+        FeePayment.aggregate([
+          { $match: match },
+          { $group: { _id: null, grandTotal: { $sum: '$discountAmount' } } },
+        ]),
+      ]);
+
+      const total = totalCountArr[0]?.total || 0;
+      const grandTotal = grandTotalArr[0]?.grandTotal || 0;
+
+      res.json({
+        success: true,
+        data: {
+          rows,
+          grandTotal: Number(grandTotal.toFixed(3)),
+        },
+        pagination: {
+          page: Number(page),
+          limit: Number(limit),
+          total,
+          pages: Number(limit) > 0 ? Math.ceil(total / Number(limit)) : 1,
+        },
+      });
+    } catch (error: any) {
+      console.error('Discount report error:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Failed to fetch discount report',
+        error: error.message,
+      });
+    }
+  }
+);
+
 export default router;

@@ -7,6 +7,7 @@ import {
   BalanceSheetQueryParams,
   AnnualReportQueryParams,
   AccountTransactionsQueryParams,
+  DiscountReportQueryParams,
 } from '@/services/accountingService';
 
 // Hook for fetching day book entries
@@ -60,6 +61,15 @@ export const useAccountTransactions = (params: AccountTransactionsQueryParams | 
     queryKey: ['accountTransactions', params],
     queryFn: () => accountingService.getAccountTransactions(params!),
     enabled: !!params?.accountName,
+    staleTime: 30000,
+  });
+};
+
+// Hook for fetching discount report
+export const useDiscountReport = (params?: DiscountReportQueryParams) => {
+  return useQuery({
+    queryKey: ['discountReport', params],
+    queryFn: () => accountingService.getDiscountReport(params),
     staleTime: 30000,
   });
 };

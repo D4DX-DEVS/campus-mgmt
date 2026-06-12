@@ -10,7 +10,6 @@ export interface ClassFee {
   classId: string;
   className: string;
   amount: number;
-  staffDiscount: number;
   distanceGroupFees?: DistanceGroupFee[];
 }
 
