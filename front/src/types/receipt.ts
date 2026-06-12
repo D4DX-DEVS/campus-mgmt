@@ -64,5 +64,9 @@ export interface ReceiptData {
   status?: 'paid' | 'partial' | 'pending' | 'cancelled';
   cancellationReason?: string;
   cancelledAt?: string;
+  academicYear?: string;
+  feeMonth?: string;
+  feeMonths?: string[];
+  monthsCount?: number;
   config: ReceiptConfig;
 }

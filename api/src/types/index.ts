@@ -130,6 +130,10 @@ export interface IStudent {
   }>;
   organizationId: string;
   branchId: string;
+  // Internal branch-transfer traceability
+  transferredFromBranchId?: string;
+  transferredToBranchId?: string;
+  transferredFromAdmissionNo?: string;
   createdAt: Date;
 }
 
@@ -164,7 +168,6 @@ export interface ITransportRoute {
     classId: string;
     className: string;
     amount: number;
-    staffDiscount: number;
     distanceGroupFees?: Array<{
       groupName: string;
       distanceRange: string;
@@ -295,6 +298,7 @@ export interface IFeePayment {
   createdAt: Date;
   academicYear?: string;
   feeMonth?: string;
+  feeMonths?: string[];
   editHistory?: Array<{
     editedAt: Date;
     editedBy: string;
@@ -306,8 +310,11 @@ export interface IFeePayment {
       remarks?: string;
       academicYear?: string;
       feeMonth?: string;
+      feeMonths?: string[];
       discountAmount?: number;
       discountNote?: string;
+      feeItems?: IFeeItem[];
+      totalAmount?: number;
     };
     newValues: {
       paymentMethod?: string;
@@ -315,8 +322,11 @@ export interface IFeePayment {
       remarks?: string;
       academicYear?: string;
       feeMonth?: string;
+      feeMonths?: string[];
       discountAmount?: number;
       discountNote?: string;
+      feeItems?: IFeeItem[];
+      totalAmount?: number;
     };
   }>;
   cancellation?: {
@@ -372,6 +382,8 @@ export interface ITextBook {
   subject: string;
   classId: string;
   class: string;
+  divisionId?: string;
+  division?: string;
   publisher: string;
   price: number;
   quantity: number;

@@ -84,7 +84,6 @@ const Students = () => {
     address: '',
     transport: 'none' as 'school' | 'own' | 'none',
     transportRoute: '',
-    isStaffChild: false,
   });
 
   // API hooks for classes and divisions
@@ -276,7 +275,6 @@ const Students = () => {
       address: '',
       transport: 'none',
       transportRoute: '',
-      isStaffChild: false,
     });
     setEditingStudent(null);
   };
@@ -370,7 +368,6 @@ const Students = () => {
       address: student.address,
       transport: student.transport,
       transportRoute: student.transportRoute || '',
-      isStaffChild: student.isStaffChild || false,
     });
     setIsDialogOpen(true);
   };
@@ -829,18 +826,6 @@ const Students = () => {
                     placeholder="Enter full address"
                   />
                 </div>
-                <div className="flex items-center space-x-2">
-                  <input
-                    type="checkbox"
-                    id="isStaffChild"
-                    checked={formData.isStaffChild}
-                    onChange={e => setFormData({ ...formData, isStaffChild: e.target.checked })}
-                    className="rounded"
-                  />
-                  <Label htmlFor="isStaffChild" className="cursor-pointer">
-                    Staff Child (Eligible for fee discount)
-                  </Label>
-                </div>
                 <div className="flex gap-2 justify-end">
                   <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
                     Cancel
@@ -1119,7 +1104,6 @@ const Students = () => {
                 <div className="grid grid-cols-2 gap-3">
                   <div><span className="text-muted-foreground">Transport</span><p className="font-medium capitalize">{viewingStudent.transport}</p></div>
                   {viewingStudent.transportRoute && <div><span className="text-muted-foreground">Route</span><p className="font-medium">{viewingStudent.transportRoute}</p></div>}
-                  <div><span className="text-muted-foreground">Staff Child</span><p className="font-medium">{viewingStudent.isStaffChild ? 'Yes' : 'No'}</p></div>
                   <div><span className="text-muted-foreground">Status</span><p className="font-medium capitalize">{viewingStudent.status}</p></div>
                 </div>
               </div>

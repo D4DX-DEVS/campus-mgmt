@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -9,6 +9,7 @@ import api from '@/lib/api';
 import { Download, Loader2, Printer } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
+import { branchesApi } from '@/services/branches';
 
 interface TransferCertificateDialogProps {
   open: boolean;
@@ -23,7 +24,11 @@ export const TransferCertificateDialog = ({
   student,
   onSuccess,
 }: TransferCertificateDialogProps) => {
+  const [transferType, setTransferType] = useState<'external' | 'internal'>('external');
   const [transferSchoolName, setTransferSchoolName] = useState('');
+  const [destinationBranchId, setDestinationBranchId] = useState('');
+  const [selectableBranches, setSelectableBranches] = useState<{ _id: string; name: string; code: string }[]>([]);
+  const [branchesLoading, setBranchesLoading] = useState(false);
   const [transferDate, setTransferDate] = useState(new Date().toISOString().split('T')[0]);
   const [reason, setReason] = useState('');
   const [remarks, setRemarks] = useState('');
@@ -33,22 +38,59 @@ export const TransferCertificateDialog = ({
   const certificateRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
+  // Load selectable branches when dialog opens
+  useEffect(() => {
+    if (!open) return;
+    setBranchesLoading(true);
+    branchesApi.getSelectableBranches()
+      .then(res => setSelectableBranches(res.data || []))
+      .catch(() => setSelectableBranches([]))
+      .finally(() => setBranchesLoading(false));
+  }, [open]);
+
+  // Reset form when dialog closes
+  useEffect(() => {
+    if (!open) {
+      setTransferType('external');
+      setTransferSchoolName('');
+      setDestinationBranchId('');
+      setReason('');
+      setRemarks('');
+      setTransferDate(new Date().toISOString().split('T')[0]);
+      setTcData(null);
+      setShowPreview(false);
+    }
+  }, [open]);
+
   const handleGenerate = async () => {
+    if (transferType === 'internal' && !destinationBranchId) {
+      toast({ title: 'Error', description: 'Please select a destination branch.', variant: 'destructive' });
+      return;
+    }
+
     try {
       setLoading(true);
-      const response = await api.post(`/students/${student._id}/transfer`, {
-        transferSchoolName: transferSchoolName || undefined,
+      const payload: any = {
         transferDate,
         reason,
         remarks,
-      });
+        transferType,
+      };
+
+      if (transferType === 'external') {
+        payload.transferSchoolName = transferSchoolName || undefined;
+      } else {
+        payload.destinationBranchId = destinationBranchId;
+      }
+
+      const response = await api.post(`/students/${student._id}/transfer`, payload);
 
       if (response.data.success) {
         setTcData(response.data.data.transferCertificate);
         setShowPreview(true);
         toast({
           title: 'Success',
-          description: 'Transfer certificate generated successfully',
+          description: response.data.message || 'Transfer certificate generated successfully',
         });
         onSuccess();
       }
@@ -288,19 +330,73 @@ export const TransferCertificateDialog = ({
             </div>
           </div>
 
-          {/* Transfer School (Optional) */}
+          {/* Transfer Type Toggle */}
           <div className="space-y-2">
-            <Label htmlFor="transferSchool">Transfer To School (Optional)</Label>
-            <Input
-              id="transferSchool"
-              placeholder="Leave blank if not transferring to specific school"
-              value={transferSchoolName}
-              onChange={(e) => setTransferSchoolName(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">
-              Leave this blank to generate certificate without destination school
-            </p>
+            <Label>Transfer Destination</Label>
+            <div className="flex rounded-md border overflow-hidden">
+              <button
+                type="button"
+                className={`flex-1 px-4 py-2 text-sm font-medium transition-colors ${
+                  transferType === 'external'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-background text-muted-foreground hover:bg-muted'
+                }`}
+                onClick={() => setTransferType('external')}
+              >
+                Outside School
+              </button>
+              <button
+                type="button"
+                className={`flex-1 px-4 py-2 text-sm font-medium transition-colors border-l ${
+                  transferType === 'internal'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-background text-muted-foreground hover:bg-muted'
+                }`}
+                onClick={() => setTransferType('internal')}
+              >
+                Within Organization
+              </button>
+            </div>
           </div>
+
+          {/* Conditional destination field */}
+          {transferType === 'external' ? (
+            <div className="space-y-2">
+              <Label htmlFor="transferSchool">Transfer To School (Optional)</Label>
+              <Input
+                id="transferSchool"
+                placeholder="Leave blank if not transferring to specific school"
+                value={transferSchoolName}
+                onChange={(e) => setTransferSchoolName(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Leave this blank to generate certificate without destination school
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Label htmlFor="destinationBranch">Destination Branch *</Label>
+              <select
+                id="destinationBranch"
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                value={destinationBranchId}
+                onChange={(e) => setDestinationBranchId(e.target.value)}
+                disabled={branchesLoading}
+              >
+                <option value="">
+                  {branchesLoading ? 'Loading branches...' : 'Select destination branch'}
+                </option>
+                {selectableBranches
+                  .filter(b => b._id !== (student?.branchId?._id || student?.branchId))
+                  .map(b => (
+                    <option key={b._id} value={b._id}>{b.name} ({b.code})</option>
+                  ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                Student will be enrolled in the selected branch with the same details and a new admission number.
+              </p>
+            </div>
+          )}
 
           {/* Transfer Date */}
           <div className="space-y-2">

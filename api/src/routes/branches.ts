@@ -10,6 +10,43 @@ const router = express.Router();
 // Apply authentication to all routes
 router.use(authenticate);
 
+// @desc    Get selectable branches for internal TC transfer (all authenticated users)
+// @route   GET /api/branches/selectable
+// @access  Private (all roles — returns branches within the requester's org)
+router.get('/selectable', async (req: AuthenticatedRequest, res) => {
+  try {
+    const filter: any = { status: 'active' };
+
+    if (req.user!.role === 'platform_admin') {
+      // platform_admin may pass ?organizationId to scope results
+      if (req.query.organizationId) {
+        filter.organizationId = req.query.organizationId;
+      }
+    } else {
+      filter.organizationId = req.user!.organizationId;
+    }
+
+    const branches = await Branch.find(filter, { _id: 1, name: 1, code: 1 })
+      .sort({ name: 1 })
+      .lean();
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Selectable branches retrieved successfully',
+      data: branches
+    };
+
+    res.json(response);
+  } catch (error) {
+    console.error('Get selectable branches error:', error);
+    const response: ApiResponse = {
+      success: false,
+      message: 'Something went wrong while loading branches. Please try again.'
+    };
+    res.status(500).json(response);
+  }
+});
+
 // @desc    Get all branches
 // @route   GET /api/branches
 // @access  Private (Super Admin only)

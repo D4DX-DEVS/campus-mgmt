@@ -140,6 +140,7 @@ export interface FeePayment {
   remarks?: string;
   academicYear?: string;
   feeMonth?: string;
+  feeMonths?: string[];
   createdBy: string;
   createdAt: string;
   editHistory?: Array<{

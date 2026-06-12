@@ -32,12 +32,6 @@ const ClassFeeSchema = new Schema({
     required: true,
     min: 0
   },
-  staffDiscount: {
-    type: Number,
-    default: 0,
-    min: 0,
-    max: 100
-  },
   distanceGroupFees: [DistanceGroupFeeSchema]
 }, { _id: false });
 

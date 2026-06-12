@@ -32,7 +32,6 @@ export const createTransportRouteSchema = Joi.object({
         classId: Joi.string().required(),
         className: Joi.string().required(),
         amount: Joi.number().min(0).required(),
-        staffDiscount: Joi.number().min(0).max(100).default(0),
         distanceGroupFees: Joi.array()
           .items(
             Joi.object({
@@ -105,7 +104,6 @@ export const updateTransportRouteSchema = Joi.object({
         classId: Joi.string().required(),
         className: Joi.string().required(),
         amount: Joi.number().min(0).required(),
-        staffDiscount: Joi.number().min(0).max(100).default(0),
         distanceGroupFees: Joi.array()
           .items(
             Joi.object({

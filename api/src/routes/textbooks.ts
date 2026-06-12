@@ -2,6 +2,7 @@ import express from 'express';
 import { TextBook } from '../models/TextBook';
 import { ActivityLog } from '../models/ActivityLog';
 import { Class } from '../models/Class';
+import { Division } from '../models/Division';
 import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
@@ -21,6 +22,9 @@ const createTextBookSchema = Joi.object({
   subject: Joi.string().required().trim(),
   class: Joi.string().optional().trim(), // Accept class (classId)
   classId: Joi.string().optional().trim(), // Also accept classId
+  divisionId: Joi.string().optional().trim(),
+  division: Joi.string().optional().trim(),
+  branchId: Joi.string().optional().trim(),
   publisher: Joi.string().required().trim(),
   price: Joi.number().min(0).required(),
   quantity: Joi.number().integer().min(0).required(),
@@ -38,6 +42,9 @@ const updateTextBookSchema = Joi.object({
   subject: Joi.string().optional().trim(),
   class: Joi.string().optional().trim(), // Accept class (classId)
   classId: Joi.string().optional().trim(), // Also accept classId
+  divisionId: Joi.string().optional().allow('').trim(),
+  division: Joi.string().optional().allow('').trim(),
+  branchId: Joi.string().optional().allow('').trim(),
   publisher: Joi.string().optional().trim(),
   price: Joi.number().min(0).optional(),
   quantity: Joi.number().integer().min(0).optional(),
@@ -280,7 +287,14 @@ router.post('/', checkPermission('textbooks', 'create'), validate(createTextBook
       return res.status(400).json(response);
     }
 
-    const textbookData = {
+    // Resolve division name if divisionId provided
+    let divisionName: string | undefined;
+    if (req.body.divisionId) {
+      const divisionInfo = await Division.findById(req.body.divisionId).lean();
+      divisionName = (divisionInfo as any)?.name;
+    }
+
+    const textbookData: any = {
       ...req.body,
       classId: classIdFromPayload,
       class: classInfo.name,
@@ -288,6 +302,10 @@ router.post('/', checkPermission('textbooks', 'create'), validate(createTextBook
       organizationId: orgBranch.organizationId,
       branchId: branchId
     };
+    if (divisionName) textbookData.division = divisionName;
+    // Remove stale keys that shouldn't be stored as-is
+    delete textbookData.classId; // will be set below with proper value
+    textbookData.classId = classIdFromPayload;
 
 
     const textbook = new TextBook(textbookData);

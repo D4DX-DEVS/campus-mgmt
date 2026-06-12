@@ -72,6 +72,7 @@ import {
   Megaphone,
   NotebookPen,
   UserCheck,
+  Tag,
 } from 'lucide-react';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -226,6 +227,7 @@ const accountingItems: MenuItem[] = [
   { icon: Receipt, label: 'Fee Details', path: '/accounting/fee-details', permission: { module: 'accounting' } },
   { icon: BarChart, label: 'Balance Sheet', path: '/accounting/balance-sheet', permission: { module: 'accounting' } },
   { icon: TrendingUp, label: 'Annual Report', path: '/accounting/annual-report', permission: { module: 'accounting' } },
+  { icon: Tag, label: 'Discount Report', path: '/accounting/discount-report', permission: { module: 'accounting' } },
 ];
 
 // ── SYSTEM ───────────────────────────────────────────────────────────

@@ -56,6 +56,18 @@ const FeePaymentChangeSnapshotSchema = new Schema({
   discountNote: {
     type: String,
     trim: true
+  },
+  feeItems: {
+    type: [FeeItemSchema],
+    default: undefined
+  },
+  totalAmount: {
+    type: Number,
+    min: 0
+  },
+  feeMonths: {
+    type: [String],
+    default: undefined
   }
 }, { _id: false });
 
@@ -209,6 +221,10 @@ const FeePaymentSchema = new Schema<IFeePayment>({
     type: String,
     trim: true
   },
+  feeMonths: {
+    type: [String],
+    default: undefined
+  },
   editHistory: {
     type: [FeePaymentEditHistorySchema],
     default: []
@@ -229,5 +245,6 @@ FeePaymentSchema.index({ feeType: 1 });
 FeePaymentSchema.index({ status: 1 });
 FeePaymentSchema.index({ academicYear: 1, branchId: 1 });
 FeePaymentSchema.index({ feeMonth: 1 });
+FeePaymentSchema.index({ feeMonths: 1 });
 
 export const FeePayment = mongoose.model<IFeePayment>('FeePayment', FeePaymentSchema);

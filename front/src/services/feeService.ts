@@ -48,6 +48,7 @@ export interface CreateFeePaymentData {
   remarks?: string;
   academicYear?: string;
   feeMonth?: string;
+  feeMonths?: string[];
   discountAmount?: number;
   discountNote?: string;
 }
@@ -81,6 +82,7 @@ export interface UpdateFeePaymentData {
   feeMonth?: string;
   discountAmount?: number;
   discountNote?: string;
+  feeItems?: FeeItemData[];
   reason: string;
 }
 

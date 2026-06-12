@@ -196,6 +196,41 @@ export interface AnnualReportResponse {
   };
 }
 
+export interface DiscountReportQueryParams {
+  academicYear?: string;
+  feeMonth?: string;
+  startDate?: string;
+  endDate?: string;
+  classId?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface DiscountReportRow {
+  _id: string;
+  receiptNo: string;
+  studentName: string;
+  className: string;
+  academicYear?: string;
+  feeMonth?: string;
+  paymentDate: string;
+  paymentMethod: string;
+  discountAmount: number;
+  discountNote?: string;
+  totalAmount: number;
+}
+
+export interface DiscountReportResponse {
+  rows: DiscountReportRow[];
+  grandTotal: number;
+  pagination: {
+    currentPage: number;
+    totalPages: number;
+    totalItems: number;
+    itemsPerPage: number;
+  };
+}
+
 export interface AccountTransactionsQueryParams {
   accountName: string;
   startDate?: string;
@@ -277,6 +312,12 @@ export const accountingService = {
   // Get transactions for a specific ledger account
   getAccountTransactions: async (params: AccountTransactionsQueryParams) => {
     const response = await apiClient.get<AccountTransactionsResponse>('/accounting/account-transactions', params);
+    return response.data;
+  },
+
+  // Get discount report
+  getDiscountReport: async (params?: DiscountReportQueryParams) => {
+    const response = await apiClient.get<DiscountReportResponse>('/accounting/discount-report', params);
     return response.data;
   },
 };

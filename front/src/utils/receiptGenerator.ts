@@ -8,6 +8,8 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
   const discountAmount = receiptData.discountAmount ?? 0;
   const effectiveAmount = receiptData.totalAmount ?? receiptData.amount ?? Math.max(0, subtotal - discountAmount);
   const currencyLabel = receiptData.config.currencySymbol || receiptData.config.currency || 'BHD';
+  const isAdvance = receiptData.feeMonths && receiptData.feeMonths.length > 1;
+  const monthCount = isAdvance ? receiptData.feeMonths!.length : 1;
 
   // Create a temporary container for the receipt
   const container = document.createElement('div');
@@ -64,6 +66,13 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
             <div><span style="color: #666;">Name:</span> <strong>${receiptData.studentName}</strong></div>
             <div><span style="color: #666;">Class:</span> <strong>${receiptData.class}</strong></div>
             <div><span style="color: #666;">Admission No:</span> <strong>${receiptData.admissionNo}</strong></div>
+            ${receiptData.academicYear ? `<div><span style="color: #666;">Academic Year:</span> <strong>${receiptData.academicYear}</strong></div>` : ''}
+            ${isAdvance
+              ? `<div><span style="color: #666;">Payment Period:</span> <strong>${receiptData.feeMonths![0]} → ${receiptData.feeMonths![receiptData.feeMonths!.length - 1]} (${monthCount} months)</strong></div>`
+              : receiptData.feeMonth
+                ? `<div><span style="color: #666;">Month:</span> <strong>${receiptData.feeMonth}</strong></div>`
+                : ''
+            }
           </div>
         </div>
       </div>
@@ -74,25 +83,28 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
           <div>Fee Item</div>
           <div style="text-align: right;">Amount</div>
         </div>
+        ${isAdvance ? `
+        <!-- Advance: show per-month breakdown header -->
+        <div style="padding: 8px 16px; background: #e8f0fe; font-size: 12px; color: #1a3a6e; font-weight: 600; border-top: 1px solid #d1d9ea;">
+          Per Month Breakdown (applies to each of ${monthCount} months)
+        </div>
+        ` : ''}
         ${lineItems.map((item, idx) => `
           <div style="display: grid; grid-template-columns: 1fr 130px; padding: 11px 16px; font-size: 14px; border-top: 1px solid #e8eef7; background: ${idx % 2 === 0 ? '#ffffff' : '#f7f9fd'};">
             <div>${item.title}${item.transportDistanceGroup ? ` <span style=\"color: #6b7280; font-size: 12px;\">(${item.transportDistanceGroup})</span>` : ''}</div>
             <div style="text-align: right; font-weight: 600;">${currencyLabel} ${item.amount.toFixed(3)}</div>
           </div>
         `).join('')}
-        ${discountAmount > 0 ? `
-        <div style="display: grid; grid-template-columns: 1fr 130px; padding: 10px 16px; font-size: 14px; border-top: 1px solid #e8eef7; color: #4b5563; background: #f7f9fd;">
-          <div>Subtotal</div>
-          <div style="text-align: right;">${currencyLabel} ${subtotal.toFixed(3)}</div>
-        </div>
-        <div style="display: grid; grid-template-columns: 1fr 130px; padding: 10px 16px; font-size: 14px; border-top: 1px solid #e8eef7; color: #16a34a; background: #f0faf4;">
-          <div>Discount${receiptData.discountNote ? ` (${receiptData.discountNote})` : ''}</div>
-          <div style="text-align: right;">- ${currencyLabel} ${discountAmount.toFixed(3)}</div>
+        ${isAdvance ? `
+        <!-- Monthly subtotal row -->
+        <div style="display: grid; grid-template-columns: 1fr 130px; padding: 10px 16px; font-size: 13px; font-weight: 600; color: #1a3a6e; border-top: 1px solid #d1d9ea; background: #f0f4fb;">
+          <div>Monthly Total × ${monthCount} months</div>
+          <div style="text-align: right;">${currencyLabel} ${subtotal.toFixed(3)} × ${monthCount}</div>
         </div>
         ` : ''}
         <div style="display: grid; grid-template-columns: 1fr 130px; padding: 13px 16px; background: #1a3a6e; font-size: 15px; font-weight: 700; color: white; border-top: 2px solid #12296b;">
           <div>TOTAL</div>
-          <div style="text-align: right;">${currencyLabel} ${(discountAmount > 0 ? Math.max(0, subtotal - discountAmount) : effectiveAmount).toFixed(3)}</div>
+          <div style="text-align: right;">${currencyLabel} ${effectiveAmount.toFixed(3)}</div>
         </div>
       </div>
       ` : ''}
@@ -101,7 +113,7 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
       <div style="margin-bottom: 20px; padding: 13px 16px; border: 1px solid #d1d9ea; border-radius: 8px; background: #f7f9fd;">
         <div style="font-size: 13px; color: #555; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; margin-bottom: 4px;">Amount in Words</div>
         <div style="font-size: 14px; font-weight: 600; color: #1a3a6e;">
-          ${currencyLabel} ${(discountAmount > 0 ? Math.max(0, subtotal - discountAmount) : effectiveAmount).toLocaleString(undefined, { minimumFractionDigits: 3 })} Only
+          ${currencyLabel} ${effectiveAmount.toLocaleString(undefined, { minimumFractionDigits: 3 })} Only
         </div>
       </div>
 
@@ -180,7 +192,9 @@ export const downloadReceipt = async (receiptData: ReceiptData) => {
     const studentSlug = receiptData.studentName.trim().replace(/\s+/g, '_');
     const admissionSlug = receiptData.admissionNo.trim();
     const paymentDate = new Date(receiptData.paymentDate);
-    const monthYear = paymentDate.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }).replace(' ', '_');
+    const monthYear = receiptData.feeMonths && receiptData.feeMonths.length > 1
+      ? `${receiptData.feeMonths[0].substring(0, 3)}_to_${receiptData.feeMonths[receiptData.feeMonths.length - 1].substring(0, 3)}`
+      : paymentDate.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }).replace(' ', '_');
     const fileName = `${studentSlug}_${admissionSlug}_${monthYear}.pdf`;
 
     // Create download link
@@ -199,6 +213,46 @@ export const downloadReceipt = async (receiptData: ReceiptData) => {
   } catch (error) {
     console.error('Error generating receipt:', error);
     throw new Error('Something went wrong while generating the receipt.');
+  }
+};
+
+export const shareReceipt = async (receiptData: ReceiptData) => {
+  try {
+    const pdfBlob = await generateReceiptPDF(receiptData);
+
+    const studentSlug = receiptData.studentName.trim().replace(/\s+/g, '_');
+    const admissionSlug = receiptData.admissionNo.trim();
+    const paymentDate = new Date(receiptData.paymentDate);
+    const monthYear = paymentDate.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }).replace(' ', '_');
+    const fileName = `${studentSlug}_${admissionSlug}_${monthYear}.pdf`;
+
+    // Use Web Share API if supported (works on mobile for WhatsApp sharing)
+    if (navigator.canShare && navigator.share) {
+      const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `Fee Receipt - ${receiptData.studentName}`,
+          text: `Fee receipt for ${receiptData.studentName} (${receiptData.receiptNo})`,
+        });
+        return;
+      }
+    }
+
+    // Fallback: download the file
+    const url = URL.createObjectURL(pdfBlob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  } catch (error: any) {
+    // User cancelled share — not an error
+    if (error?.name === 'AbortError') return;
+    console.error('Error sharing receipt:', error);
+    throw new Error('Something went wrong while sharing the receipt.');
   }
 };
 

@@ -90,4 +90,14 @@ export const branchesApi = {
       message: response.data.message
     };
   },
+
+  getSelectableBranches: async (organizationId?: string): Promise<{ success: boolean; data: Pick<Branch, '_id' | 'name' | 'code'>[] }> => {
+    const params: any = {};
+    if (organizationId) params.organizationId = organizationId;
+    const response = await apiClient.get('/branches/selectable', { params });
+    return {
+      success: response.data.success,
+      data: response.data.data || []
+    };
+  },
 };
