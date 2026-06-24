@@ -3,11 +3,20 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { apiClient } from '@/lib/api';
-import { Upload, X, Loader2, Save, Image, Palette } from 'lucide-react';
+import { Upload, X, Loader2, Save, Image, Palette, Check } from 'lucide-react';
 import { LoginPagePreview } from './LoginPagePreview';
 import { DashboardPreview } from './DashboardPreview';
+
+/** Public-website theme presets (mirror shared THEME_PRESETS). */
+const THEME_PRESETS = [
+  { id: 1, name: 'Maroon & Gold', brand: '#6E1E3C', accent: '#C6A875' },
+  { id: 2, name: 'Royal Blue', brand: '#1e3a8a', accent: '#d4af37' },
+  { id: 3, name: 'Emerald', brand: '#065f46', accent: '#f59e0b' },
+  { id: 4, name: 'Slate & Amber', brand: '#334155', accent: '#f59e0b' },
+];
 
 interface BrandingDialogProps {
   open: boolean;
@@ -24,6 +33,8 @@ interface BrandingState {
   pageTitle: string;
   tagline: string;
   primaryColor: string;
+  themePreset: number;
+  websiteEnabled: boolean;
 }
 
 export const BrandingDialog = ({ open, onOpenChange, organization, onSaved }: BrandingDialogProps) => {
@@ -38,6 +49,8 @@ export const BrandingDialog = ({ open, onOpenChange, organization, onSaved }: Br
     pageTitle: '',
     tagline: '',
     primaryColor: '',
+    themePreset: 1,
+    websiteEnabled: true,
   });
 
   useEffect(() => {
@@ -55,6 +68,8 @@ export const BrandingDialog = ({ open, onOpenChange, organization, onSaved }: Br
             pageTitle: org.pageTitle || '',
             tagline: org.tagline || '',
             primaryColor: org.primaryColor || '',
+            themePreset: org.themePreset || 1,
+            websiteEnabled: org.websiteEnabled !== false,
           });
         })
         .catch(() => {
@@ -66,6 +81,8 @@ export const BrandingDialog = ({ open, onOpenChange, organization, onSaved }: Br
             pageTitle: organization.pageTitle || '',
             tagline: organization.tagline || '',
             primaryColor: organization.primaryColor || '',
+            themePreset: organization.themePreset || 1,
+            websiteEnabled: organization.websiteEnabled !== false,
           });
         })
         .finally(() => setLoading(false));
@@ -110,6 +127,8 @@ export const BrandingDialog = ({ open, onOpenChange, organization, onSaved }: Br
         pageTitle: branding.pageTitle || undefined,
         tagline: branding.tagline || undefined,
         primaryColor: branding.primaryColor || undefined,
+        themePreset: branding.themePreset,
+        websiteEnabled: branding.websiteEnabled,
       });
       toast({ title: 'Saved', description: 'Branding settings updated successfully' });
       onSaved?.();
@@ -226,6 +245,54 @@ export const BrandingDialog = ({ open, onOpenChange, organization, onSaved }: Br
                     </Button>
                   )}
                 </div>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <h3 className="text-sm font-semibold flex items-center gap-2">
+                <Palette className="w-4 h-4" /> Public Website Theme
+              </h3>
+
+              <div className="space-y-2">
+                <Label>Theme Preset</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  {THEME_PRESETS.map((preset) => {
+                    const selected = branding.themePreset === preset.id;
+                    return (
+                      <button
+                        type="button"
+                        key={preset.id}
+                        onClick={() => setBranding(prev => ({ ...prev, themePreset: preset.id }))}
+                        className={`flex items-center gap-2 rounded-md border p-2 text-left text-xs transition-colors ${
+                          selected ? 'border-primary ring-1 ring-primary' : 'hover:border-primary/50'
+                        }`}
+                      >
+                        <span className="flex gap-1">
+                          <span className="h-5 w-5 rounded" style={{ background: preset.brand }} />
+                          <span className="h-5 w-5 rounded" style={{ background: preset.accent }} />
+                        </span>
+                        <span className="flex-1 truncate">{preset.name}</span>
+                        {selected && <Check className="w-4 h-4 text-primary" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10px] text-muted-foreground">
+                  Colors for the public website. A Primary Brand Color above overrides the preset&apos;s brand colour.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <Label className="text-sm">Website Enabled</Label>
+                  <p className="text-[10px] text-muted-foreground">
+                    When off, the public website shows a &quot;coming soon&quot; placeholder.
+                  </p>
+                </div>
+                <Switch
+                  checked={branding.websiteEnabled}
+                  onCheckedChange={(v) => setBranding(prev => ({ ...prev, websiteEnabled: v }))}
+                />
               </div>
             </div>
 

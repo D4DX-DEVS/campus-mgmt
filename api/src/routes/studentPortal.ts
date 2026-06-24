@@ -8,6 +8,7 @@ import { MarkSheet } from '../models/MarkSheet';
 import { FeePayment } from '../models/FeePayment';
 import { FeeStructure } from '../models/FeeStructure';
 import { AcademicYear } from '../models/AcademicYear';
+import { BookIssue } from '../models/BookIssue';
 
 const router = express.Router();
 router.use(authenticate);
@@ -217,6 +218,24 @@ router.get('/my-fees', async (req: AuthenticatedRequest, res) => {
         },
       },
     });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// GET /api/student-portal/my-books — my library borrow / read history
+router.get('/my-books', async (req: AuthenticatedRequest, res) => {
+  try {
+    const issues = await BookIssue.find({ borrowerType: 'student', borrowerId: new Types.ObjectId(req.user!.studentId as string) })
+      .sort({ issueDate: -1 })
+      .lean();
+    const summary = {
+      total: issues.length,
+      issued: issues.filter((i: any) => i.status === 'issued').length,
+      returned: issues.filter((i: any) => i.status === 'returned').length,
+      overdue: issues.filter((i: any) => i.status === 'issued' && i.dueDate && new Date(i.dueDate) < new Date()).length,
+    };
+    res.json({ success: true, data: { issues, summary } } as ApiResponse);
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }

@@ -18,14 +18,41 @@ export const FEATURE_KEYS = [
   'accounting',
   'transport',
   'reports',
+  // ── Operations ──
+  'admissions',
+  'calendar',
+  'library',
+  'hostel',
+  'health',
+  'inventory',
+  'discipline',
+  // ── Communication & Engagement ──
+  'communication',
+  'chat',
+  'ai',
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
+
+/**
+ * Categories group features in the settings UI for a clearer experience.
+ * Order here defines the order categories are shown.
+ */
+export type FeatureCategory = 'core' | 'learning' | 'finance' | 'operations' | 'engagement';
+
+export const FEATURE_CATEGORIES: { key: FeatureCategory; label: string }[] = [
+  { key: 'core', label: 'Core Management' },
+  { key: 'learning', label: 'Teaching & Learning' },
+  { key: 'finance', label: 'Finance & Accounts' },
+  { key: 'operations', label: 'Operations' },
+  { key: 'engagement', label: 'Communication & Engagement' },
+];
 
 export interface FeatureDefinition {
   key: FeatureKey;
   label: string;
   description: string;
+  category: FeatureCategory;
   routePrefixes: string[];
   modules: string[];
 }
@@ -35,6 +62,7 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     key: 'students',
     label: 'Student Management',
     description: 'Student records, admissions, profiles and promotions',
+    category: 'core',
     routePrefixes: ['/api/students', '/api/promotions'],
     modules: ['students', 'promotions'],
   },
@@ -42,6 +70,7 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     key: 'staff',
     label: 'Staff Management',
     description: 'Staff information, departments, designations and categories',
+    category: 'core',
     routePrefixes: ['/api/staff', '/api/staff-categories', '/api/departments', '/api/designations'],
     modules: ['staff', 'staff_categories', 'departments', 'designations'],
   },
@@ -49,6 +78,7 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     key: 'academics',
     label: 'Academic Setup',
     description: 'Classes, divisions, subjects, textbooks and academic years',
+    category: 'core',
     routePrefixes: ['/api/classes', '/api/divisions', '/api/subjects', '/api/textbooks', '/api/textbook-indents', '/api/academic-years', '/api/timetable-configs', '/api/timetables'],
     modules: ['classes', 'divisions', 'subjects', 'textbooks', 'textbook_indents', 'academic_years', 'timetable', 'timetable_configs'],
   },
@@ -56,6 +86,7 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     key: 'exams',
     label: 'Exam & Assessment',
     description: 'Exams, mark entry, scores, progress cards',
+    category: 'core',
     routePrefixes: ['/api/exams', '/api/marks'],
     modules: ['exams', 'marks'],
   },
@@ -63,6 +94,7 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     key: 'lms',
     label: 'Learning Management',
     description: 'Content library, chapters, assessments and quizzes',
+    category: 'learning',
     routePrefixes: ['/api/lms'],
     modules: ['lms'],
   },
@@ -70,6 +102,7 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     key: 'attendance',
     label: 'Attendance',
     description: 'Daily attendance marking, reports and leave requests',
+    category: 'core',
     routePrefixes: ['/api/attendance', '/api/leave-requests'],
     modules: ['attendance', 'leave_requests'],
   },
@@ -77,13 +110,15 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     key: 'finance',
     label: 'Finance',
     description: 'Fee management, payroll, expenses, income and receipt configuration',
-    routePrefixes: ['/api/fees', '/api/fee-structures', '/api/fee-type-configs', '/api/payroll', '/api/expenses', '/api/expense-categories', '/api/income-categories', '/api/income', '/api/receipt-configs'],
+    category: 'finance',
+    routePrefixes: ['/api/fees', '/api/fee-structures', '/api/fee-type-configs', '/api/payroll', '/api/expenses', '/api/expense-categories', '/api/income-categories', '/api/income', '/api/receipt-configs', '/api/payments', '/api/coupons'],
     modules: ['fees', 'fee_structures', 'fee_type_configs', 'payroll', 'expenses', 'expense_categories', 'income_categories', 'income', 'receipt_configs'],
   },
   accounting: {
     key: 'accounting',
     label: 'Accounting',
     description: 'Day book, ledger, balance sheet and annual reports',
+    category: 'finance',
     routePrefixes: ['/api/accounting', '/api/accounts'],
     modules: ['accounting', 'accounts'],
   },
@@ -91,6 +126,7 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     key: 'transport',
     label: 'Transport',
     description: 'Transport routes and stop management',
+    category: 'operations',
     routePrefixes: ['/api/transport-routes'],
     modules: ['transport_routes'],
   },
@@ -98,8 +134,91 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     key: 'reports',
     label: 'Reports & Analytics',
     description: 'Fee reports, transport reports and analytics',
+    category: 'finance',
     routePrefixes: ['/api/reports'],
     modules: ['reports'],
+  },
+  // ── Operations ──────────────────────────────────────────────────────────
+  admissions: {
+    key: 'admissions',
+    label: 'Admissions & Forms',
+    description: 'Admission enquiries, custom public forms and lead pipeline',
+    category: 'operations',
+    routePrefixes: ['/api/admissions', '/api/forms'],
+    modules: ['admissions'],
+  },
+  calendar: {
+    key: 'calendar',
+    label: 'Academic Calendar',
+    description: 'Events, holidays and academic calendar management',
+    category: 'operations',
+    routePrefixes: ['/api/calendar'],
+    modules: ['calendar'],
+  },
+  library: {
+    key: 'library',
+    label: 'Library',
+    description: 'Book catalogue, issue/return and reading history',
+    category: 'operations',
+    routePrefixes: ['/api/library'],
+    modules: ['library'],
+  },
+  hostel: {
+    key: 'hostel',
+    label: 'Hostel',
+    description: 'Hostel rooms, allocations and occupancy tracking',
+    category: 'operations',
+    routePrefixes: ['/api/hostel'],
+    modules: ['hostel'],
+  },
+  health: {
+    key: 'health',
+    label: 'Health Records',
+    description: 'Student health records and medical incidents',
+    category: 'operations',
+    routePrefixes: ['/api/health'],
+    modules: ['health'],
+  },
+  inventory: {
+    key: 'inventory',
+    label: 'Inventory & Assets',
+    description: 'Inventory items, stock and asset management',
+    category: 'operations',
+    routePrefixes: ['/api/inventory'],
+    modules: ['inventory'],
+  },
+  discipline: {
+    key: 'discipline',
+    label: 'Discipline',
+    description: 'Discipline records and incident resolution',
+    category: 'operations',
+    routePrefixes: ['/api/discipline'],
+    modules: ['discipline'],
+  },
+  // ── Communication & Engagement ──────────────────────────────────────────
+  communication: {
+    key: 'communication',
+    label: 'Communication',
+    description: 'Email and WhatsApp notifications to parents and staff',
+    category: 'engagement',
+    routePrefixes: ['/api/communication'],
+    modules: ['communication'],
+  },
+  chat: {
+    key: 'chat',
+    label: 'Internal Messaging',
+    description: 'Internal 1:1 and group chat between staff, parents and students',
+    category: 'engagement',
+    routePrefixes: ['/api/chat'],
+    modules: ['chat'],
+  },
+  ai: {
+    key: 'ai',
+    label: 'AI Assistant',
+    description: 'AI-powered drafting, question generation, analytics and insights across modules',
+    category: 'engagement',
+    routePrefixes: ['/api/ai'],
+    modules: ['ai'],
   },
 };
 

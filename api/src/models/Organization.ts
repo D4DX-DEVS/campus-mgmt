@@ -18,6 +18,39 @@ export interface IOrganization extends Document {
   sidebarLogo?: string;
   receiptLogo?: string;
   primaryColor?: string;
+  // Public website theming (used by the multi-tenant Next.js `web/` site)
+  secondaryColor?: string;   // supporting brand colour
+  accentColor?: string;      // e.g. gold accent
+  bgColor?: string;          // page background
+  textColor?: string;        // base text/ink colour
+  themePreset?: number;      // 1..4 — selects a prebuilt website skin
+  fontFamily?: string;       // optional website font
+  metaDescription?: string;  // SEO description
+  ogImage?: string;          // social share image
+  mapEmbed?: string;         // contact-page map embed
+  socialLinks?: {
+    facebook?: string;
+    instagram?: string;
+    youtube?: string;
+    twitter?: string;
+    linkedin?: string;
+  };
+  // Public website access
+  websiteEnabled?: boolean;  // is the public website turned on for this org
+  publicApiKey?: string;     // server-to-server key for non-SSR/3rd-party public clients
+  // Online payments (Razorpay / Stripe)
+  paymentGateway?: {
+    provider?: 'razorpay' | 'stripe';
+    enabled?: boolean;             // master switch for online fee payments
+    publicPaymentsEnabled?: boolean; // allow paying via the public website
+    keyId?: string;                // Razorpay key id / Stripe publishable key
+    keySecret?: string;            // encrypted at rest (secretVault) — never exposed
+    webhookSecret?: string;        // encrypted at rest — set by automatic webhook setup
+    webhookId?: string;            // gateway-side webhook id (for re-configuration)
+    webhookConfigured?: boolean;   // true once the webhook is registered with the gateway
+    receiptNotifyEmail?: boolean;  // send fee receipt by email after online payment
+    receiptNotifyWhatsApp?: boolean; // send fee receipt by WhatsApp after online payment
+  };
   // Business settings (defaults for all branches)
   taxId?: string;          // GST / Tax Registration Number
   taxLabel?: string;       // Label for the tax field (e.g. "GST", "VAT", "TRN")
@@ -97,6 +130,39 @@ const OrganizationSchema = new Schema<IOrganization>(
     primaryColor: {
       type: String,
       trim: true
+    },
+    // Public website theming
+    secondaryColor: { type: String, trim: true },
+    accentColor: { type: String, trim: true },
+    bgColor: { type: String, trim: true },
+    textColor: { type: String, trim: true },
+    themePreset: { type: Number, min: 1, max: 4, default: 1 },
+    fontFamily: { type: String, trim: true },
+    metaDescription: { type: String, trim: true },
+    ogImage: { type: String, trim: true },
+    mapEmbed: { type: String, trim: true },
+    socialLinks: {
+      facebook: { type: String, trim: true },
+      instagram: { type: String, trim: true },
+      youtube: { type: String, trim: true },
+      twitter: { type: String, trim: true },
+      linkedin: { type: String, trim: true }
+    },
+    // Public website access
+    websiteEnabled: { type: Boolean, default: false },
+    publicApiKey: { type: String, trim: true, index: true },
+    // Online payments (Razorpay / Stripe)
+    paymentGateway: {
+      provider: { type: String, enum: ['razorpay', 'stripe'], default: 'razorpay' },
+      enabled: { type: Boolean, default: false },
+      publicPaymentsEnabled: { type: Boolean, default: false },
+      keyId: { type: String, trim: true },
+      keySecret: { type: String, trim: true, select: false },
+      webhookSecret: { type: String, trim: true, select: false },
+      webhookId: { type: String, trim: true },
+      webhookConfigured: { type: Boolean, default: false },
+      receiptNotifyEmail: { type: Boolean, default: true },
+      receiptNotifyWhatsApp: { type: Boolean, default: true }
     },
     status: {
       type: String,

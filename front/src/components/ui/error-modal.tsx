@@ -108,11 +108,17 @@ export function ErrorModal() {
   const iconClass = errorInfo?.iconClass ?? "text-red-500";
 
   const displayTitle = statusCode
-    ? (errorInfo?.label ?? "Error")
-    : title ?? "Error";
+    ? (errorInfo?.label ?? "Something Went Wrong")
+    : title ?? "Something Went Wrong";
 
   const displayMessage =
     typeof message === "string" ? message : message ? String(message) : undefined;
+
+  // Always show at least one friendly line, even for unmapped status codes.
+  const fallbackMessage =
+    !errorInfo && !displayMessage
+      ? "Something didn't work. Please try again."
+      : undefined;
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && dismiss()}>
@@ -135,6 +141,12 @@ export function ErrorModal() {
             <div className="rounded-md border bg-muted/50 px-4 py-3">
               <p className="text-sm font-medium text-foreground">{displayMessage}</p>
             </div>
+          )}
+
+          {fallbackMessage && (
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {fallbackMessage}
+            </p>
           )}
         </div>
 

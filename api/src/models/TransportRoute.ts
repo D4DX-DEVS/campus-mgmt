@@ -66,6 +66,14 @@ const VehicleSchema = new Schema({
   driverHistory: [DriverHistorySchema]
 }, { _id: false });
 
+const StopSchema = new Schema({
+  name: { type: String, required: true, trim: true },
+  lat: { type: Number, min: -90, max: 90 },
+  lng: { type: Number, min: -180, max: 180 },
+  pickupTime: { type: String, trim: true },
+  dropTime: { type: String, trim: true }
+}, { _id: false });
+
 const TransportRouteSchema = new Schema<ITransportRoute>({
   routeName: {
     type: String,
@@ -89,6 +97,7 @@ const TransportRouteSchema = new Schema<ITransportRoute>({
     default: false
   },
   vehicles: [VehicleSchema],
+  stops: [StopSchema],
   status: {
     type: String,
     enum: ['active', 'inactive'],

@@ -78,7 +78,7 @@ router.post('/', validate(createLeaveRequestSchema), async (req: AuthenticatedRe
 // @desc    Get all leave requests (filtered)
 // @route   GET /api/leave-requests
 // @access  Private
-router.get('/', checkPermission('attendance', 'read'), validateQuery(queryLeaveRequestSchema), async (req: AuthenticatedRequest, res) => {
+router.get('/', checkPermission('leave_requests', 'read'), validateQuery(queryLeaveRequestSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const { page = 1, limit = 20, classId, studentId, status, sortBy = 'createdAt', sortOrder = 'desc' } = req.query as any;
 
@@ -127,7 +127,7 @@ router.get('/', checkPermission('attendance', 'read'), validateQuery(queryLeaveR
 // @desc    Get pending leave request count
 // @route   GET /api/leave-requests/pending-count
 // @access  Private
-router.get('/pending-count', checkPermission('attendance', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/pending-count', checkPermission('leave_requests', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = { status: 'pending' };
     Object.assign(filter, getOrgBranchFilter(req));
@@ -148,7 +148,7 @@ router.get('/pending-count', checkPermission('attendance', 'read'), async (req: 
 // @desc    Review (approve/reject) a leave request
 // @route   PUT /api/leave-requests/:id/review
 // @access  Teacher, Branch Admin+
-router.put('/:id/review', checkPermission('attendance', 'update'), validate(reviewLeaveRequestSchema), async (req: AuthenticatedRequest, res) => {
+router.put('/:id/review', checkPermission('leave_requests', 'update'), validate(reviewLeaveRequestSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
     const { status, reviewNote } = req.body;
@@ -208,7 +208,7 @@ router.put('/:id/review', checkPermission('attendance', 'update'), validate(revi
 // @desc    Delete a leave request
 // @route   DELETE /api/leave-requests/:id
 // @access  Private
-router.delete('/:id', checkPermission('attendance', 'delete'), async (req: AuthenticatedRequest, res) => {
+router.delete('/:id', checkPermission('leave_requests', 'delete'), async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
     if (!Types.ObjectId.isValid(id)) {

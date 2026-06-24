@@ -193,8 +193,13 @@ export const netlifyDnsService = {
     return norm.slice(0, norm.length - suffix.length) || null;
   },
 
-  /** The CNAME target value admins/users should point their domains to. */
+  /** The CNAME target value admins/users should point their domains to.
+   * Prefers WEB_SITE_DOMAIN (public Next.js site) over the legacy
+   * NETLIFY_SITE_DOMAIN (admin panel) so connected domains land on the
+   * organization's public landing page, not the admin login page. */
   getCnameTarget(): string {
+    const webSite = (process.env.WEB_SITE_DOMAIN || '').replace(/^https?:\/\//, '').trim();
+    if (webSite) return webSite;
     return (process.env.NETLIFY_SITE_DOMAIN || '').replace(/^https?:\/\//, '').trim();
   },
 
@@ -209,7 +214,7 @@ export const netlifyDnsService = {
       process.env.NETLIFY_TOKEN &&
         process.env.NETLIFY_DNS_ZONE_ID &&
         process.env.DOMAIN_BASE &&
-        process.env.NETLIFY_SITE_DOMAIN,
+        (process.env.WEB_SITE_DOMAIN || process.env.NETLIFY_SITE_DOMAIN),
     );
   },
 };

@@ -24,6 +24,7 @@ import { useDivisionsByClass } from '@/hooks/useDivisions';
 import { useBranches } from '@/hooks/useBranches';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCreateTextbookIndent } from '@/hooks/useTextbookIndents';
+import { useCurrency } from '@/hooks/useCurrency';
 import { CreateTextbookIndentData } from '@/types/textbookIndent';
 
 interface CreateTextbookIndentProps {
@@ -379,7 +380,7 @@ export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookInde
                     <div className="flex-1">
                       <div className="font-medium">{book.title}</div>
                       <div className="text-sm text-gray-600">
-                        {book.bookCode} • {book.subject} • BHD {book.price.toFixed(3)} each
+                        {book.bookCode} • {book.subject} • {formatCurrency(book.price)} each
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -485,17 +486,17 @@ export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookInde
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span>Total Amount:</span>
-                  <span className="font-medium">BHD {totalAmount.toFixed(3)}</span>
+                  <span className="font-medium">{formatCurrency(totalAmount)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Paid Amount:</span>
-                  <span className="font-medium text-green-600">BHD {paidAmountNum.toFixed(3)}</span>
+                  <span className="font-medium text-green-600">{formatCurrency(paidAmountNum)}</span>
                 </div>
                 <Separator />
                 <div className="flex justify-between font-medium">
                   <span>Balance Amount:</span>
                   <span className={balanceAmount > 0 ? 'text-red-600' : 'text-green-600'}>
-                    BHD {balanceAmount.toFixed(3)}
+                    {formatCurrency(balanceAmount)}
                   </span>
                 </div>
               </div>

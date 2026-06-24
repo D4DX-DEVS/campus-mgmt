@@ -6,6 +6,7 @@ import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Users, Eye, CheckCircle2, Clock, Loader2, BookOpen, TrendingUp } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { classesApi, Class } from '@/services/classes';
 import { subjectApi, Subject } from '@/services/subjectService';
@@ -69,7 +70,7 @@ const ProgressDashboard = () => {
       const res = await progressApi.getDashboard(params);
       setDashboard(res.data);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again dashboard', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load the dashboard. Please try again.", variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -87,10 +88,7 @@ const ProgressDashboard = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-xl font-bold">Progress Dashboard</h1>
-          <p className="text-sm text-muted-foreground">Track student engagement and content completion</p>
-        </div>
+        <PageHeader title="Progress Dashboard" subtitle="Track student engagement and content completion" icon={TrendingUp} />
 
         {/* Filters */}
         <div className="flex gap-3 flex-wrap">

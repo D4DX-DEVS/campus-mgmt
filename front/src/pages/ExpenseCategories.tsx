@@ -10,6 +10,7 @@ import { DataTable } from '@/components/ui/data-table';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useExpenseCategories, useCreateExpenseCategory, useUpdateExpenseCategory, useDeleteExpenseCategory } from '@/hooks/useExpenseCategories';
 import { Plus, Search, Edit, Trash2, Tag, Loader2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
@@ -149,11 +150,7 @@ const ExpenseCategories = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Expense Categories</h1>
-            <p className="text-muted-foreground mt-1">Manage expense categories for better financial tracking</p>
-          </div>
+        <PageHeader title="Expense Categories" subtitle="Manage expense categories for better financial tracking" icon={Tag}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
             if (!open) resetForm();
@@ -221,7 +218,7 @@ const ExpenseCategories = () => {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
         <DataTable
           searchPlaceholder="Search by name, code, or description..."

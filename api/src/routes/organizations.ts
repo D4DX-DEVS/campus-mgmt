@@ -1,8 +1,12 @@
 import express, { Response } from 'express';
+import crypto from 'crypto';
 import { Organization } from '../models/Organization';
 import { authenticate, authorize } from '../middleware/auth';
 import { AuthenticatedRequest } from '../types';
 import { ActivityLog } from '../models/ActivityLog';
+import { revalidateWebsite } from '../utils/revalidateWebsite';
+import { encryptSecret } from '../utils/secretVault';
+import { setupGatewayWebhook } from '../services/paymentGateway';
 
 const router = express.Router();
 
@@ -215,7 +219,9 @@ router.put('/:id', authenticate, authorize('platform_admin', 'org_admin'), async
   const { name, code, address, phone, email, website, logo, status, subscriptionPlan, maxBranches,
     taxId, taxLabel, currency, currencySymbol, country, state, city, pincode,
     registrationNumber, footerText,
-    favicon, pageTitle, tagline, sidebarLogo, receiptLogo, primaryColor } = req.body;
+    favicon, pageTitle, tagline, sidebarLogo, receiptLogo, primaryColor,
+    secondaryColor, accentColor, bgColor, textColor, themePreset, fontFamily,
+    metaDescription, ogImage, mapEmbed, socialLinks, websiteEnabled } = req.body;
 
   // Check for duplicate code or email (exclude current)
   if (code || email) {
@@ -242,7 +248,9 @@ router.put('/:id', authenticate, authorize('platform_admin', 'org_admin'), async
   const updateData: any = { name, code, address, phone, email, website, logo,
     taxId, taxLabel, currency, currencySymbol, country, state, city, pincode,
     registrationNumber, footerText,
-    favicon, pageTitle, tagline, sidebarLogo, receiptLogo, primaryColor };
+    favicon, pageTitle, tagline, sidebarLogo, receiptLogo, primaryColor,
+    secondaryColor, accentColor, bgColor, textColor, themePreset, fontFamily,
+    metaDescription, ogImage, mapEmbed, socialLinks, websiteEnabled };
   if (req.user!.role === 'platform_admin') {
     updateData.status = status;
     updateData.subscriptionPlan = subscriptionPlan;
@@ -265,7 +273,184 @@ router.put('/:id', authenticate, authorize('platform_admin', 'org_admin'), async
     organizationId: organization._id
   });
 
+  // Branding/theme changes affect the public site's cached org resolution.
+  revalidateWebsite('org-resolve');
+
   res.json({ success: true, data: updated, message: 'Organization updated successfully' });
+});
+
+// Generate (or rotate) the public website API key for an organization.
+// Used by non-SSR / third-party clients of the public website API.
+router.post('/:id/public-api-key', authenticate, authorize('platform_admin', 'org_admin'), async (req: AuthenticatedRequest, res: Response) => {
+  const organization = await Organization.findById(req.params.id);
+  if (!organization) {
+    res.status(404).json({ success: false, message: 'Organization was not found.' });
+    return;
+  }
+
+  // org_admin can only rotate their own organization's key
+  if (req.user!.role === 'org_admin' && req.user!.organizationId?.toString() !== (organization._id as any).toString()) {
+    res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
+    return;
+  }
+
+  const publicApiKey = `pk_${crypto.randomBytes(24).toString('hex')}`;
+  organization.publicApiKey = publicApiKey;
+  await organization.save();
+
+  await ActivityLog.create({
+    userId: req.user!._id,
+    userName: req.user!.name,
+    userRole: req.user!.role,
+    action: 'update',
+    module: 'organizations',
+    details: `Generated public website API key for: ${organization.name}`,
+    ipAddress: req.ip,
+    organizationId: organization._id
+  });
+
+  res.json({ success: true, data: { publicApiKey }, message: 'Public API key generated successfully' });
+});
+
+// ── Payment gateway (Razorpay / Stripe) settings ─────────────────────────
+
+/** Returns gateway settings with secrets masked (never exposed). */
+router.get('/:id/payment-gateway', authenticate, authorize('platform_admin', 'org_admin'), async (req: AuthenticatedRequest, res: Response) => {
+  const organization = await Organization.findById(req.params.id).select('+paymentGateway.keySecret +paymentGateway.webhookSecret');
+  if (!organization) {
+    res.status(404).json({ success: false, message: 'Organization was not found.' });
+    return;
+  }
+  if (req.user!.role === 'org_admin' && req.user!.organizationId?.toString() !== (organization._id as any).toString()) {
+    res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
+    return;
+  }
+
+  const pg: any = organization.paymentGateway || {};
+  res.json({
+    success: true,
+    data: {
+      provider: pg.provider === 'stripe' ? 'stripe' : 'razorpay',
+      enabled: Boolean(pg.enabled),
+      publicPaymentsEnabled: Boolean(pg.publicPaymentsEnabled),
+      keyId: pg.keyId || '',
+      hasKeySecret: Boolean(pg.keySecret),
+      webhookConfigured: Boolean(pg.webhookConfigured),
+      receiptNotifyEmail: pg.receiptNotifyEmail !== false,
+      receiptNotifyWhatsApp: pg.receiptNotifyWhatsApp !== false,
+      platformKeysAvailable: Boolean(
+        (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) || process.env.STRIPE_SECRET_KEY
+      ),
+      webhookAutoSetupAvailable: Boolean(process.env.PUBLIC_API_URL),
+    },
+  });
+});
+
+/**
+ * Updates gateway settings. Secrets are encrypted at rest and only changed when
+ * a new value is sent. When keys change, the gateway webhook is re-registered
+ * automatically so admins only ever have to paste API keys.
+ */
+router.put('/:id/payment-gateway', authenticate, authorize('platform_admin', 'org_admin'), async (req: AuthenticatedRequest, res: Response) => {
+  const organization = await Organization.findById(req.params.id).select('+paymentGateway.keySecret +paymentGateway.webhookSecret');
+  if (!organization) {
+    res.status(404).json({ success: false, message: 'Organization was not found.' });
+    return;
+  }
+  if (req.user!.role === 'org_admin' && req.user!.organizationId?.toString() !== (organization._id as any).toString()) {
+    res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
+    return;
+  }
+
+  const { provider, enabled, publicPaymentsEnabled, keyId, keySecret, receiptNotifyEmail, receiptNotifyWhatsApp } = req.body;
+  const pg: any = organization.paymentGateway || {};
+  const previousProvider = pg.provider === 'stripe' ? 'stripe' : 'razorpay';
+
+  let credentialsChanged = false;
+  let providerChanged = false;
+  if (provider === 'razorpay' || provider === 'stripe') {
+    if (previousProvider !== provider) {
+      credentialsChanged = true;
+      providerChanged = true;
+    }
+    pg.provider = provider;
+  }
+  if (typeof enabled === 'boolean') pg.enabled = enabled;
+  if (typeof publicPaymentsEnabled === 'boolean') pg.publicPaymentsEnabled = publicPaymentsEnabled;
+  if (typeof receiptNotifyEmail === 'boolean') pg.receiptNotifyEmail = receiptNotifyEmail;
+  if (typeof receiptNotifyWhatsApp === 'boolean') pg.receiptNotifyWhatsApp = receiptNotifyWhatsApp;
+  if (typeof keyId === 'string' && keyId.trim() !== (pg.keyId || '')) {
+    pg.keyId = keyId.trim();
+    credentialsChanged = true;
+  }
+  // Empty string clears the stored secret; undefined leaves it untouched.
+  if (typeof keySecret === 'string') {
+    pg.keySecret = keySecret.trim() ? encryptSecret(keySecret.trim()) : '';
+    credentialsChanged = true;
+  }
+  if (credentialsChanged) {
+    // Old webhook belongs to the previous keys/provider — force re-registration.
+    pg.webhookConfigured = false;
+    if (providerChanged) pg.webhookId = '';
+  }
+
+  organization.paymentGateway = pg;
+  organization.markModified('paymentGateway');
+  await organization.save();
+
+  // Auto-register the webhook whenever payments are enabled but the hook isn't live yet.
+  let webhook: { configured: boolean; message: string } | undefined;
+  if (pg.enabled && !pg.webhookConfigured) {
+    webhook = await setupGatewayWebhook((organization._id as any).toString());
+  }
+
+  await ActivityLog.create({
+    userId: req.user!._id,
+    userName: req.user!.name,
+    userRole: req.user!.role,
+    action: 'update',
+    module: 'organizations',
+    details: `Updated payment gateway settings (${pg.provider}) for: ${organization.name}`,
+    ipAddress: req.ip,
+    organizationId: organization._id
+  });
+
+  const fresh: any = (await Organization.findById(organization._id).select('+paymentGateway.keySecret').lean())?.paymentGateway || {};
+  res.json({
+    success: true,
+    data: {
+      provider: fresh.provider === 'stripe' ? 'stripe' : 'razorpay',
+      enabled: Boolean(fresh.enabled),
+      publicPaymentsEnabled: Boolean(fresh.publicPaymentsEnabled),
+      keyId: fresh.keyId || '',
+      hasKeySecret: Boolean(fresh.keySecret),
+      webhookConfigured: Boolean(fresh.webhookConfigured),
+      receiptNotifyEmail: fresh.receiptNotifyEmail !== false,
+      receiptNotifyWhatsApp: fresh.receiptNotifyWhatsApp !== false,
+      webhook,
+    },
+    message: 'Payment gateway settings updated successfully',
+  });
+});
+
+/** Manually (re)register the gateway webhook. */
+router.post('/:id/payment-gateway/setup-webhook', authenticate, authorize('platform_admin', 'org_admin'), async (req: AuthenticatedRequest, res: Response) => {
+  const organization = await Organization.findById(req.params.id).select('_id name');
+  if (!organization) {
+    res.status(404).json({ success: false, message: 'Organization was not found.' });
+    return;
+  }
+  if (req.user!.role === 'org_admin' && req.user!.organizationId?.toString() !== (organization._id as any).toString()) {
+    res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
+    return;
+  }
+
+  const result = await setupGatewayWebhook((organization._id as any).toString());
+  res.status(result.configured ? 200 : 422).json({
+    success: result.configured,
+    message: result.message,
+    data: { webhookConfigured: result.configured },
+  });
 });
 
 // Delete organization (platform_admin only)

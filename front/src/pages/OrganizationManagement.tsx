@@ -9,7 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useOrganizations, useCreateOrganization, useUpdateOrganization, useDeleteOrganization } from '@/hooks/useOrganizations';
-import { Plus, Search, Edit, Trash2, Building, Phone, Mail, Globe, Loader2, Settings2, Save, RefreshCw, Star, CheckCircle, AlertCircle, Clock, GitBranch, MapPin, Calendar, Palette, Copy, Link } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Building, Phone, Mail, Globe, Loader2, Settings2, Save, RefreshCw, Star, CheckCircle, AlertCircle, Clock, GitBranch, MapPin, Calendar, Palette, Copy, Link, CreditCard } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { Badge } from '@/components/ui/badge';
@@ -18,10 +20,20 @@ import { ExportButton } from '@/components/ui/export-button';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
 import { featureService } from '@/services/featureService';
-import { FeatureKey, FeatureRegistryItem, ALL_FEATURE_KEYS } from '@/types';
+import { FeatureKey, FeatureRegistryItem } from '@/types';
 import { domainService, DomainMapping } from '@/services/domainService';
 import { apiClient } from '@/lib/api';
 import { BrandingDialog } from '@/components/admin/BrandingDialog';
+
+/** Order + labels for grouping the feature toggle list by category. */
+const FEATURE_CATEGORY_ORDER: { key: string; label: string }[] = [
+  { key: 'core', label: 'Core Management' },
+  { key: 'learning', label: 'Teaching & Learning' },
+  { key: 'finance', label: 'Finance & Accounts' },
+  { key: 'operations', label: 'Operations' },
+  { key: 'engagement', label: 'Communication & Engagement' },
+  { key: 'other', label: 'Other' },
+];
 
 const OrganizationManagement = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -54,7 +66,7 @@ const OrganizationManagement = () => {
         setEnabledFeatures(new Set(orgRes.data.data.enabledFeatures));
       }
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again feature settings', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load feature settings. Please try again.", variant: 'destructive' });
     } finally {
       setFeatureLoading(false);
     }
@@ -82,6 +94,84 @@ const OrganizationManagement = () => {
     }
   };
 
+  // ── Payment Gateway Dialog State ──
+  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
+  const [paymentOrg, setPaymentOrg] = useState<any>(null);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [paymentSaving, setPaymentSaving] = useState(false);
+  const [paymentForm, setPaymentForm] = useState({
+    provider: 'razorpay' as 'razorpay' | 'stripe',
+    enabled: false,
+    publicPaymentsEnabled: false,
+    keyId: '',
+    keySecret: '',
+    receiptNotifyEmail: true,
+    receiptNotifyWhatsApp: true,
+  });
+  const [paymentMeta, setPaymentMeta] = useState({
+    hasKeySecret: false,
+    platformKeysAvailable: false,
+    webhookConfigured: false,
+    webhookAutoSetupAvailable: false,
+  });
+
+  const openPaymentDialog = async (org: any) => {
+    setPaymentOrg(org);
+    setPaymentDialogOpen(true);
+    setPaymentLoading(true);
+    try {
+      const res = await apiClient.get(`/organizations/${org._id || org.id}/payment-gateway`);
+      const d = res.data?.data || {};
+      setPaymentForm({
+        provider: d.provider === 'stripe' ? 'stripe' : 'razorpay',
+        enabled: Boolean(d.enabled),
+        publicPaymentsEnabled: Boolean(d.publicPaymentsEnabled),
+        keyId: d.keyId || '',
+        keySecret: '',
+        receiptNotifyEmail: d.receiptNotifyEmail !== false,
+        receiptNotifyWhatsApp: d.receiptNotifyWhatsApp !== false,
+      });
+      setPaymentMeta({
+        hasKeySecret: Boolean(d.hasKeySecret),
+        platformKeysAvailable: Boolean(d.platformKeysAvailable),
+        webhookConfigured: Boolean(d.webhookConfigured),
+        webhookAutoSetupAvailable: Boolean(d.webhookAutoSetupAvailable),
+      });
+    } catch {
+      toast({ title: 'Error', description: "Couldn't load payment settings. Please try again.", variant: 'destructive' });
+    } finally {
+      setPaymentLoading(false);
+    }
+  };
+
+  const savePaymentSettings = async () => {
+    if (!paymentOrg) return;
+    setPaymentSaving(true);
+    try {
+      const body: any = {
+        provider: paymentForm.provider,
+        enabled: paymentForm.enabled,
+        publicPaymentsEnabled: paymentForm.publicPaymentsEnabled,
+        keyId: paymentForm.keyId,
+        receiptNotifyEmail: paymentForm.receiptNotifyEmail,
+        receiptNotifyWhatsApp: paymentForm.receiptNotifyWhatsApp,
+      };
+      // Only send the secret when the admin typed a new one.
+      if (paymentForm.keySecret.trim()) body.keySecret = paymentForm.keySecret.trim();
+      const res = await apiClient.put(`/organizations/${paymentOrg._id || paymentOrg.id}/payment-gateway`, body);
+      const webhook = res.data?.data?.webhook;
+      toast({
+        title: 'Success',
+        description: webhook?.message || 'Payment gateway settings updated',
+      });
+      setPaymentDialogOpen(false);
+    } catch (err: any) {
+      toast({ title: 'Error', description: err.response?.data?.message || 'Something went wrong while saving. Please try again', variant: 'destructive' });
+    } finally {
+      setPaymentSaving(false);
+    }
+  };
+
   // ── Branding Dialog State ──
   const [brandingDialogOpen, setBrandingDialogOpen] = useState(false);
   const [brandingOrg, setBrandingOrg] = useState<any>(null);
@@ -106,7 +196,7 @@ const OrganizationManagement = () => {
       const list = await domainService.getDomains(orgId);
       setDomainList(list);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again domains', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load domains. Please try again.", variant: 'destructive' });
     } finally {
       setDomainLoading(false);
     }
@@ -219,7 +309,7 @@ const OrganizationManagement = () => {
       const res = await apiClient.get<any[]>('/branches', { organizationId: orgId, limit: 100 });
       setBranchList(res.data?.data || []);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again branches', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load branches. Please try again.", variant: 'destructive' });
     } finally {
       setBranchLoading(false);
     }
@@ -270,7 +360,7 @@ const OrganizationManagement = () => {
       resetBranchForm();
       loadBranches(orgId);
     } catch (err: any) {
-      toast({ title: 'Error', description: err.response?.data?.message || 'Something went wrong while saving. Please try again branch', variant: 'destructive' });
+      toast({ title: 'Error', description: err.response?.data?.message || "Couldn't save the branch. Please try again.", variant: 'destructive' });
     } finally {
       setBranchSaving(false);
     }
@@ -307,7 +397,7 @@ const OrganizationManagement = () => {
         setBranchEnabledFeatures(data.branchEnabledFeatures ? new Set(data.branchEnabledFeatures) : new Set(data.orgEnabledFeatures));
       }
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again feature settings', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load feature settings. Please try again.", variant: 'destructive' });
     } finally {
       setBranchFeatureLoading(false);
     }
@@ -425,7 +515,7 @@ const OrganizationManagement = () => {
     } catch (error: any) {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Something went wrong while saving. Please try again organization',
+        description: error.response?.data?.message || "Couldn't save the organization. Please try again.",
         variant: 'destructive',
       });
     }
@@ -472,7 +562,7 @@ const OrganizationManagement = () => {
         } catch (error: any) {
           toast({
             title: 'Error',
-            description: error.response?.data?.message || 'Something went wrong while deleting. Please try again organization',
+            description: error.response?.data?.message || "Couldn't delete the organization. Please try again.",
             variant: 'destructive',
           });
         }
@@ -517,11 +607,7 @@ const OrganizationManagement = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Organization Management</h1>
-            <p className="text-muted-foreground mt-1">Manage organizations and their settings</p>
-          </div>
+        <PageHeader title="Organization Management" subtitle="Manage organizations and their settings" icon={Building}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
             if (!open) resetForm();
@@ -775,42 +861,14 @@ const OrganizationManagement = () => {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
         {/* Stats Cards */}
-        <div className="grid gap-6 md:grid-cols-3">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Total Organizations</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">{organizations.length}</div>
-              <p className="text-xs text-muted-foreground mt-2">
-                {organizations.filter((o: any) => o.status === 'active').length} active
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Active</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-green-600">
-                {organizations.filter((o: any) => o.status === 'active').length}
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Inactive</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-gray-400">
-                {organizations.filter((o: any) => o.status === 'inactive').length}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <StatGrid columns={3}>
+          <StatCard label="Total Organizations" value={organizations.length} icon={Building} tone="blue" sub={`${organizations.filter((o: any) => o.status === 'active').length} active`} />
+          <StatCard label="Active" value={organizations.filter((o: any) => o.status === 'active').length} icon={CheckCircle} tone="green" />
+          <StatCard label="Inactive" value={organizations.filter((o: any) => o.status === 'inactive').length} icon={Clock} tone="gray" />
+        </StatGrid>
 
         <Card>
           <CardHeader>
@@ -934,6 +992,9 @@ const OrganizationManagement = () => {
                               <Button size="sm" variant="outline" title="Feature Settings" onClick={() => openFeatureDialog(org)}>
                                 <Settings2 className="w-4 h-4" />
                               </Button>
+                              <Button size="sm" variant="outline" title="Payment Gateway" onClick={() => openPaymentDialog(org)}>
+                                <CreditCard className="w-4 h-4" />
+                              </Button>
                               <Button size="sm" variant="outline" title="Edit" onClick={() => handleEdit(org)}>
                                 <Edit className="w-4 h-4" />
                               </Button>
@@ -962,6 +1023,137 @@ const OrganizationManagement = () => {
         onSaved={() => {}}
       />
 
+      {/* Payment Gateway Dialog */}
+      <Dialog open={paymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CreditCard className="h-5 w-5" />
+              Payment Gateway — {paymentOrg?.name}
+            </DialogTitle>
+            <p className="text-sm text-muted-foreground">
+              Connect Razorpay or Stripe for fee collection. Keys are stored encrypted and the
+              gateway webhook is configured automatically — just paste your API keys.
+            </p>
+          </DialogHeader>
+          {paymentLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-6 w-6 animate-spin" />
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label>Gateway Provider</Label>
+                <Select
+                  value={paymentForm.provider}
+                  onValueChange={(v) => setPaymentForm((f) => ({ ...f, provider: v as 'razorpay' | 'stripe', keyId: '', keySecret: '' }))}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select provider" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="razorpay">Razorpay</SelectItem>
+                    <SelectItem value="stripe">Stripe</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border p-3">
+                <div>
+                  <p className="text-sm font-medium">Enable Online Payments</p>
+                  <p className="text-xs text-muted-foreground">Allow students to pay fees from the portal</p>
+                </div>
+                <Switch
+                  checked={paymentForm.enabled}
+                  onCheckedChange={(v) => setPaymentForm((f) => ({ ...f, enabled: v }))}
+                />
+              </div>
+              <div className="flex items-center justify-between rounded-lg border p-3">
+                <div>
+                  <p className="text-sm font-medium">Public Website Payments</p>
+                  <p className="text-xs text-muted-foreground">Allow paying via the public website's Pay Fees page</p>
+                </div>
+                <Switch
+                  checked={paymentForm.publicPaymentsEnabled}
+                  disabled={!paymentForm.enabled}
+                  onCheckedChange={(v) => setPaymentForm((f) => ({ ...f, publicPaymentsEnabled: v }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="pg-key-id">
+                  {paymentForm.provider === 'stripe' ? 'Stripe Publishable Key (optional)' : 'Razorpay Key ID'}
+                </Label>
+                <Input
+                  id="pg-key-id"
+                  placeholder={paymentForm.provider === 'stripe' ? 'pk_test_...' : 'rzp_test_...'}
+                  value={paymentForm.keyId}
+                  onChange={(e) => setPaymentForm((f) => ({ ...f, keyId: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="pg-key-secret">
+                  {paymentForm.provider === 'stripe' ? 'Stripe Secret Key' : 'Razorpay Key Secret'}
+                </Label>
+                <Input
+                  id="pg-key-secret"
+                  type="password"
+                  autoComplete="off"
+                  placeholder={paymentMeta.hasKeySecret ? '•••••••• (saved & encrypted — type to replace)' : paymentForm.provider === 'stripe' ? 'sk_test_...' : 'Enter key secret'}
+                  value={paymentForm.keySecret}
+                  onChange={(e) => setPaymentForm((f) => ({ ...f, keySecret: e.target.value }))}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Stored encrypted (AES-256). It can never be viewed again — only replaced.
+                </p>
+              </div>
+              <div className="rounded-lg border p-3 space-y-3">
+                <p className="text-sm font-medium">Receipt Notifications</p>
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-muted-foreground">Send receipt by Email after online payment</p>
+                  <Switch
+                    checked={paymentForm.receiptNotifyEmail}
+                    onCheckedChange={(v) => setPaymentForm((f) => ({ ...f, receiptNotifyEmail: v }))}
+                  />
+                </div>
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-muted-foreground">Send receipt by WhatsApp after online payment</p>
+                  <Switch
+                    checked={paymentForm.receiptNotifyWhatsApp}
+                    onCheckedChange={(v) => setPaymentForm((f) => ({ ...f, receiptNotifyWhatsApp: v }))}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border p-3">
+                <div>
+                  <p className="text-sm font-medium">Gateway Webhook</p>
+                  <p className="text-xs text-muted-foreground">
+                    {paymentMeta.webhookConfigured
+                      ? 'Registered automatically with the gateway'
+                      : paymentMeta.webhookAutoSetupAvailable
+                        ? 'Will be registered automatically on save'
+                        : 'Auto-setup needs PUBLIC_API_URL on the server'}
+                  </p>
+                </div>
+                <Badge variant={paymentMeta.webhookConfigured ? 'default' : 'secondary'}>
+                  {paymentMeta.webhookConfigured ? 'Active' : 'Pending'}
+                </Badge>
+              </div>
+              {paymentMeta.platformKeysAvailable && !paymentForm.keyId && !paymentMeta.hasKeySecret && (
+                <p className="text-xs text-muted-foreground rounded-md bg-muted p-2">
+                  Platform-level gateway keys are configured. Leave the fields empty to use them.
+                </p>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="outline" onClick={() => setPaymentDialogOpen(false)}>Cancel</Button>
+                <Button onClick={savePaymentSettings} disabled={paymentSaving}>
+                  {paymentSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+                  Save Settings
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {/* Feature Settings Dialog */}
       <Dialog open={featureDialogOpen} onOpenChange={setFeatureDialogOpen}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
@@ -983,33 +1175,63 @@ const OrganizationManagement = () => {
               <div className="flex items-center justify-between mb-2">
                 <Badge variant="outline">{enabledFeatures.size}/{featureRegistry.length} enabled</Badge>
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setEnabledFeatures(new Set(ALL_FEATURE_KEYS))}>Enable All</Button>
+                  <Button size="sm" variant="outline" onClick={() => setEnabledFeatures(new Set(featureRegistry.map((f) => f.key)))}>Enable All</Button>
                   <Button size="sm" variant="outline" onClick={() => setEnabledFeatures(new Set())}>Disable All</Button>
                 </div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {featureRegistry.map((feature) => (
-                  <div
-                    key={feature.key}
-                    className={`flex items-start justify-between rounded-lg border p-3 transition-colors ${
-                      enabledFeatures.has(feature.key) ? 'border-primary/30 bg-primary/5' : 'border-border bg-muted/30'
-                    }`}
-                  >
-                    <div className="space-y-0.5 pr-3">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-sm">{feature.label}</span>
-                        <Badge variant={enabledFeatures.has(feature.key) ? 'default' : 'secondary'} className="text-[10px]">
-                          {enabledFeatures.has(feature.key) ? 'ON' : 'OFF'}
-                        </Badge>
+              <div className="space-y-5">
+                {FEATURE_CATEGORY_ORDER.map((cat) => {
+                  const items = featureRegistry.filter((f) => (f.category || 'other') === cat.key);
+                  if (items.length === 0) return null;
+                  const onCount = items.filter((f) => enabledFeatures.has(f.key)).length;
+                  const allOn = onCount === items.length;
+                  const groupKeys = items.map((f) => f.key);
+                  const toggleGroup = () => {
+                    setEnabledFeatures((prev) => {
+                      const next = new Set(prev);
+                      if (allOn) groupKeys.forEach((k) => next.delete(k));
+                      else groupKeys.forEach((k) => next.add(k));
+                      return next;
+                    });
+                  };
+                  return (
+                    <div key={cat.key}>
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{cat.label}</span>
+                          <Badge variant="secondary" className="text-[10px]">{onCount}/{items.length}</Badge>
+                        </div>
+                        <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={toggleGroup}>
+                          {allOn ? 'Disable all' : 'Enable all'}
+                        </Button>
                       </div>
-                      <p className="text-xs text-muted-foreground">{feature.description}</p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {items.map((feature) => (
+                          <div
+                            key={feature.key}
+                            className={`flex items-start justify-between rounded-lg border p-3 transition-colors ${
+                              enabledFeatures.has(feature.key) ? 'border-primary/30 bg-primary/5' : 'border-border bg-muted/30'
+                            }`}
+                          >
+                            <div className="space-y-0.5 pr-3">
+                              <div className="flex items-center gap-2">
+                                <span className="font-medium text-sm">{feature.label}</span>
+                                <Badge variant={enabledFeatures.has(feature.key) ? 'default' : 'secondary'} className="text-[10px]">
+                                  {enabledFeatures.has(feature.key) ? 'ON' : 'OFF'}
+                                </Badge>
+                              </div>
+                              <p className="text-xs text-muted-foreground">{feature.description}</p>
+                            </div>
+                            <Switch
+                              checked={enabledFeatures.has(feature.key)}
+                              onCheckedChange={() => toggleFeature(feature.key)}
+                            />
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                    <Switch
-                      checked={enabledFeatures.has(feature.key)}
-                      onCheckedChange={() => toggleFeature(feature.key)}
-                    />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               <div className="flex justify-end gap-2 mt-4">
                 <Button variant="outline" onClick={() => setFeatureDialogOpen(false)}>Cancel</Button>

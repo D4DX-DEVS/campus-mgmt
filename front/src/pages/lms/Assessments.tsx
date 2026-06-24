@@ -8,9 +8,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import {
   Plus, Search, ClipboardList, Pencil, Trash2, Copy, Globe, Eye,
-  FileQuestion, Timer, Award, BarChart2
+  FileQuestion, Timer, Award, BarChart2, FileText
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { classesApi, Class } from '@/services/classes';
 import { subjectApi, Subject } from '@/services/subjectService';
 import { assessmentApi, LmsAssessment } from '@/services/lmsService';
@@ -140,16 +141,12 @@ const Assessments = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold">Assessments</h1>
-            <p className="text-muted-foreground text-sm mt-1">Create quizzes, assignments, and online exams</p>
-          </div>
+        <PageHeader title="Assessments" subtitle="Create quizzes, assignments, and online exams" icon={FileText}>
           <Button onClick={() => navigate('/lms/assessments/builder')}>
             <Plus className="w-4 h-4 mr-2" />
             Create Assessment
           </Button>
-        </div>
+        </PageHeader>
 
         {/* Filters */}
         <Card>

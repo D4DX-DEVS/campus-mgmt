@@ -10,6 +10,20 @@ const SalaryHistorySchema = new Schema({
   createdAt: { type: Date, default: Date.now }
 }, { _id: false });
 
+const StaffDocumentSchema = new Schema({
+  title: { type: String, required: true, trim: true },
+  type: {
+    type: String,
+    enum: ['id_proof', 'resume', 'certificate', 'contract', 'offer_letter', 'appointment_letter', 'qualification', 'other'],
+    default: 'other'
+  },
+  url: { type: String, required: true, trim: true },
+  fileName: { type: String, trim: true },
+  note: { type: String, trim: true, default: '' },
+  uploadedBy: { type: String, trim: true },
+  uploadedAt: { type: Date, default: Date.now }
+});
+
 const StaffSchema = new Schema<IStaff>({
   employeeId: {
     type: String,
@@ -63,6 +77,7 @@ const StaffSchema = new Schema<IStaff>({
     min: 0
   },
   salaryHistory: [SalaryHistorySchema],
+  documents: [StaffDocumentSchema],
   status: {
     type: String,
     enum: ['active', 'inactive', 'terminated', 'resigned'],

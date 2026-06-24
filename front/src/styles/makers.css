@@ -1,0 +1,21 @@
+/* Maker tools (certificate / ID card / letter / poster / progress report /
+   notice board / photo frame) — fonts + brand theme variables.
+
+   Brand + ink are exposed as "R G B" channels so Tailwind opacity modifiers
+   (e.g. text-ink/60, bg-brand/5) work, and so the brand colour can be driven
+   per-organization at runtime (MakerThemeSync updates --maker-brand*). */
+:root {
+  /* font-family CSS vars consumed by the Tailwind `font-*` families and the
+     inline <style> blocks inside the maker components. */
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-inter: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-cinzel: "Cinzel", Georgia, serif;
+  --font-signature: "Great Vibes", "Segoe Script", cursive;
+
+  /* Default brand palette = Zenithia maroon/gold. MakerThemeSync overrides
+     --maker-brand / --maker-brand-700 from the resolved organization. */
+  --maker-brand: 110 30 60; /* #6E1E3C */
+  --maker-brand-700: 90 24 49; /* #5a1831 */
+  --maker-ink: 28 17 23; /* #1c1117 */
+}

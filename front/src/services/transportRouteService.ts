@@ -19,6 +19,14 @@ export interface Vehicle {
   driverPhone: string;
 }
 
+export interface RouteStop {
+  name: string;
+  lat?: number | null;
+  lng?: number | null;
+  pickupTime?: string;
+  dropTime?: string;
+}
+
 export interface TransportRoute {
   _id: string;
   routeName: string;
@@ -27,6 +35,7 @@ export interface TransportRoute {
   classFees: ClassFee[];
   useDistanceGroups: boolean;
   vehicles: Vehicle[];
+  stops?: RouteStop[];
   status: 'active' | 'inactive';
   branchId: string;
   createdAt: string;
@@ -50,6 +59,7 @@ export interface CreateTransportRouteData {
   classFees?: ClassFee[];
   useDistanceGroups?: boolean;
   vehicles?: Vehicle[];
+  stops?: RouteStop[];
   status?: 'active' | 'inactive';
   branchId?: string;
 }

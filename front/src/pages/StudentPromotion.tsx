@@ -6,8 +6,10 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
+import { StatusChip } from '@/components/common/StatusChip';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Loader2, ArrowUpCircle, ArrowRight, Users } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { academicYearApi, AcademicYear } from '@/services/academicYearService';
 import { classesApi, Class } from '@/services/classes';
@@ -278,7 +280,7 @@ const StudentPromotion = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold tracking-tight">STUDENT PROMOTION</h1>
+        <PageHeader title="Student Promotion" subtitle="Promote students to the next class and academic year" icon={ArrowUpCircle} />
 
         {/* Filters */}
         <Card>
@@ -378,10 +380,10 @@ const StudentPromotion = () => {
                 {toCls?.name || '?'}{toDiv ? ' - ' + toDiv.name : ''}
               </Badge>
               <Badge variant="outline">{students.length} students</Badge>
-              <Badge className="bg-blue-100 text-blue-800">Selected: {selectedCount}</Badge>
-              {promotedCount > 0 && <Badge className="bg-green-100 text-green-800">Promote: {promotedCount}</Badge>}
-              {detainedCount > 0 && <Badge className="bg-red-100 text-red-800">Detained: {detainedCount}</Badge>}
-              {tcCount > 0 && <Badge className="bg-yellow-100 text-yellow-800">TC: {tcCount}</Badge>}
+              <StatusChip status="selected" tone="blue" label={`Selected: ${selectedCount}`} />
+              {promotedCount > 0 && <StatusChip status="promote" tone="green" label={`Promote: ${promotedCount}`} />}
+              {detainedCount > 0 && <StatusChip status="detained" tone="red" label={`Detained: ${detainedCount}`} />}
+              {tcCount > 0 && <StatusChip status="tc" tone="yellow" label={`TC: ${tcCount}`} />}
               <div className="flex-1" />
               <Button onClick={handlePromote} disabled={promoting || !toYear || !toClassId || selectedCount === 0}>
                 {promoting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <ArrowUpCircle className="w-4 h-4 mr-2" />}

@@ -5,7 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useAuth } from '@/contexts/AuthContext';
+import { useFeatureAccess } from '@/contexts/FeatureContext';
 import { useCurrency } from '@/hooks/useCurrency';
 import { userHasAccess } from '@/utils/accessControl';
 import { useDashboardStats, usePlatformDashboard } from '@/hooks/useDashboard';
@@ -13,7 +15,85 @@ import {
   Users, UserCog, DollarSign, TrendingUp, BookOpen, Receipt,
   Search, Clock, Calendar, ArrowRight, Loader2,
   Building2, GitBranch, Shield, Activity, ClipboardList, Megaphone, NotebookPen,
+  LayoutDashboard, GraduationCap, Wallet, BarChart3, CalendarCheck, Wallet2,
+  TrendingDown, type LucideIcon,
 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+
+// ─── SHARED UI HELPERS ──────────────────────────────────────────────
+
+type StatTone = 'primary' | 'secondary' | 'green' | 'orange' | 'blue' | 'purple' | 'red';
+
+const toneClasses: Record<StatTone, { icon: string; bg: string }> = {
+  primary: { icon: 'text-primary', bg: 'bg-primary/10' },
+  secondary: { icon: 'text-secondary', bg: 'bg-secondary/10' },
+  green: { icon: 'text-green-600', bg: 'bg-green-500/10' },
+  orange: { icon: 'text-orange-600', bg: 'bg-orange-500/10' },
+  blue: { icon: 'text-blue-600', bg: 'bg-blue-500/10' },
+  purple: { icon: 'text-purple-600', bg: 'bg-purple-500/10' },
+  red: { icon: 'text-red-600', bg: 'bg-red-500/10' },
+};
+
+const StatCard = ({
+  title,
+  value,
+  sub,
+  icon: Icon,
+  tone = 'primary',
+  onClick,
+}: {
+  title: string;
+  value: string | number;
+  sub?: string;
+  icon: LucideIcon;
+  tone?: StatTone;
+  onClick?: () => void;
+}) => {
+  const t = toneClasses[tone];
+  return (
+    <Card
+      className={`transition-shadow hover:shadow-md ${onClick ? 'cursor-pointer' : ''}`}
+      onClick={onClick}
+    >
+      <CardContent className="p-4 sm:p-5">
+        <div className="flex items-start justify-between">
+          <p className="text-xs font-medium text-muted-foreground">{title}</p>
+          <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${t.bg}`}>
+            <Icon className={`h-4 w-4 ${t.icon}`} />
+          </span>
+        </div>
+        <div className="mt-3 text-2xl font-bold tracking-tight">{value}</div>
+        {sub && <p className="mt-1 text-xs text-muted-foreground line-clamp-1">{sub}</p>}
+      </CardContent>
+    </Card>
+  );
+};
+
+const QuickLink = ({
+  label,
+  icon: Icon,
+  tone = 'primary',
+  onClick,
+}: {
+  label: string;
+  icon: LucideIcon;
+  tone?: StatTone;
+  onClick: () => void;
+}) => {
+  const t = toneClasses[tone];
+  return (
+    <Button
+      variant="outline"
+      className="h-auto flex-col items-start gap-2 p-4 hover:bg-accent"
+      onClick={onClick}
+    >
+      <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${t.bg}`}>
+        <Icon className={`h-4 w-4 ${t.icon}`} />
+      </span>
+      <p className="text-sm font-medium">{label}</p>
+    </Button>
+  );
+};
 
 // ─── PLATFORM ADMIN DASHBOARD ───────────────────────────────────────
 
@@ -84,12 +164,11 @@ const PlatformDashboard = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold">Platform Dashboard</h1>
-          <p className="text-muted-foreground mt-1">
-            Welcome, {user?.name} — Platform Admin Overview
-          </p>
-        </div>
+        <PageHeader
+          title="Platform Dashboard"
+          subtitle={`Welcome, ${user?.name} — Platform Admin Overview`}
+          icon={LayoutDashboard}
+        />
 
         {/* Stats Cards */}
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
@@ -241,8 +320,8 @@ const BranchDashboard = () => {
     { label: 'Divisions', path: '/divisions', icon: Users, description: 'Master Data: Manage class divisions', permission: { module: 'divisions' } },
     { label: 'Departments', path: '/departments', icon: UserCog, description: 'Master Data: Manage departments', permission: { module: 'departments' } },
     { label: 'Text Books', path: '/textbooks', icon: BookOpen, description: 'Master Data: Manage textbook inventory', permission: { module: 'textbooks' } },
-    { label: 'User Access', path: '/user-access', icon: UserCog, description: 'Admin: Manage user permissions', permission: { roles: ['org_admin'] } },
-    { label: 'Branch Management', path: '/branch-management', icon: Users, description: 'Admin: Manage branches', permission: { roles: ['org_admin'] } },
+    { label: 'User Access', path: '/user-access', icon: UserCog, description: 'Admin: Manage user permissions', permission: { roles: ['org_admin' as const] } },
+    { label: 'Branch Management', path: '/branch-management', icon: Users, description: 'Admin: Manage branches', permission: { roles: ['org_admin' as const] } },
   ];
 
   const filteredMenuItems = quickMenuItems
@@ -278,78 +357,97 @@ const BranchDashboard = () => {
 
   const { data: dashboardData, isLoading, error } = useDashboardStats();
   const { formatCurrency } = useCurrency();
+  const { isModuleEnabled } = useFeatureAccess();
+  const d = dashboardData?.data;
 
-  const stats = dashboardData ? [
-    {
-      title: 'Total Students',
-      value: dashboardData.data?.students?.total?.toLocaleString() || '0',
-      icon: Users,
-      trend: `${dashboardData.data?.students?.active || 0} active students`,
-      color: 'text-primary',
-    },
-    {
-      title: 'Total Staff',
-      value: dashboardData.data?.staff?.total?.toLocaleString() || '0',
-      icon: UserCog,
-      trend: `${dashboardData.data?.staff?.active || 0} active staff`,
-      color: 'text-secondary',
-    },
-    {
-      title: 'Fee Collection',
-      value: formatCurrency(dashboardData.data?.fees?.totalCollection || 0),
-      icon: DollarSign,
-      trend: `${formatCurrency(dashboardData.data?.fees?.monthlyCollection || 0)} this month`,
-      color: 'text-green-600',
-    },
-    {
-      title: 'Monthly Expenses',
-      value: formatCurrency(dashboardData.data?.expenses?.monthlyExpenses || 0),
-      icon: Receipt,
-      trend: `${formatCurrency(dashboardData.data?.expenses?.totalExpenses || 0)} total`,
-      color: 'text-orange-600',
-    },
-    {
-      title: 'Text Books',
-      value: dashboardData.data?.textbooks?.totalBooks?.toLocaleString() || '0',
-      icon: BookOpen,
-      trend: `${dashboardData.data?.textbooks?.availableBooks || 0} available`,
-      color: 'text-blue-600',
-    },
-    {
-      title: 'Net Income',
-      value: formatCurrency(
-        (dashboardData.data?.fees?.totalCollection || 0) -
-          (dashboardData.data?.expenses?.totalExpenses || 0)
-      ),
-      icon: TrendingUp,
-      trend: 'Total profit/loss',
-      color: 'text-purple-600',
-    },
-  ] : [];
+  const can = (module: string) =>
+    userHasAccess(user, { module }) && isModuleEnabled(module);
+  const canStudents = can('students');
+  const canStaff = can('staff');
+  const canFees = can('fees');
+  const canExpenses = can('expenses');
+  const canPayroll = can('payroll');
+  const canTextbooks = can('textbooks');
+  const canReports = can('reports');
+
+  const netIncome = (d?.fees?.totalCollection || 0) - (d?.expenses?.totalExpenses || 0);
+
+  // Build the available tabs based on the current user's access.
+  const tabs = [
+    { value: 'overview', label: 'Overview', icon: LayoutDashboard, show: true },
+    { value: 'academics', label: 'Academics', icon: GraduationCap, show: canStudents || canTextbooks },
+    { value: 'finance', label: 'Finance', icon: Wallet, show: canFees || canExpenses },
+    { value: 'people', label: 'People', icon: Users, show: canStaff || canPayroll },
+  ].filter((t) => t.show);
+
+  const [activeTab, setActiveTab] = useState('overview');
+
+  const renderError = () => (
+    <div className="text-center py-12">
+      <p className="text-destructive mb-4">Failed to load dashboard data</p>
+      <Button onClick={() => window.location.reload()}>Retry</Button>
+    </div>
+  );
+
+  const renderLoading = () => (
+    <div className="flex items-center justify-center py-12">
+      <Loader2 className="w-8 h-8 animate-spin" />
+      <span className="ml-2">Loading dashboard data...</span>
+    </div>
+  );
+
+  const recentActivitiesCard = (
+    <Card>
+      <CardHeader><CardTitle className="text-base">Recent Activities</CardTitle></CardHeader>
+      <CardContent>
+        <div className="space-y-3">
+          {d?.recentActivities?.slice(0, 5).map((activity, index) => (
+            <div key={index} className="flex items-start gap-3 pb-3 border-b last:border-b-0">
+              <div className={`w-2 h-2 rounded-full mt-2 ${
+                activity.action === 'CREATE' ? 'bg-primary' :
+                activity.action === 'UPDATE' ? 'bg-secondary' :
+                activity.action === 'DELETE' ? 'bg-destructive' : 'bg-orange-500'
+              }`} />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium truncate">{activity.action} {activity.module}</p>
+                <p className="text-xs text-muted-foreground truncate">{activity.details}</p>
+              </div>
+              <span className="text-xs text-muted-foreground whitespace-nowrap">{new Date(activity.timestamp).toLocaleDateString()}</span>
+            </div>
+          )) || (
+            <div className="text-center py-4"><p className="text-sm text-muted-foreground">No recent activities</p></div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
 
   return (
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold">Dashboard</h1>
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 mt-2">
-              <p className="text-muted-foreground">{getGreeting()}, {user?.name}!</p>
-              <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4" />
-                  <span>{currentTime.toLocaleDateString()} {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4" />
-                  <span>Last login: {formatLastLogin(user?.lastLogin)}</span>
-                </div>
-                <Badge variant="outline" className="text-xs">{user?.role}</Badge>
-              </div>
-            </div>
-          </div>
-          
+          <PageHeader
+            title="Dashboard"
+            icon={LayoutDashboard}
+            subtitle={
+              <span className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                <span>{getGreeting()}, {user?.name}!</span>
+                <span className="flex items-center gap-4 text-sm text-muted-foreground">
+                  <span className="flex items-center gap-2">
+                    <Calendar className="w-4 h-4" />
+                    <span>{currentTime.toLocaleDateString()} {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  </span>
+                  <span className="hidden sm:flex items-center gap-2">
+                    <Clock className="w-4 h-4" />
+                    <span>Last login: {formatLastLogin(user?.lastLogin)}</span>
+                  </span>
+                  <Badge variant="outline" className="text-xs">{user?.role}</Badge>
+                </span>
+              </span>
+            }
+          />
+
           <div className="relative w-full lg:w-80">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
@@ -384,81 +482,132 @@ const BranchDashboard = () => {
           </div>
         </div>
 
-        {isLoading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="w-8 h-8 animate-spin" />
-            <span className="ml-2">Loading dashboard data...</span>
-          </div>
-        ) : error ? (
-          <div className="text-center py-12">
-            <p className="text-destructive mb-4">Failed to load dashboard data</p>
-            <Button onClick={() => window.location.reload()}>Retry</Button>
-          </div>
-        ) : (
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {stats.map((stat) => {
-              const Icon = stat.icon;
-              return (
-                <Card key={stat.title} className="hover:shadow-lg transition-shadow">
-                  <CardHeader className="flex flex-row items-center justify-between pb-2">
-                    <CardTitle className="text-sm font-medium text-muted-foreground">{stat.title}</CardTitle>
-                    <Icon className={`w-5 h-5 ${stat.color}`} />
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-3xl font-bold">{stat.value}</div>
-                    <p className="text-xs text-muted-foreground mt-2">{stat.trend}</p>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-        )}
+        {isLoading ? renderLoading() : error ? renderError() : (
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+            <TabsList className="h-auto flex-wrap justify-start gap-1 bg-muted/60 p-1">
+              {tabs.map((t) => {
+                const Icon = t.icon;
+                return (
+                  <TabsTrigger key={t.value} value={t.value} className="gap-1.5 px-3 py-1.5 text-sm">
+                    <Icon className="h-4 w-4" /> {t.label}
+                  </TabsTrigger>
+                );
+              })}
+            </TabsList>
 
-        <div className="grid gap-6 md:grid-cols-2">
-          <Card>
-            <CardHeader><CardTitle>Recent Activities</CardTitle></CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {dashboardData?.data?.recentActivities?.slice(0, 3).map((activity, index) => (
-                  <div key={index} className="flex items-start gap-3 pb-3 border-b last:border-b-0">
-                    <div className={`w-2 h-2 rounded-full mt-2 ${
-                      activity.action === 'CREATE' ? 'bg-primary' :
-                      activity.action === 'UPDATE' ? 'bg-secondary' :
-                      activity.action === 'DELETE' ? 'bg-destructive' : 'bg-orange-500'
-                    }`} />
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">{activity.action} {activity.module}</p>
-                      <p className="text-xs text-muted-foreground">{activity.details}</p>
-                    </div>
-                    <span className="text-xs text-muted-foreground">{new Date(activity.timestamp).toLocaleDateString()}</span>
-                  </div>
-                )) || (
-                  <div className="text-center py-4"><p className="text-sm text-muted-foreground">No recent activities</p></div>
+            {/* ── Overview ─────────────────────────────── */}
+            <TabsContent value="overview" className="space-y-6">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                {canStudents && (
+                  <StatCard title="Students" value={d?.students?.total?.toLocaleString() || '0'} sub={`${d?.students?.active || 0} active`} icon={Users} tone="primary" onClick={() => navigate('/students')} />
+                )}
+                {canStaff && (
+                  <StatCard title="Staff" value={d?.staff?.total?.toLocaleString() || '0'} sub={`${d?.staff?.active || 0} active`} icon={UserCog} tone="secondary" onClick={() => navigate('/staff')} />
+                )}
+                {canFees && (
+                  <StatCard title="Fee Collection" value={formatCurrency(d?.fees?.totalCollection || 0)} sub={`${formatCurrency(d?.fees?.monthlyCollection || 0)} this month`} icon={DollarSign} tone="green" onClick={() => navigate('/fees')} />
+                )}
+                {canExpenses && (
+                  <StatCard title="Expenses" value={formatCurrency(d?.expenses?.monthlyExpenses || 0)} sub={`${formatCurrency(d?.expenses?.totalExpenses || 0)} total`} icon={Receipt} tone="orange" onClick={() => navigate('/expenses')} />
+                )}
+                {canTextbooks && (
+                  <StatCard title="Text Books" value={d?.textbooks?.totalBooks?.toLocaleString() || '0'} sub={`${d?.textbooks?.availableBooks || 0} available`} icon={BookOpen} tone="blue" onClick={() => navigate('/textbooks')} />
+                )}
+                {(canFees || canExpenses) && (
+                  <StatCard title="Net Income" value={formatCurrency(netIncome)} sub="Total profit / loss" icon={netIncome >= 0 ? TrendingUp : TrendingDown} tone={netIncome >= 0 ? 'purple' : 'red'} />
                 )}
               </div>
-            </CardContent>
-          </Card>
 
-          <Card>
-            <CardHeader><CardTitle>Quick Actions</CardTitle></CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 gap-3">
-                <Button variant="outline" className="p-4 h-auto flex-col items-start gap-2 hover:bg-accent" onClick={() => navigate('/students')}>
-                  <Users className="w-5 h-5 text-primary" /><p className="text-sm font-medium">Add Student</p>
-                </Button>
-                <Button variant="outline" className="p-4 h-auto flex-col items-start gap-2 hover:bg-accent" onClick={() => navigate('/fees')}>
-                  <DollarSign className="w-5 h-5 text-secondary" /><p className="text-sm font-medium">Collect Fee</p>
-                </Button>
-                <Button variant="outline" className="p-4 h-auto flex-col items-start gap-2 hover:bg-accent" onClick={() => navigate('/expenses')}>
-                  <Receipt className="w-5 h-5 text-orange-600" /><p className="text-sm font-medium">Add Expense</p>
-                </Button>
-                <Button variant="outline" className="p-4 h-auto flex-col items-start gap-2 hover:bg-accent" onClick={() => navigate('/reports')}>
-                  <TrendingUp className="w-5 h-5 text-purple-600" /><p className="text-sm font-medium">View Reports</p>
-                </Button>
+              <div className="grid gap-6 lg:grid-cols-2">
+                {recentActivitiesCard}
+                <Card>
+                  <CardHeader><CardTitle className="text-base">Quick Actions</CardTitle></CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      {canStudents && <QuickLink label="Students" icon={Users} tone="primary" onClick={() => navigate('/students')} />}
+                      {canFees && <QuickLink label="Collect Fee" icon={DollarSign} tone="green" onClick={() => navigate('/fees')} />}
+                      {canStaff && <QuickLink label="Staff" icon={UserCog} tone="secondary" onClick={() => navigate('/staff')} />}
+                      {canExpenses && <QuickLink label="Add Expense" icon={Receipt} tone="orange" onClick={() => navigate('/expenses')} />}
+                      {canReports && <QuickLink label="Reports" icon={TrendingUp} tone="purple" onClick={() => navigate('/reports')} />}
+                      <QuickLink label="Attendance" icon={CalendarCheck} tone="blue" onClick={() => navigate('/attendance')} />
+                    </div>
+                  </CardContent>
+                </Card>
               </div>
-            </CardContent>
-          </Card>
-        </div>
+            </TabsContent>
+
+            {/* ── Academics ────────────────────────────── */}
+            <TabsContent value="academics" className="space-y-6">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <StatCard title="Total Students" value={d?.students?.total?.toLocaleString() || '0'} sub="Enrolled students" icon={Users} tone="primary" onClick={() => navigate('/students')} />
+                <StatCard title="Active Students" value={d?.students?.active?.toLocaleString() || '0'} sub="Currently studying" icon={GraduationCap} tone="green" />
+                <StatCard title="Inactive" value={d?.students?.inactive?.toLocaleString() || '0'} sub="Not active" icon={Users} tone="red" />
+                {canTextbooks && (
+                  <StatCard title="Text Books" value={d?.textbooks?.totalBooks?.toLocaleString() || '0'} sub={`${d?.textbooks?.availableBooks || 0} available`} icon={BookOpen} tone="blue" onClick={() => navigate('/textbooks')} />
+                )}
+              </div>
+              <Card>
+                <CardHeader><CardTitle className="text-base">Academic Tools</CardTitle></CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                    <QuickLink label="Students" icon={Users} tone="primary" onClick={() => navigate('/students')} />
+                    <QuickLink label="Classes" icon={GraduationCap} tone="secondary" onClick={() => navigate('/classes')} />
+                    <QuickLink label="Attendance" icon={CalendarCheck} tone="green" onClick={() => navigate('/attendance')} />
+                    <QuickLink label="Exams" icon={ClipboardList} tone="purple" onClick={() => navigate('/exams')} />
+                    <QuickLink label="Progress Card" icon={BarChart3} tone="blue" onClick={() => navigate('/progress-card')} />
+                    {canTextbooks && <QuickLink label="Text Books" icon={BookOpen} tone="orange" onClick={() => navigate('/textbooks')} />}
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* ── Finance ──────────────────────────────── */}
+            <TabsContent value="finance" className="space-y-6">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                {canFees && <StatCard title="Total Collected" value={formatCurrency(d?.fees?.totalCollection || 0)} sub="All time" icon={Wallet} tone="green" onClick={() => navigate('/fees')} />}
+                {canFees && <StatCard title="This Month" value={formatCurrency(d?.fees?.monthlyCollection || 0)} sub="Fee collection" icon={DollarSign} tone="primary" />}
+                {canFees && <StatCard title="This Year" value={formatCurrency(d?.fees?.yearlyCollection || 0)} sub="Fee collection" icon={TrendingUp} tone="secondary" />}
+                {canExpenses && <StatCard title="Total Expenses" value={formatCurrency(d?.expenses?.totalExpenses || 0)} sub="All time" icon={Receipt} tone="orange" onClick={() => navigate('/expenses')} />}
+                {canExpenses && <StatCard title="Monthly Expense" value={formatCurrency(d?.expenses?.monthlyExpenses || 0)} sub="This month" icon={TrendingDown} tone="red" />}
+                <StatCard title="Net Income" value={formatCurrency(netIncome)} sub="Profit / loss" icon={netIncome >= 0 ? TrendingUp : TrendingDown} tone={netIncome >= 0 ? 'purple' : 'red'} />
+              </div>
+              <Card>
+                <CardHeader><CardTitle className="text-base">Finance Tools</CardTitle></CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                    {canFees && <QuickLink label="Fees" icon={DollarSign} tone="green" onClick={() => navigate('/fees')} />}
+                    {canExpenses && <QuickLink label="Expenses" icon={Receipt} tone="orange" onClick={() => navigate('/expenses')} />}
+                    {canPayroll && <QuickLink label="Payroll" icon={Wallet2} tone="secondary" onClick={() => navigate('/payroll')} />}
+                    <QuickLink label="Day Book" icon={BookOpen} tone="primary" onClick={() => navigate('/accounting/daybook')} />
+                    <QuickLink label="Ledger" icon={ClipboardList} tone="blue" onClick={() => navigate('/accounting/ledger')} />
+                    <QuickLink label="Balance Sheet" icon={BarChart3} tone="purple" onClick={() => navigate('/accounting/balance-sheet')} />
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* ── People ───────────────────────────────── */}
+            <TabsContent value="people" className="space-y-6">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {canStaff && <StatCard title="Total Staff" value={d?.staff?.total?.toLocaleString() || '0'} sub="All staff members" icon={UserCog} tone="secondary" onClick={() => navigate('/staff')} />}
+                {canStaff && <StatCard title="Active Staff" value={d?.staff?.active?.toLocaleString() || '0'} sub="Currently working" icon={Users} tone="green" />}
+                {canPayroll && <StatCard title="Monthly Salary" value={formatCurrency(d?.staff?.totalSalary || 0)} sub="Total payroll" icon={Wallet2} tone="orange" onClick={() => navigate('/payroll')} />}
+              </div>
+              <Card>
+                <CardHeader><CardTitle className="text-base">People Tools</CardTitle></CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                    {canStaff && <QuickLink label="Staff" icon={UserCog} tone="secondary" onClick={() => navigate('/staff')} />}
+                    {canPayroll && <QuickLink label="Payroll" icon={Wallet2} tone="orange" onClick={() => navigate('/payroll')} />}
+                    <QuickLink label="Departments" icon={Building2} tone="primary" onClick={() => navigate('/departments')} />
+                    <QuickLink label="Designations" icon={Shield} tone="blue" onClick={() => navigate('/designations')} />
+                    <QuickLink label="Leave Requests" icon={Clock} tone="purple" onClick={() => navigate('/staff-leave-requests')} />
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
+        )}
       </div>
     </AppLayout>
   );
@@ -497,18 +646,19 @@ const TeacherDashboard = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold">Teacher Dashboard</h1>
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 mt-2">
-            <p className="text-muted-foreground">{getGreeting()}, {user?.name}!</p>
-            <div className="flex items-center gap-4 text-sm text-muted-foreground">
-              <div className="flex items-center gap-2">
+        <PageHeader
+          title="Teacher Dashboard"
+          icon={LayoutDashboard}
+          subtitle={
+            <span className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+              <span>{getGreeting()}, {user?.name}!</span>
+              <span className="flex items-center gap-2">
                 <Calendar className="w-4 h-4" />
                 <span>{currentTime.toLocaleDateString()} {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+              </span>
+            </span>
+          }
+        />
 
         <Card>
           <CardHeader>
@@ -575,18 +725,19 @@ const StudentDashboard = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold">Student Dashboard</h1>
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 mt-2">
-            <p className="text-muted-foreground">{getGreeting()}, {user?.name}!</p>
-            <div className="flex items-center gap-4 text-sm text-muted-foreground">
-              <div className="flex items-center gap-2">
+        <PageHeader
+          title="Student Dashboard"
+          icon={LayoutDashboard}
+          subtitle={
+            <span className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+              <span>{getGreeting()}, {user?.name}!</span>
+              <span className="flex items-center gap-2">
                 <Calendar className="w-4 h-4" />
                 <span>{currentTime.toLocaleDateString()} {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+              </span>
+            </span>
+          }
+        />
 
         {/* Quick Actions */}
         <Card>

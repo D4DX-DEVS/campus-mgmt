@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { Loader2, Printer } from 'lucide-react';
+import { Loader2, Printer, CalendarCheck } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { classesApi, Class } from '@/services/classes';
 import { divisionsApi, Division } from '@/services/divisions';
@@ -119,7 +120,7 @@ const AttendanceReport = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold">Attendance Report</h1>
+        <PageHeader title="Attendance Report" subtitle="Monthly attendance summary by class and division" icon={CalendarCheck} />
 
         {/* Filters */}
         <Card>

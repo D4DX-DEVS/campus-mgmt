@@ -19,10 +19,11 @@ router.get(
   '/registry',
   authorize('platform_admin', 'org_admin'),
   async (_req: AuthenticatedRequest, res) => {
-    const registry = Object.values(FEATURE_REGISTRY).map(({ key, label, description, modules }) => ({
+    const registry = Object.values(FEATURE_REGISTRY).map(({ key, label, description, category, modules }) => ({
       key,
       label,
       description,
+      category,
       modules,
     }));
     res.json({ success: true, data: registry });

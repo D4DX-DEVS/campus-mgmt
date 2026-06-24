@@ -64,19 +64,19 @@ api.interceptors.response.use(
 
 // Generic API methods
 export const apiClient = {
-  get: <T>(url: string, params?: any): Promise<AxiosResponse<ApiResponse<T>>> =>
+  get: <T = any>(url: string, params?: any): Promise<AxiosResponse<ApiResponse<T>>> =>
     api.get(url, { params }),
   
-  post: <T>(url: string, data?: any): Promise<AxiosResponse<ApiResponse<T>>> =>
+  post: <T = any>(url: string, data?: any): Promise<AxiosResponse<ApiResponse<T>>> =>
     api.post(url, data),
   
-  put: <T>(url: string, data?: any): Promise<AxiosResponse<ApiResponse<T>>> =>
+  put: <T = any>(url: string, data?: any): Promise<AxiosResponse<ApiResponse<T>>> =>
     api.put(url, data),
 
-  patch: <T>(url: string, data?: any): Promise<AxiosResponse<ApiResponse<T>>> =>
+  patch: <T = any>(url: string, data?: any): Promise<AxiosResponse<ApiResponse<T>>> =>
     api.patch(url, data),
   
-  delete: <T>(url: string): Promise<AxiosResponse<ApiResponse<T>>> =>
+  delete: <T = any>(url: string): Promise<AxiosResponse<ApiResponse<T>>> =>
     api.delete(url),
 };
 

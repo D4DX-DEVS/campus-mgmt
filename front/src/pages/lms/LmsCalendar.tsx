@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Loader2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { classesApi, Class } from '@/services/classes';
 import { contentAssignmentApi, ClassContentAssignment } from '@/services/lmsService';
@@ -49,7 +50,7 @@ const LmsCalendar = () => {
       const res = await contentAssignmentApi.getCalendar(params);
       setAssignments(res.data || []);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again calendar', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load the calendar. Please try again.", variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -120,17 +121,13 @@ const LmsCalendar = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-4">
+      <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold">LMS Calendar</h1>
-            <p className="text-sm text-muted-foreground">View scheduled content and assessments</p>
-          </div>
+        <PageHeader title="LMS Calendar" subtitle="View scheduled content and assessments" icon={CalendarIcon}>
           <Button variant="outline" onClick={() => navigate('/lms/schedule')}>
             Back to Schedule
           </Button>
-        </div>
+        </PageHeader>
 
         {/* Controls */}
         <div className="flex items-center justify-between">

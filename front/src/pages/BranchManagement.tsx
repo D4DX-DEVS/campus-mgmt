@@ -13,6 +13,8 @@ import { useOrganizations } from '@/hooks/useOrganizations';
 import { useUsers } from '@/hooks/useUsers';
 import { Branch, FeatureKey, FeatureRegistryItem } from '@/types';
 import { Plus, Search, Edit, Trash2, Building, MapPin, Phone, Mail, User as UserIcon, Calendar, Loader2, Settings2, Save, Lock } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { Badge } from '@/components/ui/badge';
@@ -62,7 +64,7 @@ const BranchManagement = () => {
         );
       }
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again feature settings', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load feature settings. Please try again.", variant: 'destructive' });
     } finally {
       setFeatureLoading(false);
     }
@@ -201,7 +203,7 @@ const BranchManagement = () => {
     } catch (error: any) {
       toast({ 
         title: 'Error', 
-        description: error.response?.data?.message || 'Something went wrong while saving. Please try again branch',
+        description: error.response?.data?.message || "Couldn't save the branch. Please try again.",
         variant: 'destructive'
       });
     }
@@ -264,7 +266,7 @@ const BranchManagement = () => {
         } catch (error: any) {
           toast({ 
             title: 'Error', 
-            description: error.response?.data?.message || 'Something went wrong while deleting. Please try again branch',
+            description: error.response?.data?.message || "Couldn't delete the branch. Please try again.",
             variant: 'destructive'
           });
         }
@@ -321,11 +323,7 @@ const BranchManagement = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Branch Management</h1>
-            <p className="text-muted-foreground mt-1">Manage multiple school branches</p>
-          </div>
+        <PageHeader title="Branch Management" subtitle="Manage multiple school branches" icon={Building}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
             if (!open) resetForm();
@@ -595,61 +593,41 @@ const BranchManagement = () => {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
         {/* Stats Cards */}
-        <div className="grid gap-6 md:grid-cols-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Total Branches</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">{branches.length}</div>
-              <p className="text-xs text-muted-foreground mt-2">
-                {branches.filter((b: any) => b.status === 'active').length} active
-              </p>
-            </CardContent>
-          </Card>
-          
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Total Users</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">
-                {users.filter((u: any) => u.branchId).length}
-              </div>
-              <p className="text-xs text-muted-foreground mt-2">Across all branches</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Branch Admins</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">
-                {users.filter((u: any) => u.role === 'branch_admin').length}
-              </div>
-              <p className="text-xs text-muted-foreground mt-2">Managing branches</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Newest Branch</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-lg font-bold">
-                {branches.length > 0 
-                  ? branches.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0].name
-                  : 'None'
-                }
-              </div>
-              <p className="text-xs text-muted-foreground mt-2">Latest addition</p>
-            </CardContent>
-          </Card>
-        </div>
+        <StatGrid columns={4}>
+          <StatCard
+            label="Total Branches"
+            value={branches.length}
+            icon={Building}
+            tone="blue"
+            sub={`${branches.filter((b: any) => b.status === 'active').length} active`}
+          />
+          <StatCard
+            label="Total Users"
+            value={users.filter((u: any) => u.branchId).length}
+            icon={UserIcon}
+            tone="purple"
+            sub="Across all branches"
+          />
+          <StatCard
+            label="Branch Admins"
+            value={users.filter((u: any) => u.role === 'branch_admin').length}
+            icon={UserIcon}
+            tone="green"
+            sub="Managing branches"
+          />
+          <StatCard
+            label="Newest Branch"
+            value={branches.length > 0
+              ? branches.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0].name
+              : 'None'}
+            icon={Calendar}
+            tone="orange"
+            sub="Latest addition"
+          />
+        </StatGrid>
 
         <Card>
           <CardHeader>

@@ -38,7 +38,7 @@ const queryIncomeCategoriesSchema = Joi.object({
 // @desc    Get all income categories
 // @route   GET /api/income-categories
 // @access  Private
-router.get('/', checkPermission('fees', 'read'), validateQuery(queryIncomeCategoriesSchema), async (req: AuthenticatedRequest, res) => {
+router.get('/', checkPermission('income', 'read'), validateQuery(queryIncomeCategoriesSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const {
       page = 1,
@@ -104,7 +104,7 @@ router.get('/', checkPermission('fees', 'read'), validateQuery(queryIncomeCatego
 // @desc    Create new income category
 // @route   POST /api/income-categories
 // @access  Private
-router.post('/', checkPermission('fees', 'create'), validate(createIncomeCategorySchema), async (req: AuthenticatedRequest, res) => {
+router.post('/', checkPermission('income', 'create'), validate(createIncomeCategorySchema), async (req: AuthenticatedRequest, res) => {
   try {
     const orgBranch = getOrgBranchForCreate(req);
 
@@ -179,7 +179,7 @@ router.post('/', checkPermission('fees', 'create'), validate(createIncomeCategor
 // @desc    Update income category
 // @route   PUT /api/income-categories/:id
 // @access  Private
-router.put('/:id', checkPermission('fees', 'update'), validate(updateIncomeCategorySchema), async (req: AuthenticatedRequest, res) => {
+router.put('/:id', checkPermission('income', 'update'), validate(updateIncomeCategorySchema), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = { _id: req.params.id };
 
@@ -232,7 +232,7 @@ router.put('/:id', checkPermission('fees', 'update'), validate(updateIncomeCateg
 // @desc    Delete income category
 // @route   DELETE /api/income-categories/:id
 // @access  Private
-router.delete('/:id', checkPermission('fees', 'delete'), async (req: AuthenticatedRequest, res) => {
+router.delete('/:id', checkPermission('income', 'delete'), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = { _id: req.params.id };
 

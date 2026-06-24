@@ -3,13 +3,21 @@ import { Types } from 'mongoose';
 import Joi from 'joi';
 import { StaffLeaveRequest } from '../models/StaffLeaveRequest';
 import { Staff } from '../models/Staff';
-import { authenticate, authorize } from '../middleware/auth';
+import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 
 const router = express.Router();
 router.use(authenticate);
+
+// Admins — or staff users granted manage rights on the `staff` module
+// (e.g. the HR Manager role) — may review and see everyone's leave.
+const canManageStaffLeave = (req: AuthenticatedRequest): boolean =>
+  ['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role) ||
+  (req.user!.permissions || []).some(
+    (p: any) => p.module === 'staff' && p.actions?.includes('update')
+  );
 
 const createSchema = Joi.object({
   staffId: Joi.string().optional().allow('', null),
@@ -45,7 +53,7 @@ router.post('/', validate(createSchema), async (req: AuthenticatedRequest, res) 
 
     const { staffId, leaveType, fromDate, toDate, reason } = req.body;
     const orgBranch = getOrgBranchForCreate(req);
-    const isAdmin = ['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role);
+    const isAdmin = canManageStaffLeave(req);
 
     let userId: Types.ObjectId;
     let userName: string;
@@ -100,8 +108,8 @@ router.get('/', validateQuery(querySchema), async (req: AuthenticatedRequest, re
     const filter: any = {};
     Object.assign(filter, getOrgBranchFilter(req));
 
-    // Non-admin users can only see their own requests
-    if (!['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role)) {
+    // Non-managers can only see their own requests
+    if (!canManageStaffLeave(req)) {
       filter.userId = new Types.ObjectId(req.user!._id);
     } else if (userId) {
       filter.userId = new Types.ObjectId(userId);
@@ -134,8 +142,8 @@ router.get('/', validateQuery(querySchema), async (req: AuthenticatedRequest, re
 
 // @desc    Get pending staff leave count (for admin dashboard)
 // @route   GET /api/staff-leave-requests/pending-count
-// @access  Admin only
-router.get('/pending-count', authorize('platform_admin', 'org_admin', 'branch_admin'), async (req: AuthenticatedRequest, res) => {
+// @access  Admin or staff-leave manager (staff:update)
+router.get('/pending-count', checkPermission('staff', 'update'), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = { status: 'pending' };
     Object.assign(filter, getOrgBranchFilter(req));
@@ -148,8 +156,8 @@ router.get('/pending-count', authorize('platform_admin', 'org_admin', 'branch_ad
 
 // @desc    Review (approve/reject) a staff leave request
 // @route   PUT /api/staff-leave-requests/:id/review
-// @access  Branch Admin+
-router.put('/:id/review', authorize('platform_admin', 'org_admin', 'branch_admin'), validate(reviewSchema), async (req: AuthenticatedRequest, res) => {
+// @access  Admin or staff-leave manager (staff:update)
+router.put('/:id/review', checkPermission('staff', 'update'), validate(reviewSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
     if (!Types.ObjectId.isValid(id)) {
@@ -192,7 +200,7 @@ router.delete('/:id', async (req: AuthenticatedRequest, res) => {
       return res.status(404).json({ success: false, message: 'Not found' });
     }
 
-    const isAdmin = ['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role);
+    const isAdmin = canManageStaffLeave(req);
     const isOwner = leave.userId.toString() === req.user!._id.toString();
 
     if (!isAdmin && !isOwner) {

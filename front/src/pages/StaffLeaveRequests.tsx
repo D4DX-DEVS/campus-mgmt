@@ -17,6 +17,7 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 import { Loader2, Plus, CheckCircle, XCircle, Clock, Trash2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranchContext } from '@/contexts/BranchContext';
@@ -172,17 +173,15 @@ const StaffLeaveRequests = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold">{isAdmin ? 'Staff Leave Requests' : 'My Leave Requests'}</h1>
-            <p className="text-muted-foreground text-sm">
-              {isAdmin ? 'Manage staff and teacher leave requests' : 'Submit and track your leave requests'}
-            </p>
-          </div>
+        <PageHeader
+          title={isAdmin ? 'Staff Leave Requests' : 'My Leave Requests'}
+          subtitle={isAdmin ? 'Manage staff and teacher leave requests' : 'Submit and track your leave requests'}
+          icon={Clock}
+        >
           <Button onClick={() => { resetCreateForm(); setCreateOpen(true); }}>
             <Plus className="w-4 h-4 mr-2" />{isAdmin ? 'Create Leave Request' : 'Apply for Leave'}
           </Button>
-        </div>
+        </PageHeader>
 
         {/* Filters */}
         <div className="flex gap-3 items-center">

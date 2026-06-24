@@ -7,7 +7,9 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { useCurrency } from '@/hooks/useCurrency';
 import { useBalanceSheet } from '@/hooks/useAccounting';
 import { Download, Printer, TrendingUp, TrendingDown, Scale } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { exportToCSV, exportToExcel } from '@/utils/exportUtils';
+import { openPrintWindow, escapeHtml } from '@/utils/print';
 import { format } from 'date-fns';
 
 export const BalanceSheet = () => {
@@ -78,126 +80,68 @@ export const BalanceSheet = () => {
   const handlePrint = () => {
     if (!data) return;
 
-    const printWindow = window.open('', '_blank', 'width=800,height=600');
-    if (!printWindow) return;
-
-    const printContent = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Balance Sheet</title>
-          <style>
-            body { font-family: Arial, sans-serif; padding: 20px; }
-            .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #333; padding-bottom: 10px; }
-            .header h1 { margin: 0; font-size: 24px; }
-            .header p { margin: 5px 0; color: #666; }
-            .section { margin: 30px 0; }
-            .section h2 { font-size: 18px; margin-bottom: 15px; color: #333; border-bottom: 2px solid #666; padding-bottom: 5px; }
-            .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; }
-            .row.total { border-top: 2px solid #333; border-bottom: 2px solid #333; font-weight: bold; font-size: 16px; margin-top: 10px; }
-            .row label { color: #666; }
-            .row value { font-weight: 600; }
-            .balanced { text-align: center; padding: 20px; background: #d4edda; color: #155724; border-radius: 8px; margin-top: 30px; font-size: 16px; font-weight: bold; }
-            .unbalanced { text-align: center; padding: 20px; background: #f8d7da; color: #721c24; border-radius: 8px; margin-top: 30px; font-size: 16px; font-weight: bold; }
-            .footer { margin-top: 30px; text-align: center; font-size: 11px; color: #666; border-top: 1px solid #ddd; padding-top: 10px; }
-            @media print { body { padding: 10px; } .no-print { display: none; } }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <h1>Balance Sheet</h1>
-            <p>As of ${format(new Date(asOfDate), 'dd MMMM yyyy')}</p>
-          </div>
-
-          <div class="section">
-            <h2>Assets</h2>
-            <div class="row">
-              <label>Cash and Bank</label>
-              <value>${formatCurrency(data.assets.cashAndBank)}</value>
-            </div>
-            <div class="row">
-              <label>Accounts Receivable</label>
-              <value>${formatCurrency(data.assets.accountsReceivable)}</value>
-            </div>
-            <div class="row total">
-              <label>Total Assets</label>
-              <value>${formatCurrency(data.assets.totalAssets)}</value>
-            </div>
-          </div>
-
-          <div class="section">
-            <h2>Liabilities</h2>
-            <div class="row">
-              <label>Accounts Payable</label>
-              <value>${formatCurrency(data.liabilities.accountsPayable)}</value>
-            </div>
-            <div class="row total">
-              <label>Total Liabilities</label>
-              <value>${formatCurrency(data.liabilities.totalLiabilities)}</value>
-            </div>
-          </div>
-
-          <div class="section">
-            <h2>Equity</h2>
-            <div class="row">
-              <label>Retained Earnings</label>
-              <value>${formatCurrency(data.equity.retainedEarnings)}</value>
-            </div>
-            <div class="row total">
-              <label>Total Equity</label>
-              <value>${formatCurrency(data.equity.totalEquity)}</value>
-            </div>
-          </div>
-
-          <div class="${data.isBalanced ? 'balanced' : 'unbalanced'}">
-            ${
-              data.isBalanced
-                ? '✓ Balance Sheet is Balanced'
-                : '⚠ Balance Sheet is NOT Balanced - Please review'
-            }
-          </div>
-
-          <div class="footer">
-            <p>Generated on ${format(new Date(), 'dd MMM yyyy HH:mm')}</p>
-          </div>
-
-          <div class="no-print" style="text-align: center; margin-top: 20px;">
-            <button onclick="window.print()" style="padding: 10px 20px; font-size: 14px; cursor: pointer;">
-              Print Report
-            </button>
-          </div>
-        </body>
-      </html>
+    const row = (label: string, value: number, total = false) => `
+      <div class="row${total ? ' total' : ''}">
+        <label>${escapeHtml(label)}</label>
+        <value>${escapeHtml(formatCurrency(value))}</value>
+      </div>
     `;
 
-    printWindow.document.write(printContent);
-    printWindow.document.close();
+    openPrintWindow({
+      title: 'Balance Sheet',
+      subtitleLines: [`As of ${format(new Date(asOfDate), 'dd MMMM yyyy')}`],
+      extraCss: `
+        .section { margin: 30px 0; }
+        .section h2 { font-size: 18px; margin-bottom: 15px; color: #333; border-bottom: 2px solid #666; padding-bottom: 5px; }
+        .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; }
+        .row.total { border-top: 2px solid #333; border-bottom: 2px solid #333; font-weight: bold; font-size: 16px; margin-top: 10px; }
+        .row label { color: #666; }
+        .row value { font-weight: 600; }
+        .balanced { text-align: center; padding: 20px; background: #d4edda; color: #155724; border-radius: 8px; margin-top: 30px; font-size: 16px; font-weight: bold; }
+        .unbalanced { text-align: center; padding: 20px; background: #f8d7da; color: #721c24; border-radius: 8px; margin-top: 30px; font-size: 16px; font-weight: bold; }
+      `,
+      bodyHtml: `
+        <div class="section">
+          <h2>Assets</h2>
+          ${row('Cash and Bank', data.assets.cashAndBank)}
+          ${row('Accounts Receivable', data.assets.accountsReceivable)}
+          ${row('Total Assets', data.assets.totalAssets, true)}
+        </div>
+        <div class="section">
+          <h2>Liabilities</h2>
+          ${row('Accounts Payable', data.liabilities.accountsPayable)}
+          ${row('Total Liabilities', data.liabilities.totalLiabilities, true)}
+        </div>
+        <div class="section">
+          <h2>Equity</h2>
+          ${row('Retained Earnings', data.equity.retainedEarnings)}
+          ${row('Total Equity', data.equity.totalEquity, true)}
+        </div>
+        <div class="${data.isBalanced ? 'balanced' : 'unbalanced'}">
+          ${data.isBalanced ? '✓ Balance Sheet is Balanced' : '⚠ Balance Sheet is NOT Balanced - Please review'}
+        </div>
+      `,
+    });
   };
 
   return (
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Balance Sheet</h1>
-            <p className="text-muted-foreground">Financial position statement</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={handlePrint} disabled={!data}>
-              <Printer className="w-4 h-4 mr-2" />
-              Print
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!data}>
-              <Download className="w-4 h-4 mr-2" />
-              CSV
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={!data}>
-              <Download className="w-4 h-4 mr-2" />
-              Excel
-            </Button>
-          </div>
-        </div>
+        <PageHeader title="Balance Sheet" subtitle="Financial position statement" icon={Scale}>
+          <Button variant="outline" size="sm" onClick={handlePrint} disabled={!data}>
+            <Printer className="w-4 h-4 mr-2" />
+            Print
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!data}>
+            <Download className="w-4 h-4 mr-2" />
+            CSV
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={!data}>
+            <Download className="w-4 h-4 mr-2" />
+            Excel
+          </Button>
+        </PageHeader>
 
         {/* Date Filter */}
         <Card>

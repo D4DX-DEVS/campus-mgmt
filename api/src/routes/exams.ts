@@ -44,7 +44,7 @@ const querySchema = Joi.object({
 });
 
 // GET /api/exams
-router.get('/', checkPermission('classes', 'read'), validateQuery(querySchema), async (req: AuthenticatedRequest, res) => {
+router.get('/', checkPermission('exams', 'read'), validateQuery(querySchema), async (req: AuthenticatedRequest, res) => {
   const { page = 1, limit = 20, search = '', academicYear = '', examType = '', status = '', sortBy = 'createdAt', sortOrder = 'desc' } = req.query as QueryParams;
   const filter: any = {};
   Object.assign(filter, getOrgBranchFilter(req));
@@ -71,7 +71,7 @@ router.get('/', checkPermission('classes', 'read'), validateQuery(querySchema), 
 });
 
 // GET /api/exams/:id
-router.get('/:id', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/:id', checkPermission('exams', 'read'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
@@ -81,7 +81,7 @@ router.get('/:id', checkPermission('classes', 'read'), async (req: Authenticated
 });
 
 // POST /api/exams
-router.post('/', checkPermission('classes', 'create'), validate(createSchema), async (req: AuthenticatedRequest, res) => {
+router.post('/', checkPermission('exams', 'create'), validate(createSchema), async (req: AuthenticatedRequest, res) => {
   const orgBranch = getOrgBranchForCreate(req);
   const exam = await Exam.create({ ...req.body, ...orgBranch });
 
@@ -99,7 +99,7 @@ router.post('/', checkPermission('classes', 'create'), validate(createSchema), a
 });
 
 // PUT /api/exams/:id
-router.put('/:id', checkPermission('classes', 'update'), validate(updateSchema), async (req: AuthenticatedRequest, res) => {
+router.put('/:id', checkPermission('exams', 'update'), validate(updateSchema), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
@@ -109,7 +109,7 @@ router.put('/:id', checkPermission('classes', 'update'), validate(updateSchema),
 });
 
 // DELETE /api/exams/:id
-router.delete('/:id', checkPermission('classes', 'delete'), async (req: AuthenticatedRequest, res) => {
+router.delete('/:id', checkPermission('exams', 'delete'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));

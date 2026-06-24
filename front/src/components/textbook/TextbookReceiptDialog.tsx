@@ -17,6 +17,7 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { TextbookIndentReceipt } from '@/types/textbookIndent';
+import { useCurrency } from '@/hooks/useCurrency';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -32,6 +33,7 @@ export const TextbookReceiptDialog = ({
   receiptData 
 }: TextbookReceiptDialogProps) => {
   const [isPrinting, setIsPrinting] = useState(false);
+  const { formatCurrency } = useCurrency();
 
   if (!receiptData) return null;
 
@@ -256,17 +258,17 @@ export const TextbookReceiptDialog = ({
                   <td>${item.subject}</td>
                   <td>${item.quantity}</td>
                   ${receiptData.status !== 'pending' ? `<td>${item.returnedQuantity || 0}</td>` : ''}
-                  <td>BHD ${item.price.toFixed(3)}</td>
-                  <td>BHD ${item.total.toFixed(3)}</td>
+                  <td>${formatCurrency(item.price)}</td>
+                  <td>${formatCurrency(item.total)}</td>
                 </tr>
               `).join('')}
             </tbody>
           </table>
 
             <div class="totals">
-              <p><strong>Total Amount: BHD ${receiptData.totalAmount.toFixed(3)}</strong></p>
-              <p><strong>Paid Amount: BHD ${receiptData.paidAmount.toFixed(3)}</strong></p>
-              <p><strong>Balance Amount: BHD ${receiptData.balanceAmount.toFixed(3)}</strong></p>
+              <p><strong>Total Amount: ${formatCurrency(receiptData.totalAmount)}</strong></p>
+              <p><strong>Paid Amount: ${formatCurrency(receiptData.paidAmount)}</strong></p>
+              <p><strong>Balance Amount: ${formatCurrency(receiptData.balanceAmount)}</strong></p>
               <p><strong>Payment Method:</strong> ${receiptData.paymentMethod.toUpperCase()}</p>
             </div>
 
@@ -440,8 +442,8 @@ export const TextbookReceiptDialog = ({
                         {receiptData.status !== 'pending' && (
                           <td className="p-2 text-center">{item.returnedQuantity || 0}</td>
                         )}
-                        <td className="p-2 text-right">BHD {item.price.toFixed(3)}</td>
-                        <td className="p-2 text-right">BHD {item.total.toFixed(3)}</td>
+                        <td className="p-2 text-right">{formatCurrency(item.price)}</td>
+                        <td className="p-2 text-right">{formatCurrency(item.total)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -462,17 +464,17 @@ export const TextbookReceiptDialog = ({
               <div className="space-y-2">
                 <div className="flex justify-between">
                   <span>Total Amount:</span>
-                  <span className="font-semibold">BHD {receiptData.totalAmount.toFixed(3)}</span>
+                  <span className="font-semibold">{formatCurrency(receiptData.totalAmount)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Paid Amount:</span>
-                  <span className="font-semibold text-green-600">BHD {receiptData.paidAmount.toFixed(3)}</span>
+                  <span className="font-semibold text-green-600">{formatCurrency(receiptData.paidAmount)}</span>
                 </div>
                 <Separator />
                 <div className="flex justify-between text-lg">
                   <span>Balance Amount:</span>
                   <span className={`font-bold ${receiptData.balanceAmount > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                    BHD {receiptData.balanceAmount.toFixed(3)}
+                    {formatCurrency(receiptData.balanceAmount)}
                   </span>
                 </div>
                 <div className="flex justify-between">

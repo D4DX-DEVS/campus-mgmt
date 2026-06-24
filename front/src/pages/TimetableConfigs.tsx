@@ -24,7 +24,8 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
-import { Plus, Pencil, Trash2, Clock, Search } from 'lucide-react';
+import { Plus, Pencil, Trash2, Clock, Search, Loader2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { ConfigEditor } from '@/components/timetable/ConfigEditor';
 import {
   useTimetableConfigs,
@@ -130,16 +131,12 @@ export default function TimetableConfigs() {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Timetable Configs</h1>
-            <p className="text-muted-foreground">Define period structures, working days, and time slots</p>
-          </div>
+        <PageHeader title="Timetable Configs" subtitle="Define period structures, working days, and time slots" icon={Clock}>
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4 mr-2" />
             New Config
           </Button>
-        </div>
+        </PageHeader>
 
         {/* Filters */}
         <div className="flex items-center gap-4">
@@ -169,7 +166,7 @@ export default function TimetableConfigs() {
 
         {/* Config List */}
         {isLoading ? (
-          <div className="text-center py-8 text-muted-foreground">Loading...</div>
+          <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
         ) : configs.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
             <Clock className="mx-auto h-12 w-12 mb-4 opacity-30" />

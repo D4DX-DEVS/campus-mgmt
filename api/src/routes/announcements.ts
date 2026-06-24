@@ -46,16 +46,18 @@ function toOidArray(arr?: string[]): Types.ObjectId[] {
 router.post('/', validate(createSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const role = req.user!.role;
-    if (!['platform_admin', 'org_admin', 'branch_admin', 'teacher'].includes(role)) {
+    const canPost =
+      ['platform_admin', 'org_admin', 'branch_admin', 'teacher'].includes(role) ||
+      (req.user!.permissions || []).some(
+        (p: any) => p.module === 'communication' && p.actions?.includes('create')
+      );
+    if (!canPost) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
     const { targetScope } = req.body;
-    if (role === 'teacher' && targetScope === 'organization') {
-      return res.status(403).json({ success: false, message: 'Teachers cannot send organization-wide announcements' });
-    }
-    if (role === 'branch_admin' && targetScope === 'organization') {
-      return res.status(403).json({ success: false, message: 'Branch admins cannot send organization-wide announcements' });
+    if (targetScope === 'organization' && !['platform_admin', 'org_admin'].includes(role)) {
+      return res.status(403).json({ success: false, message: 'Only organization admins can send organization-wide announcements' });
     }
 
     const orgBranch = getOrgBranchForCreate(req);
