@@ -43,7 +43,7 @@ export interface FeePaymentRecord {
   paymentDate: string;
   paymentMethod: string;
   status: string;
-  feeItems?: { title: string; feeType: string; amount: number }[];
+  feeItems?: { feeStructureId?: string; title: string; feeType: string; amount: number }[];
 }
 
 export interface MyFeesData {
@@ -76,4 +76,25 @@ export const studentPortalApi = {
 
   getMyFees: () =>
     api.get<{ success: boolean; data: MyFeesData }>('/student-portal/my-fees').then(r => r.data),
+
+  getMyBooks: () =>
+    api.get<{ success: boolean; data: MyBooksData }>('/student-portal/my-books').then(r => r.data),
 };
+
+export interface MyBookIssue {
+  _id: string;
+  bookTitle: string;
+  bookAuthor?: string;
+  isbn?: string;
+  issueDate: string;
+  dueDate: string;
+  returnDate?: string | null;
+  status: 'issued' | 'returned' | 'lost';
+  returnCondition?: 'good' | 'damaged' | 'lost' | null;
+  fine: number;
+}
+
+export interface MyBooksData {
+  issues: MyBookIssue[];
+  summary: { total: number; issued: number; returned: number; overdue: number };
+}

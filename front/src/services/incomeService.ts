@@ -49,6 +49,11 @@ export const incomeService = {
     return response.data;
   },
 
+  getReceiptData: async (id: string) => {
+    const response = await apiClient.get(`/income/${id}/receipt-data`);
+    return response.data;
+  },
+
   getIncomeStats: async () => {
     const response = await apiClient.get('/income/stats/overview');
     return response.data;

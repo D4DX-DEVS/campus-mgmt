@@ -31,7 +31,9 @@ import {
 import { useCurrency } from '@/hooks/useCurrency';
 import { useLedger, useAccountTransactions } from '@/hooks/useAccounting';
 import { Download, Printer, BookOpen, TrendingUp, TrendingDown, Wallet, Building2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
+import { openPrintWindow, escapeHtml } from '@/utils/print';
 import { format } from 'date-fns';
 import type { LedgerAccount } from '@/services/accountingService';
 
@@ -106,163 +108,86 @@ export const Ledger = () => {
   };
 
   const handlePrint = () => {
-    const printWindow = window.open('', '_blank', 'width=800,height=600');
-    if (!printWindow) return;
-
-    const printContent = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Ledger Report</title>
-          <style>
-            body { font-family: Arial, sans-serif; padding: 20px; }
-            .header {
-              text-align: center;
-              margin-bottom: 30px;
-              border-bottom: 2px solid #333;
-              padding-bottom: 10px;
-            }
-            .header h1 { margin: 0; font-size: 24px; }
-            .header p { margin: 5px 0; color: #666; }
-            .trial-balance {
-              margin: 20px 0;
-              padding: 15px;
-              background: #f5f5f5;
-              border-radius: 8px;
-            }
-            .trial-balance h3 { margin: 0 0 10px 0; }
-            .trial-balance-row {
-              display: flex;
-              justify-content: space-between;
-              padding: 5px 0;
-              border-bottom: 1px solid #ddd;
-            }
-            table {
-              width: 100%;
-              border-collapse: collapse;
-              margin-top: 20px;
-            }
-            th, td {
-              border: 1px solid #ddd;
-              padding: 8px;
-              text-align: left;
-              font-size: 12px;
-            }
-            th {
-              background-color: #333;
-              color: white;
-            }
-            tr:nth-child(even) { background-color: #f9f9f9; }
-            .income { color: #16a34a; font-weight: bold; }
-            .expense { color: #dc2626; font-weight: bold; }
-            .footer {
-              margin-top: 30px;
-              text-align: center;
-              font-size: 11px;
-              color: #666;
-              border-top: 1px solid #ddd;
-              padding-top: 10px;
-            }
-            @media print {
-              body { padding: 10px; }
-              .no-print { display: none; }
-            }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <h1>Ledger Report</h1>
-            <p>Account Type: ${accountType === 'all' ? 'All Accounts' : accountType.charAt(0).toUpperCase() + accountType.slice(1)}</p>
-            ${startDate && endDate ? `<p>Period: ${format(new Date(startDate), 'dd MMM yyyy')} to ${format(new Date(endDate), 'dd MMM yyyy')}</p>` : '<p>All Time</p>'}
+    const trialBalanceHtml = trialBalance
+      ? `
+        <div class="trial-balance">
+          <h3>Trial Balance</h3>
+          <div class="trial-balance-row">
+            <span>Total Credit (Income):</span>
+            <span class="income">${escapeHtml(formatCurrency(trialBalance.totalCredit))}</span>
           </div>
-
-          ${
-            trialBalance
-              ? `
-          <div class="trial-balance">
-            <h3>Trial Balance</h3>
-            <div class="trial-balance-row">
-              <span>Total Credit (Income):</span>
-              <span class="income">${formatCurrency(trialBalance.totalCredit)}</span>
-            </div>
-            <div class="trial-balance-row">
-              <span>Total Debit (Expense):</span>
-              <span class="expense">${formatCurrency(trialBalance.totalDebit)}</span>
-            </div>
-            <div class="trial-balance-row" style="border-top: 2px solid #333; font-weight: bold;">
-              <span>Difference:</span>
-              <span style="color: ${trialBalance.difference >= 0 ? '#16a34a' : '#dc2626'}">
-                ${formatCurrency(trialBalance.difference)}
-              </span>
-            </div>
+          <div class="trial-balance-row">
+            <span>Total Debit (Expense):</span>
+            <span class="expense">${escapeHtml(formatCurrency(trialBalance.totalDebit))}</span>
           </div>
-          `
-              : ''
-          }
+          <div class="trial-balance-row" style="border-top: 2px solid #333; font-weight: bold;">
+            <span>Difference:</span>
+            <span style="color: ${trialBalance.difference >= 0 ? '#16a34a' : '#dc2626'}">
+              ${escapeHtml(formatCurrency(trialBalance.difference))}
+            </span>
+          </div>
+        </div>
+      `
+      : '';
 
-          <table>
-            <thead>
+    openPrintWindow({
+      title: 'Ledger Report',
+      subtitleLines: [
+        `Account Type: ${accountType === 'all' ? 'All Accounts' : accountType.charAt(0).toUpperCase() + accountType.slice(1)}`,
+        startDate && endDate
+          ? `Period: ${format(new Date(startDate), 'dd MMM yyyy')} to ${format(new Date(endDate), 'dd MMM yyyy')}`
+          : 'All Time',
+      ],
+      extraCss: `
+        .trial-balance { margin: 20px 0; padding: 15px; background: #f5f5f5; border-radius: 8px; }
+        .trial-balance h3 { margin: 0 0 10px 0; }
+        .trial-balance-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #ddd; }
+      `,
+      bodyHtml: `
+        ${trialBalanceHtml}
+        <table>
+          <thead>
+            <tr>
+              <th>Account Name</th>
+              <th>Type</th>
+              <th>Balance</th>
+              <th>Transactions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${accounts
+              .map(
+                (acc) => `
               <tr>
-                <th>Account Name</th>
-                <th>Type</th>
-                <th>Balance</th>
-                <th>Transactions</th>
+                <td>${escapeHtml(acc.accountName)}</td>
+                <td><span class="${escapeHtml(acc.accountType)}">${escapeHtml(acc.accountType.toUpperCase())}</span></td>
+                <td class="${escapeHtml(acc.accountType)}">${escapeHtml(formatCurrency(acc.balance))}</td>
+                <td>${escapeHtml(acc.transactionCount)}</td>
               </tr>
-            </thead>
-            <tbody>
-              ${accounts
-                .map(
-                  (acc) => `
-                <tr>
-                  <td>${acc.accountName}</td>
-                  <td><span class="${acc.accountType}">${acc.accountType.toUpperCase()}</span></td>
-                  <td class="${acc.accountType}">${formatCurrency(acc.balance)}</td>
-                  <td>${acc.transactionCount}</td>
-                </tr>
-              `
-                )
-                .join('')}
-            </tbody>
-          </table>
-
-          <div class="footer">
-            <p>Generated on ${format(new Date(), 'dd MMM yyyy HH:mm')}</p>
-            <p>Total Accounts: ${accounts.length}</p>
-          </div>
-
-          <div class="no-print" style="text-align: center; margin-top: 20px;">
-            <button onclick="window.print()" style="padding: 10px 20px; font-size: 14px; cursor: pointer;">
-              Print Report
-            </button>
-          </div>
-        </body>
-      </html>
-    `;
-
-    printWindow.document.write(printContent);
-    printWindow.document.close();
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      `,
+      footerLines: [`Total Accounts: ${accounts.length}`],
+    });
   };
 
   return (
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Ledger</h1>
-            <p className="text-muted-foreground">Account-wise financial summary</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={handlePrint}>
-              <Printer className="w-4 h-4 mr-2" />
-              Print
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleExportCSV}>
-              <Download className="w-4 h-4 mr-2" />
-              CSV
-            </Button>
-          </div>
-        </div>
+        <PageHeader title="Ledger" subtitle="Account-wise financial summary" icon={BookOpen}>
+          <Button variant="outline" size="sm" onClick={handlePrint}>
+            <Printer className="w-4 h-4 mr-2" />
+            Print
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleExportCSV}>
+            <Download className="w-4 h-4 mr-2" />
+            CSV
+          </Button>
+        </PageHeader>
 
         {/* Trial Balance & Payment Method Summary */}
         <div className="grid gap-4 md:grid-cols-2">

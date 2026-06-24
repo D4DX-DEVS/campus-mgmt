@@ -5,9 +5,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
+import { StatusChip } from '@/components/common/StatusChip';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Loader2, Save, CheckCircle, XCircle, Clock, UserCheck } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { classesApi, Class } from '@/services/classes';
 import { divisionsApi, Division } from '@/services/divisions';
@@ -131,7 +133,7 @@ const AttendanceMarking = () => {
       );
       setLoaded(true);
     } catch (error: any) {
-      const message = error?.response?.data?.message || error?.message || 'Something went wrong while loading. Please try again students';
+      const message = error?.response?.data?.message || error?.message || "Couldn't load students. Please try again.";
       setLoadError(message);
       setRecords([]);
       setLoaded(true);
@@ -194,9 +196,7 @@ const AttendanceMarking = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <h1 className="text-2xl font-bold">Mark Attendance</h1>
-        </div>
+        <PageHeader title="Mark Attendance" subtitle="Mark and update daily student attendance" icon={UserCheck} />
 
         {/* Filters */}
         <Card>
@@ -258,18 +258,10 @@ const AttendanceMarking = () => {
             <Badge variant="outline" className="px-3 py-1 text-sm">
               <UserCheck className="w-4 h-4 mr-1" /> Total: {stats.total}
             </Badge>
-            <Badge className="bg-green-100 text-green-800 px-3 py-1 text-sm">
-              <CheckCircle className="w-4 h-4 mr-1" /> Present: {stats.present}
-            </Badge>
-            <Badge className="bg-red-100 text-red-800 px-3 py-1 text-sm">
-              <XCircle className="w-4 h-4 mr-1" /> Absent: {stats.absent}
-            </Badge>
-            <Badge className="bg-yellow-100 text-yellow-800 px-3 py-1 text-sm">
-              <Clock className="w-4 h-4 mr-1" /> Late: {stats.late}
-            </Badge>
-            <Badge className="bg-orange-100 text-orange-800 px-3 py-1 text-sm">
-              Half Day: {stats.halfDay}
-            </Badge>
+            <StatusChip status="present" label={`Present: ${stats.present}`} className="px-3 py-1 text-sm" />
+            <StatusChip status="absent" label={`Absent: ${stats.absent}`} className="px-3 py-1 text-sm" />
+            <StatusChip status="late" label={`Late: ${stats.late}`} className="px-3 py-1 text-sm" />
+            <StatusChip status="half day" label={`Half Day: ${stats.halfDay}`} className="px-3 py-1 text-sm" />
           </div>
         )}
 

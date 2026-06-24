@@ -23,6 +23,8 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { 
@@ -35,11 +37,13 @@ import {
 import { useStudents } from '@/hooks/useStudents';
 import { useClasses } from '@/hooks/useClasses';
 import { TextbookIndent } from '@/types/textbookIndent';
+import { textbookIndentService } from '@/services/textbookIndentService';
 import { CreateTextbookIndent } from '@/components/textbook/CreateTextbookIndent';
 import { ReturnTextbooks } from '@/components/textbook/ReturnTextbooks';
 import { TextbookReceiptDialog } from '@/components/textbook/TextbookReceiptDialog';
 import { formatters } from '@/utils/exportUtils';
 import { createApiFilters, filterMappings, createExportDataFetcher } from '@/utils/apiFilters';
+import { useCurrency } from '@/hooks/useCurrency';
 
 const TextbookIndents = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -54,6 +58,7 @@ const TextbookIndents = () => {
   const [filterValues, setFilterValues] = useState({});
   const { toast } = useToast();
   const { confirm, ConfirmationComponent } = useConfirmation();
+  const { formatCurrency } = useCurrency();
 
   // API hooks with proper filter mapping
   const apiFilters = createApiFilters(
@@ -268,11 +273,7 @@ const TextbookIndents = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Textbook Indents</h1>
-            <p className="text-muted-foreground mt-1">Manage textbook issuance and returns</p>
-          </div>
+        <PageHeader title="Textbook Indents" subtitle="Manage textbook issuance and returns" icon={BookOpen}>
           <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
             <DialogTrigger asChild>
               <Button className="gap-2">
@@ -290,51 +291,16 @@ const TextbookIndents = () => {
               />
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
         {/* Stats Cards */}
         {stats && (
-          <div className="grid gap-6 md:grid-cols-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <p className="text-sm font-medium text-muted-foreground">Total Indents</p>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">{stats.totalIndents}</div>
-                <p className="text-xs text-muted-foreground mt-2">all time</p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <p className="text-sm font-medium text-muted-foreground">Pending</p>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold text-orange-600">{stats.pendingIndents}</div>
-                <p className="text-xs text-muted-foreground mt-2">awaiting issue</p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <p className="text-sm font-medium text-muted-foreground">Issued</p>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold text-blue-600">{stats.issuedIndents}</div>
-                <p className="text-xs text-muted-foreground mt-2">currently issued</p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <p className="text-sm font-medium text-muted-foreground">Overdue</p>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold text-red-600">{stats.overdueIndents}</div>
-                <p className="text-xs text-muted-foreground mt-2">need attention</p>
-              </CardContent>
-            </Card>
-          </div>
+          <StatGrid columns={4}>
+            <StatCard label="Total Indents" value={stats.totalIndents} icon={BookOpen} tone="blue" sub="all time" />
+            <StatCard label="Pending" value={stats.pendingIndents} icon={Clock} tone="orange" sub="awaiting issue" />
+            <StatCard label="Issued" value={stats.issuedIndents} icon={CheckCircle} tone="green" sub="currently issued" />
+            <StatCard label="Overdue" value={stats.overdueIndents} icon={AlertTriangle} tone="red" sub="need attention" />
+          </StatGrid>
         )}
 
         <DataTable
@@ -349,7 +315,7 @@ const TextbookIndents = () => {
             filename: 'textbook-indents',
             columns: exportColumns,
             fetchAllData: createExportDataFetcher(
-              useTextbookIndents,
+              (params) => textbookIndentService.getTextbookIndents(params),
               searchTerm,
               filterValues,
               filterMappings.textbookIndents,
@@ -396,9 +362,9 @@ const TextbookIndents = () => {
                         </div>
                         <div>
                           <span className="text-muted-foreground">Total Amount:</span>
-                          <div className="font-medium">BHD {indent.totalAmount.toFixed(3)}</div>
+                          <div className="font-medium">{formatCurrency(indent.totalAmount)}</div>
                           {indent.balanceAmount > 0 && (
-                            <div className="text-xs text-red-600">Balance: BHD {indent.balanceAmount.toFixed(3)}</div>
+                            <div className="text-xs text-red-600">Balance: {formatCurrency(indent.balanceAmount)}</div>
                           )}
                         </div>
                         <div>
@@ -524,9 +490,9 @@ const TextbookIndents = () => {
                 <div className="p-4 border border-gray-200 rounded-lg">
                   <h3 className="font-semibold mb-3">Payment Information</h3>
                   <div className="grid grid-cols-3 gap-4 text-sm">
-                    <div><span className="text-gray-600">Total Amount:</span> <strong>BHD {selectedIndent.totalAmount.toFixed(3)}</strong></div>
-                    <div><span className="text-gray-600">Paid Amount:</span> <strong className="text-green-600">BHD {selectedIndent.paidAmount.toFixed(3)}</strong></div>
-                    <div><span className="text-gray-600">Balance:</span> <strong className={selectedIndent.balanceAmount > 0 ? 'text-red-600' : 'text-green-600'}>BHD {selectedIndent.balanceAmount.toFixed(3)}</strong></div>
+                    <div><span className="text-gray-600">Total Amount:</span> <strong>{formatCurrency(selectedIndent.totalAmount)}</strong></div>
+                    <div><span className="text-gray-600">Paid Amount:</span> <strong className="text-green-600">{formatCurrency(selectedIndent.paidAmount)}</strong></div>
+                    <div><span className="text-gray-600">Balance:</span> <strong className={selectedIndent.balanceAmount > 0 ? 'text-red-600' : 'text-green-600'}>{formatCurrency(selectedIndent.balanceAmount)}</strong></div>
                   </div>
                   <div className="mt-2 text-sm">
                     <span className="text-gray-600">Payment Method:</span> <strong className="capitalize">{selectedIndent.paymentMethod}</strong>
@@ -555,7 +521,7 @@ const TextbookIndents = () => {
                             <td className="px-4 py-2 text-sm">{item.title}</td>
                             <td className="px-4 py-2 text-sm">{item.subject}</td>
                             <td className="px-4 py-2 text-sm text-center">{item.quantity}</td>
-                            <td className="px-4 py-2 text-sm text-right">BHD {item.price.toFixed(3)}</td>
+                            <td className="px-4 py-2 text-sm text-right">{formatCurrency(item.price)}</td>
                             <td className="px-4 py-2 text-center">
                               <Badge variant={item.status === 'issued' ? 'default' : 'secondary'} className="text-xs">
                                 {item.status}

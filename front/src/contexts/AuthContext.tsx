@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User, LoginCredentials } from '@/types';
 import { useToast } from '@/hooks/use-toast';
-import { authService } from '@/services/authService';
+import { authService, AccessibleOrg } from '@/services/authService';
 
 interface AuthContextType {
   user: User | null;
@@ -9,6 +9,8 @@ interface AuthContextType {
   logout: () => Promise<void>;
   isLoading: boolean;
   isAuthenticated: boolean;
+  organizations: AccessibleOrg[];
+  switchOrg: (organizationId: string) => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -23,6 +25,9 @@ export const useAuth = () => {
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [organizations, setOrganizations] = useState<AccessibleOrg[]>(
+    authService.getStoredOrganizations()
+  );
   const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
 
@@ -39,6 +44,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             try {
               const profile = await authService.getProfile();
               setUser(profile);
+              // Refresh the accessible-org list in the background
+              authService.getOrganizations().then(setOrganizations).catch(() => {});
             } catch (error) {
               // Token is invalid, clear storage
               await authService.logout();
@@ -63,6 +70,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const loginResponse = await authService.login(credentials);
       
       setUser(loginResponse.user);
+      if (loginResponse.organizations) {
+        setOrganizations(loginResponse.organizations);
+      }
       
       toast({
         title: 'Welcome back!',
@@ -91,6 +101,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       await authService.logout();
       
       setUser(null);
+      setOrganizations([]);
       
       toast({
         title: 'Logged out',
@@ -111,13 +122,42 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  const switchOrg = async (organizationId: string): Promise<boolean> => {
+    try {
+      if (user?.organizationId === organizationId) {
+        window.location.href = '/dashboard';
+        return true;
+      }
+      setIsLoading(true);
+      const result = await authService.switchOrg(organizationId);
+      setUser(result.user);
+      // Branch selection is org-specific — clear it so the axios interceptor
+      // doesn't inject the previous org's branchId into the new org's requests.
+      localStorage.removeItem('selected_branch_id');
+      // Hard-navigate to dashboard so all org-scoped contexts re-initialise with the new token
+      window.location.href = '/dashboard';
+      return true;
+    } catch (error: any) {
+      console.error('Switch org error:', error);
+      toast({
+        title: 'Could not switch organization',
+        description: error.message || 'Please try again.',
+        variant: 'destructive',
+      });
+      setIsLoading(false);
+      return false;
+    }
+  };
+
   return (
     <AuthContext.Provider value={{ 
       user, 
       login, 
       logout, 
       isLoading, 
-      isAuthenticated 
+      isAuthenticated,
+      organizations,
+      switchOrg
     }}>
       {children}
     </AuthContext.Provider>

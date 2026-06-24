@@ -789,7 +789,7 @@ async function geminiGenerate(
   const client = getGeminiClient();
   if (!client) throw new Error('Gemini API not configured');
 
-  const model = client.getGenerativeModel({ model: 'gemini-2.0-flash' });
+  const model = client.getGenerativeModel({ model: 'gemini-flash-latest' });
 
   // Build the constraint description
   const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

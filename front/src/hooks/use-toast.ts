@@ -3,6 +3,7 @@ import * as React from "react";
 import type { ToastActionElement, ToastProps } from "@/components/ui/toast";
 import { showErrorModal, dismissErrorModal } from "@/hooks/use-error-modal";
 import { getLastErrorStatus, clearLastErrorStatus } from "@/lib/errorStatus";
+import { toFriendlyMessage, GENERIC_MESSAGE } from "@/lib/friendlyError";
 
 const TOAST_LIMIT = 1;
 const TOAST_REMOVE_DELAY = 1000000;
@@ -144,12 +145,18 @@ function toast({ ...props }: Toast) {
 
     const title =
       typeof props.title === "string" ? props.title : props.title ? String(props.title) : undefined;
-    const message =
+    const rawMessage =
       typeof props.description === "string"
         ? props.description
         : props.description
         ? String(props.description)
         : undefined;
+
+    // Keep messages in calm, plain language: strip any technical/jargon text.
+    // When the status code already gives a friendly explanation, hide a noisy
+    // raw message; otherwise fall back to a simple generic sentence.
+    let message = toFriendlyMessage(rawMessage, statusCode !== undefined);
+    if (!message && statusCode === undefined) message = GENERIC_MESSAGE;
 
     showErrorModal({ title, message, statusCode });
 

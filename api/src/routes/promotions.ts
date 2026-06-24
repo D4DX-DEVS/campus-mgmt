@@ -26,7 +26,7 @@ const promotionSchema = Joi.object({
 });
 
 // GET /api/promotions/preview — Get students eligible for promotion
-router.get('/preview', checkPermission('students', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/preview', checkPermission('promotions', 'read'), async (req: AuthenticatedRequest, res) => {
   const { academicYear, classId } = req.query;
   if (!academicYear) return res.status(400).json({ success: false, message: 'academicYear required' });
 
@@ -58,7 +58,7 @@ router.get('/preview', checkPermission('students', 'read'), async (req: Authenti
 });
 
 // POST /api/promotions/promote — Execute promotion
-router.post('/promote', checkPermission('students', 'update'), validate(promotionSchema), async (req: AuthenticatedRequest, res) => {
+router.post('/promote', checkPermission('promotions', 'update'), validate(promotionSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const orgBranch = getOrgBranchForCreate(req);
     const { fromAcademicYear, toAcademicYear, promotions } = req.body;
@@ -175,7 +175,7 @@ router.post('/promote', checkPermission('students', 'update'), validate(promotio
 });
 
 // POST /api/promotions/revert/:studentId — Revert last promotion
-router.post('/revert/:studentId', checkPermission('students', 'update'), async (req: AuthenticatedRequest, res) => {
+router.post('/revert/:studentId', checkPermission('promotions', 'update'), async (req: AuthenticatedRequest, res) => {
   try {
     const { studentId } = req.params;
     const orgBranch = getOrgBranchForCreate(req);

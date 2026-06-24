@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Loader2, Save, FileDown, Printer, ClipboardPaste, CheckCircle, AlertCircle } from 'lucide-react';
+import { Loader2, Save, FileDown, Printer, ClipboardPaste, CheckCircle, AlertCircle, PenLine } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { academicYearApi, AcademicYear } from '@/services/academicYearService';
 import { examApi, Exam } from '@/services/examService';
@@ -171,7 +172,7 @@ const MarkEntryPage = () => {
       setStudents(rows);
       setLoaded(true);
     } catch (err: any) {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again data', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load data. Please try again.", variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -310,7 +311,7 @@ const MarkEntryPage = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold tracking-tight">MARK ENTRY</h1>
+        <PageHeader title="Mark Entry" subtitle="Enter and manage exam marks by class and subject" icon={PenLine} />
 
         {/* Filters */}
         <Card className="print:hidden">

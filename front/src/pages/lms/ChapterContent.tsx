@@ -14,6 +14,7 @@ import {
   Plus, Pencil, Trash2, Loader2, ArrowLeft, FileText, Video, Image, Link as LinkIcon,
   Layers, Upload, Eye, Globe, Download, ExternalLink, Music, VideoIcon
 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { chapterApi, Chapter, contentApi, LessonContent } from '@/services/lmsService';
 import { useConfirmation } from '@/hooks/useConfirmation';
@@ -260,10 +261,7 @@ const ChapterContent = () => {
           <Button variant="ghost" size="icon" onClick={() => navigate(`/lms/chapters?classId=${classId}&subjectId=${subjectId}`)}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div>
-            <h1 className="text-2xl font-bold">Chapter Content</h1>
-            <p className="text-muted-foreground text-sm mt-0.5">{chapterName}</p>
-          </div>
+          <PageHeader title="Chapter Content" subtitle={chapterName} icon={Layers} className="flex-1" />
         </div>
 
         {/* Content List */}

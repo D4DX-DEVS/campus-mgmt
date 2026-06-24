@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -238,12 +239,15 @@ const DomainManagement = () => {
     }
   };
 
-  const handleDelete = async (d: DomainMapping) => {
-    const ok = await confirm({
-      title: 'Delete Domain Mapping',
-      message: `Remove "${d.domain}" mapping? This will affect users accessing via this domain.`,
-    });
-    if (ok) deleteMutation.mutate(d._id);
+  const handleDelete = (d: DomainMapping) => {
+    confirm(
+      {
+        title: 'Delete Domain Mapping',
+        description: `Remove "${d.domain}" mapping? This will affect users accessing via this domain.`,
+        variant: 'destructive',
+      },
+      () => deleteMutation.mutate(d._id)
+    );
   };
 
   const getStatusBadge = (status: string) => {
@@ -268,9 +272,9 @@ const DomainManagement = () => {
     return <span className="text-xs text-yellow-600 font-medium">SSL ⏳</span>;
   };
 
-  const getOrgName = (orgId: DomainMapping['organizationId']) => {
+  const getOrgName = (orgId: DomainMapping['organizationId']): string => {
     if (typeof orgId === 'object' && orgId !== null) return orgId.name;
-    return orgId;
+    return (orgId as string) || '';
   };
 
   const isSubdomainWithAutoConfig =
@@ -280,18 +284,16 @@ const DomainManagement = () => {
     <TooltipProvider>
       <AppLayout>
         <div className="space-y-6">
-          <div className="flex justify-between items-center">
-            <div>
-              <h1 className="text-2xl font-bold">Domain Management</h1>
-              <p className="text-sm text-muted-foreground mt-1">
-                Map custom domains or subdomains to {isPlatformAdmin ? 'organizations' : 'your organization'}
-              </p>
-            </div>
+          <PageHeader
+            title="Domain Management"
+            subtitle={`Map custom domains or subdomains to ${isPlatformAdmin ? 'organizations' : 'your organization'}`}
+            icon={Globe}
+          >
             <Button onClick={() => setDialogOpen(true)}>
               <Plus className="w-4 h-4 mr-2" />
               Add Domain
             </Button>
-          </div>
+          </PageHeader>
 
           {/* Info card */}
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 space-y-3">

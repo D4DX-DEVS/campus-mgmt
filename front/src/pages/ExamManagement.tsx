@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { DataTable } from '@/components/ui/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Plus, Pencil, Trash2, ClipboardList } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { examApi, Exam } from '@/services/examService';
 import { academicYearApi, AcademicYear } from '@/services/academicYearService';
@@ -81,7 +82,7 @@ const ExamManagement = () => {
       const res = await examApi.getAll(params);
       setExams(res.data || []);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again exams', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load exams. Please try again.", variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -153,10 +154,9 @@ const ExamManagement = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold tracking-tight">MANAGE EXAMS</h1>
+        <PageHeader title="Manage Exams" subtitle="Create and manage exams across academic years" icon={ClipboardList}>
           <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Create Exam</Button>
-        </div>
+        </PageHeader>
 
         {(() => {
           const filteredExams = exams.filter(exam => {

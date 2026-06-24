@@ -7,12 +7,16 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { useState, useEffect, useMemo } from 'react';
 import { AlertCircle, DollarSign, Users, TrendingUp, Download, Mail, MessageSquare, Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import { useCurrency } from '@/hooks/useCurrency';
 
 interface Student {
   _id: string;
   admissionNo: string;
+  name?: string;
   firstName: string;
   middleName?: string;
   lastName: string;
@@ -25,8 +29,10 @@ interface Due {
   student: Student;
   class: { name: string };
   division: { name: string };
+  className?: string;
   amount: number;
   dueDate: string;
+  paymentDate?: string | null;
   academicYear: string;
   feeType: string;
   remarks?: string;
@@ -58,6 +64,10 @@ const FeeDues = () => {
   const [selectedClass, setSelectedClass] = useState('all');
   const [selectedAging, setSelectedAging] = useState('all');
   const { toast } = useToast();
+  const { formatCurrency } = useCurrency();
+
+  const studentDisplayName = (student?: Student) =>
+    (student?.name || `${student?.firstName || ''} ${student?.middleName || ''} ${student?.lastName || ''}`).replace(/\s+/g, ' ').trim();
 
   const fetchFeeDues = async () => {
     try {
@@ -76,7 +86,7 @@ const FeeDues = () => {
     } catch (error: any) {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Something went wrong while loading data. Please try again fee dues',
+        description: error.response?.data?.message || "Couldn't load fee dues. Please try again.",
         variant: 'destructive',
       });
     } finally {
@@ -94,7 +104,7 @@ const FeeDues = () => {
     
     // Client-side search and aging filter (lightweight filters for UX)
     return data.dues.filter(due => {
-      const studentName = `${due.student?.firstName} ${due.student?.middleName || ''} ${due.student?.lastName}`.toLowerCase();
+      const studentName = studentDisplayName(due.student).toLowerCase();
       const admissionNo = due.student?.admissionNo?.toLowerCase() || '';
       const searchLower = searchTerm.toLowerCase();
       
@@ -139,11 +149,11 @@ const FeeDues = () => {
       ['Admission No', 'Student Name', 'Class', 'Division', 'Amount', 'Due Date', 'Days Overdue', 'Aging', 'Contact'].join(','),
       ...filteredDues.map(due => [
         due.student?.admissionNo,
-        `${due.student?.firstName} ${due.student?.lastName}`,
-        due.class?.name,
+        studentDisplayName(due.student),
+        due.className || due.class?.name,
         due.division?.name,
         due.amount,
-        new Date(due.dueDate).toLocaleDateString(),
+        due.dueDate || due.paymentDate ? new Date(due.dueDate || due.paymentDate as string).toLocaleDateString() : '',
         due.daysDue > 0 ? due.daysDue : 0,
         due.agingBucket,
         due.student?.guardianContact || ''
@@ -182,75 +192,46 @@ const FeeDues = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Fee Dues Report</h1>
-            <p className="text-muted-foreground">Pending and overdue fee payments</p>
-          </div>
+        <PageHeader title="Fee Dues Report" subtitle="Pending and overdue fee payments" icon={AlertCircle}>
           <Button onClick={exportToCSV} variant="outline">
             <Download className="w-4 h-4 mr-2" />
             Export CSV
           </Button>
-        </div>
+        </PageHeader>
 
         {/* Summary Cards */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Due Amount</CardTitle>
-              <DollarSign className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">BHD {data?.summary.totalDueAmount.toFixed(3)}</div>
-              <p className="text-xs text-muted-foreground mt-1">
-                {data?.summary.totalRecords} pending payments
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Overdue Amount</CardTitle>
-              <AlertCircle className="h-4 w-4 text-red-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-red-600">BHD {data?.summary.overdueAmount.toFixed(3)}</div>
-              <p className="text-xs text-muted-foreground mt-1">
-                {data?.summary.overdueRecords} overdue payments
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Students with Dues</CardTitle>
-              <Users className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{data?.summary.totalStudents}</div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Unique students
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Collection Rate</CardTitle>
-              <TrendingUp className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
-                {data?.summary.totalRecords > 0 
-                  ? Math.round((1 - data.summary.overdueRecords / data.summary.totalRecords) * 100)
-                  : 100}%
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                On-time payments
-              </p>
-            </CardContent>
-          </Card>
-        </div>
+        <StatGrid columns={4}>
+          <StatCard
+            label="Total Due Amount"
+            value={formatCurrency(data?.summary.totalDueAmount || 0)}
+            icon={DollarSign}
+            tone="blue"
+            sub={`${data?.summary.totalRecords} pending payments`}
+          />
+          <StatCard
+            label="Overdue Amount"
+            value={formatCurrency(data?.summary.overdueAmount || 0)}
+            icon={AlertCircle}
+            tone="red"
+            sub={`${data?.summary.overdueRecords} overdue payments`}
+          />
+          <StatCard
+            label="Students with Dues"
+            value={data?.summary.totalStudents ?? 0}
+            icon={Users}
+            tone="purple"
+            sub="Unique students"
+          />
+          <StatCard
+            label="Collection Rate"
+            value={`${data?.summary.totalRecords > 0
+              ? Math.round((1 - data.summary.overdueRecords / data.summary.totalRecords) * 100)
+              : 100}%`}
+            icon={TrendingUp}
+            tone="green"
+            sub="On-time payments"
+          />
+        </StatGrid>
 
         {/* Aging Analysis */}
         <Card>
@@ -262,7 +243,7 @@ const FeeDues = () => {
               {data && Object.entries(data.agingAnalysis).map(([bucket, stats]) => (
                 <div key={bucket} className="border rounded-lg p-4">
                   <div className="text-sm font-medium text-muted-foreground mb-2">{bucket}</div>
-                  <div className="text-xl font-bold">BHD {stats.amount.toFixed(3)}</div>
+                  <div className="text-xl font-bold">{formatCurrency(stats.amount)}</div>
                   <div className="text-xs text-muted-foreground mt-1">{stats.count} records</div>
                 </div>
               ))}
@@ -339,14 +320,16 @@ const FeeDues = () => {
                       <TableRow key={due._id}>
                         <TableCell className="font-medium">{due.student?.admissionNo}</TableCell>
                         <TableCell>
-                          {`${due.student?.firstName} ${due.student?.middleName || ''} ${due.student?.lastName}`.trim()}
+                          {studentDisplayName(due.student)}
                         </TableCell>
                         <TableCell>
-                          {due.class?.name} - {due.division?.name}
+                          {due.className || due.class?.name}{due.division?.name ? ` - ${due.division.name}` : ''}
                         </TableCell>
-                        <TableCell className="font-semibold">BHD {due.amount.toFixed(3)}</TableCell>
+                        <TableCell className="font-semibold">{formatCurrency(due.amount)}</TableCell>
                         <TableCell>
-                          {new Date(due.dueDate).toLocaleDateString('en-GB')}
+                          {due.dueDate || due.paymentDate
+                            ? new Date(due.dueDate || (due.paymentDate as string)).toLocaleDateString('en-GB')
+                            : due.feeType || '—'}
                           {due.isOverdue && (
                             <div className="text-xs text-red-600">{due.daysDue} days overdue</div>
                           )}

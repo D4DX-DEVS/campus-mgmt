@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
-import { Plus, Pencil, Trash2, Loader2, ArrowLeft, GripVertical } from 'lucide-react';
+import { Plus, Pencil, Trash2, Loader2, ArrowLeft, GripVertical, BookOpen } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { classesApi, Class } from '@/services/classes';
 import { subjectApi, Subject } from '@/services/subjectService';
@@ -87,7 +88,7 @@ const ChapterManagement = () => {
       });
       setChapters(res.data || []);
     } catch {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again chapters', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load chapters. Please try again.", variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -173,12 +174,12 @@ const ChapterManagement = () => {
           <Button variant="ghost" size="icon" onClick={() => navigate('/lms')}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div>
-            <h1 className="text-2xl font-bold">Chapter Management</h1>
-            {selectedClassName && selectedSubjectName && (
-              <p className="text-muted-foreground text-sm mt-0.5">{selectedClassName} — {selectedSubjectName}</p>
-            )}
-          </div>
+          <PageHeader
+            title="Chapter Management"
+            subtitle={selectedClassName && selectedSubjectName ? `${selectedClassName} — ${selectedSubjectName}` : undefined}
+            icon={BookOpen}
+            className="flex-1"
+          />
         </div>
 
         {/* Filters */}

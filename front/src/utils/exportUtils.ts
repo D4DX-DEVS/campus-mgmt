@@ -74,11 +74,16 @@ export const exportToCSV = ({ filename, columns, data }: ExportOptions) => {
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     const timestamp = new Date().toISOString().split('T')[0];
-    const finalFilename = `${filename}_${timestamp}.csv`;
-    
-    link.href = URL.createObjectURL(blob);
+    const baseName = filename.replace(/\.csv$/i, '');
+    const finalFilename = `${baseName}_${timestamp}.csv`;
+    const url = URL.createObjectURL(blob);
+
+    link.href = url;
     link.download = finalFilename;
+    document.body.appendChild(link);
     link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
 
     return { success: true, filename: finalFilename };
   } catch (error) {
@@ -95,7 +100,7 @@ const getNestedValue = (obj: any, path: string): any => {
 // Common formatters
 export const formatters = {
   date: (value: any) => value ? new Date(value).toLocaleDateString() : '',
-  currency: (value: any) => value ? `BHD ${Number(value).toFixed(3)}` : 'BHD 0.000',
+  currency: (value: any) => Number(value || 0).toFixed(2),
   phone: (value: any) => value || '',
   capitalize: (value: any) => value ? String(value).charAt(0).toUpperCase() + String(value).slice(1) : '',
   boolean: (value: any) => value ? 'Yes' : 'No',

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import DOMPurify from 'dompurify';
 import { LessonContent, progressApi } from '@/services/lmsService';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface ContentViewerProps {
   content: LessonContent | null;
@@ -55,6 +56,7 @@ function formatFileSize(bytes: number): string {
 }
 
 const ContentViewer = ({ content, open, onClose }: ContentViewerProps) => {
+  const { user } = useAuth();
   const startTimeRef = useRef(Date.now());
   const audioRef = useRef<HTMLAudioElement>(null);
   const [imageLoaded, setImageLoaded] = useState(false);
@@ -67,8 +69,17 @@ const ContentViewer = ({ content, open, onClose }: ContentViewerProps) => {
     return () => {
       if (content && startTimeRef.current) {
         const timeSpent = Math.round((Date.now() - startTimeRef.current) / 1000);
-        if (timeSpent > 2) {
-          progressApi.trackProgress({ contentId: content._id, timeSpent }).catch(() => {});
+        const studentId = user?.studentId || user?._id || user?.id;
+        if (timeSpent > 2 && studentId) {
+          const refId = (v: string | { _id: string }) => (typeof v === 'string' ? v : v?._id);
+          progressApi.track({
+            studentId,
+            contentId: content._id,
+            chapterId: refId(content.chapterId),
+            subjectId: refId(content.subjectId),
+            classId: refId(content.classId),
+            timeSpent,
+          }).catch(() => {});
         }
       }
     };

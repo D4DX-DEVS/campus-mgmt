@@ -4,6 +4,8 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Search, Activity, User, Calendar, Filter, Loader2, ChevronLeft, ChevronRight, Building2, GitBranch } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useActivityLogs } from '@/hooks/useActivityLogs';
@@ -121,11 +123,7 @@ const ActivityLog = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Activity Log</h1>
-            <p className="text-muted-foreground mt-1">Monitor system activities and user actions</p>
-          </div>
+        <PageHeader title="Activity Log" subtitle="Monitor system activities and user actions" icon={Activity}>
           <ExportButton
             data={activityLogs}
             filename="activity_logs"
@@ -134,59 +132,31 @@ const ActivityLog = () => {
               formatter: col.formatter ? formatters[col.formatter] : undefined
             }))}
           />
-        </div>
+        </PageHeader>
 
         {/* Stats Cards */}
-        <div className="grid gap-6 md:grid-cols-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Total Activities</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">{pagination?.total || 0}</div>
-              <p className="text-xs text-muted-foreground mt-2">All time</p>
-            </CardContent>
-          </Card>
-          
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Current Page</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">{activityLogs.length}</div>
-              <p className="text-xs text-muted-foreground mt-2">Records shown</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Active Users</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">
-                {new Set(activityLogs.map((log: any) => log.userId)).size}
-              </div>
-              <p className="text-xs text-muted-foreground mt-2">On this page</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Most Active Module</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-lg font-bold">
-                {modules.length > 0 ? 
-                  modules.reduce((a: any, b: any) => 
-                    activityLogs.filter((log: any) => log.module === a).length > 
-                    activityLogs.filter((log: any) => log.module === b).length ? a : b
-                  ) : 'N/A'
-                }
-              </div>
-              <p className="text-xs text-muted-foreground mt-2">Most used</p>
-            </CardContent>
-          </Card>
-        </div>
+        <StatGrid columns={4}>
+          <StatCard label="Total Activities" value={pagination?.total || 0} icon={Activity} tone="blue" sub="All time" />
+          <StatCard label="Current Page" value={activityLogs.length} icon={Filter} tone="purple" sub="Records shown" />
+          <StatCard
+            label="Active Users"
+            value={new Set(activityLogs.map((log: any) => log.userId)).size}
+            icon={User}
+            tone="green"
+            sub="On this page"
+          />
+          <StatCard
+            label="Most Active Module"
+            value={modules.length > 0 ?
+              modules.reduce((a: any, b: any) =>
+                activityLogs.filter((log: any) => log.module === a).length >
+                activityLogs.filter((log: any) => log.module === b).length ? a : b
+              ) : 'N/A'}
+            icon={Building2}
+            tone="orange"
+            sub="Most used"
+          />
+        </StatGrid>
 
         {/* Filters */}
         <Card>

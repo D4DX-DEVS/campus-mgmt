@@ -2,6 +2,7 @@ import { Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User';
 import { AuthenticatedRequest, UserRole } from '../types';
+import { resolveActiveContext } from '../utils/orgAccess';
 
 const toComparableId = (value: unknown): string | null => {
   if (!value) return null;
@@ -43,7 +44,7 @@ export const authenticate = async (
       return;
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { userId: string };
+    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { userId: string; activeOrgId?: string };
     const user = await User.findById(decoded.userId).select('-pin');
 
     if (!user) {
@@ -64,6 +65,32 @@ export const authenticate = async (
 
     req.user = user;
 
+    // Multi-org: if the token names an active organization, resolve the user's
+    // effective context for that org (role/branch/permissions). The user's home
+    // org needs no lookup; any other org requires an active OrgMembership.
+    if (req.user.role !== 'platform_admin') {
+      const context = await resolveActiveContext(req.user, decoded.activeOrgId);
+      if (!context) {
+        res.status(403).json({
+          success: false,
+          message: 'You no longer have access to this organization. Please log in again.'
+        });
+        return;
+      }
+      // Preserve the user's true home organization before overwriting the active
+      // org context, so org-access helpers can still resolve every accessible org
+      // (the home org + memberships) even while a different org is active.
+      (req.user as any).__homeOrgId = req.user.organizationId
+        ? String(req.user.organizationId)
+        : undefined;
+      req.user.organizationId = context.organizationId as any;
+      req.user.role = context.role;
+      req.user.branchId = context.branchId as any;
+      req.user.permissions = context.permissions as any;
+      (req.user as any).roleId = context.roleId;
+      (req.user as any).roleName = context.roleName;
+    }
+
     // Enforce organization-level isolation 
     if (!['platform_admin'].includes(req.user.role)) {
       const userOrgId = toComparableId(req.user.organizationId);
@@ -72,7 +99,11 @@ export const authenticate = async (
         toComparableId(req.query?.organizationId) ||
         toComparableId(req.body?.organizationId);
 
-      if (requestedOrgId && userOrgId && requestedOrgId !== userOrgId) {
+      // Skip org isolation for the switch-org endpoint — its body.organizationId
+      // is the *target* org to switch TO, not a data-access request for another org.
+      const isSwitchOrgRequest = req.path === '/switch-org' || req.originalUrl?.includes('/auth/switch-org');
+
+      if (!isSwitchOrgRequest && requestedOrgId && userOrgId && requestedOrgId !== userOrgId) {
         res.status(403).json({
           success: false,
           message: 'You do not have permission to access another organization\'s data.'
