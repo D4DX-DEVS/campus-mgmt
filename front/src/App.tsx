@@ -64,6 +64,7 @@ import MyTimetable from './pages/MyTimetable';
 import TeacherTimetable from './pages/TeacherTimetable';
 import Help from './pages/Help';
 import NotFound from './pages/NotFound';
+import OrgLanding from './pages/OrgLanding';
 import { OrgBrandingProvider } from '@/contexts/OrgBrandingContext';
 import { FeatureProvider } from '@/contexts/FeatureContext';
 // LMS pages
@@ -173,6 +174,8 @@ const App = () => (
             <Route path="/login" element={<Login />} />
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/org/:orgSlug/login" element={<Login />} />
+            {/* Public org landing page — no auth required */}
+            <Route path="/org/:orgCode/landing" element={<OrgLanding />} />
             <Route
               path="/dashboard"
               element={

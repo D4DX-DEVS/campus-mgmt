@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Edit, Trash2, Loader2, Save, Mail, MailOpen, ArrowUp, ArrowDown, Eye, EyeOff, Upload, X, Check, Palette, ExternalLink, GripVertical, Layers } from 'lucide-react';
+import { Plus, Edit, Trash2, Loader2, Save, Mail, MailOpen, ArrowUp, ArrowDown, Eye, EyeOff, Upload, X, Check, Copy, Palette, ExternalLink, GripVertical, Layers } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import websiteService, {
   WebsiteContent,
@@ -1646,38 +1646,23 @@ const DESIGN_CATALOG: { section: string; title: string; options: { id: string; l
 ];
 
 // Resolve the public web base URL for live preview iframes:
-// explicit VITE_WEB_PREVIEW_URL > localhost dev (:3200) > the org's active domain.
+// explicit VITE_WEB_PREVIEW_URL > localhost dev (:3000) > VITE_WEB_URL (production).
 function useWebPreviewBase(): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    let active = true;
-    (async () => {
-      const env = import.meta.env.VITE_WEB_PREVIEW_URL as string | undefined;
-      if (env) {
-        setUrl(env.replace(/\/$/, ''));
-        return;
-      }
-      const isLocal =
-        typeof window !== 'undefined' && window.location.hostname === 'localhost';
-      if (isLocal) {
-        setUrl('http://localhost:3200');
-        return;
-      }
-      try {
-        const domains = await domainService.getDomains();
-        if (!active) return;
-        const pick =
-          domains.find((d) => d.status === 'active' && d.isPrimary) ||
-          domains.find((d) => d.status === 'active') ||
-          domains[0];
-        if (pick) setUrl(`https://${pick.domain}`);
-      } catch {
-        /* no preview available */
-      }
-    })();
-    return () => {
-      active = false;
-    };
+    const env = import.meta.env.VITE_WEB_PREVIEW_URL as string | undefined;
+    if (env) {
+      setUrl(env.replace(/\/$/, ''));
+      return;
+    }
+    const isLocal =
+      typeof window !== 'undefined' && window.location.hostname === 'localhost';
+    if (isLocal) {
+      setUrl('http://localhost:3000');
+      return;
+    }
+    const webUrl = (import.meta.env.VITE_WEB_URL as string | undefined) || '';
+    if (webUrl) setUrl(webUrl.replace(/\/$/, ''));
   }, []);
   return url;
 }
@@ -2510,10 +2495,11 @@ function SectionShell({
         <div className="flex justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
-      ) : empty ? (
-        <p className="py-12 text-center text-sm text-muted-foreground">No items yet.</p>
       ) : (
-        children
+        <>
+          {empty && <p className="py-12 text-center text-sm text-muted-foreground">No items yet.</p>}
+          {children}
+        </>
       )}
     </div>
   );
@@ -2655,50 +2641,85 @@ function ImageUploadField({
   );
 }
 
-// Persistent "Preview Website" button shown on every Website sub-page. Opens the
-// public site: explicit VITE_WEB_PREVIEW_URL > localhost dev preview (:3200) >
-// the organization's active domain mapping.
+// Persistent "Preview Website" button shown on every Website sub-page.
+// Shows the org-specific preview URL (active connected domain, or /preview/site/<code>)
+// and opens it in a new tab. Port fixed to :3000 (Next.js web app).
 function PreviewWebsiteButton() {
-  const [url, setUrl] = useState<string | null>(null);
+  const { user, organizations } = useAuth();
+  const [finalUrl, setFinalUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const orgCode =
+    organizations.find((o) => o.organizationId === user?.organizationId)?.code ||
+    organizations.find((o) => o.isHome)?.code ||
+    organizations[0]?.code ||
+    null;
 
   useEffect(() => {
+    if (!orgCode) return;
     let active = true;
     (async () => {
+      // On localhost: always use the built-in /org/:code/landing route — skip
+      // domain lookup so a connected production domain doesn't hijack local preview.
+      if (window.location.hostname === 'localhost') {
+        setFinalUrl(`${window.location.origin}/org/${orgCode.toLowerCase()}/landing`);
+        return;
+      }
+
+      // Production: explicit URL override takes priority.
       const env = import.meta.env.VITE_WEB_PREVIEW_URL as string | undefined;
       if (env) {
-        setUrl(env.replace(/\/$/, ''));
+        setFinalUrl(`${env.replace(/\/$/, '')}/preview/site/${orgCode}`);
         return;
       }
-      const isLocal =
-        typeof window !== 'undefined' && window.location.hostname === 'localhost';
-      if (isLocal) {
-        setUrl('http://localhost:3200');
-        return;
-      }
+
+      // Production: prefer an active connected domain.
       try {
         const domains = await domainService.getDomains();
         if (!active) return;
         const pick =
           domains.find((d) => d.status === 'active' && d.isPrimary) ||
-          domains.find((d) => d.status === 'active') ||
-          domains[0];
-        if (pick) setUrl(`https://${pick.domain}`);
-      } catch {
-        /* no preview available */
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, []);
+          domains.find((d) => d.status === 'active');
+        if (pick) {
+          setFinalUrl(`https://${pick.domain}`);
+          return;
+        }
+      } catch { /* fall through */ }
 
-  if (!url) return null;
+      // Production fallback: VITE_WEB_URL preview route, or own landing route.
+      const webUrl = (import.meta.env.VITE_WEB_URL as string | undefined || '').replace(/\/$/, '');
+      setFinalUrl(
+        webUrl
+          ? `${webUrl}/preview/site/${orgCode}`
+          : `${window.location.origin}/org/${orgCode.toLowerCase()}/landing`
+      );
+    })();
+    return () => { active = false; };
+  }, [orgCode]);
+
+  const handleCopy = () => {
+    if (!finalUrl) return;
+    navigator.clipboard.writeText(finalUrl).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  if (!finalUrl) return null;
   return (
-    <Button variant="outline" asChild>
-      <a href={url} target="_blank" rel="noopener noreferrer">
-        <ExternalLink className="mr-2 h-4 w-4" /> Preview Website
-      </a>
-    </Button>
+    <div className="flex items-center gap-1.5">
+      <code className="hidden max-w-[260px] truncate rounded border bg-muted/60 px-2 py-1 text-xs text-muted-foreground sm:block">
+        {finalUrl}
+      </code>
+      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={handleCopy} title="Copy preview URL">
+        {copied ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
+      </Button>
+      <Button variant="outline" size="sm" asChild>
+        <a href={finalUrl} target="_blank" rel="noopener noreferrer">
+          <ExternalLink className="mr-1.5 h-3.5 w-3.5" /> Preview
+        </a>
+      </Button>
+    </div>
   );
 }
 

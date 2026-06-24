@@ -58,7 +58,7 @@ import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
 
 const DomainManagement = () => {
-  const { user } = useAuth();
+  const { user, organizations } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -75,6 +75,14 @@ const DomainManagement = () => {
 
   const isPlatformAdmin = user?.role === 'platform_admin';
 
+  // Current org code (used to prefill subdomain and build preview URL).
+  const orgCode =
+    (organizations?.find((o) => o.organizationId === user?.organizationId)?.code ||
+      organizations?.find((o) => o.isHome)?.code ||
+      organizations?.[0]?.code ||
+      ''
+    ).toLowerCase();
+
   // Fetch domains
   const { data: domains = [], isLoading } = useQuery({
     queryKey: ['domains'],
@@ -90,11 +98,26 @@ const DomainManagement = () => {
 
   const cnameTarget =
     domainConfig?.cnameTarget ||
+    (import.meta.env.VITE_WEB_URL || '').replace(/^https?:\/\//, '') ||
     (import.meta.env.VITE_NETLIFY_URL || '').replace(/^https?:\/\//, '') ||
     'campus-management-app.netlify.app';
 
   const baseDomain = domainConfig?.baseDomain || '';
   const dnsAutoConfigured = domainConfig?.dnsAutoConfigured ?? false;
+
+  // Per-org preview URL.
+  // On localhost: always use the built-in /org/:code/landing route so a
+  // connected production domain doesn't redirect away from local dev.
+  const isLocalhost = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+  const activeDomain = !isLocalhost && (
+    domains.find((d) => d.status === 'active' && d.isPrimary) ||
+    domains.find((d) => d.status === 'active')
+  );
+  const previewUrl = activeDomain
+    ? `https://${activeDomain.domain}`
+    : orgCode
+      ? `${window.location.origin}/org/${orgCode}/landing`
+      : null;
 
   const getFinalDomain = () => {
     if (domainType === 'subdomain') {
@@ -289,7 +312,7 @@ const DomainManagement = () => {
             subtitle={`Map custom domains or subdomains to ${isPlatformAdmin ? 'organizations' : 'your organization'}`}
             icon={Globe}
           >
-            <Button onClick={() => setDialogOpen(true)}>
+            <Button onClick={() => { setSubdomainPrefix(orgCode); setDialogOpen(true); }}>
               <Plus className="w-4 h-4 mr-2" />
               Add Domain
             </Button>
@@ -362,6 +385,22 @@ const DomainManagement = () => {
               <Info className="w-3 h-3" />
               DNS changes may take up to 24 hours to propagate globally.
             </p>
+
+            {/* Per-org preview link */}
+            {previewUrl && (
+              <div className="flex items-center gap-2 rounded-md border border-blue-200 bg-blue-100/60 px-3 py-2">
+                <ExternalLink className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <span className="text-xs text-blue-800 font-medium">Your website preview:</span>
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-mono text-blue-900 underline truncate max-w-[280px]"
+                >
+                  {previewUrl}
+                </a>
+              </div>
+            )}
           </div>
 
           {/* Search + Filters + Export */}

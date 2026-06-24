@@ -6,6 +6,7 @@ import {
   WebsiteFeature,
   WebsiteProgram,
   WebsiteGallery,
+  WebsiteTestimonial,
 } from '../models/WebsiteSections';
 import { ContactMessage } from '../models/ContactMessage';
 import { publicAuth, PublicRequest, resolveDomainToOrgId } from '../middleware/publicAuth';
@@ -102,6 +103,51 @@ router.get('/site/content', publicAuth, async (req: PublicRequest, res: Response
       features,
       programs,
       gallery,
+    },
+  });
+});
+
+// ─── PUBLIC: full landing-page bundle by org code (no key required) ─────
+// Used by the admin panel's built-in landing-page renderer (/org/:code/landing).
+// Returns only public marketing content — no student/staff PII.
+router.get('/landing/:code', async (req: Request, res: Response) => {
+  const code = (req.params.code || '').toUpperCase();
+  if (!code) {
+    res.status(400).json({ success: false, message: 'Org code is required.' });
+    return;
+  }
+
+  const org = await Organization.findOne({ code }).select(
+    BRANDING_FIELDS + ' code websiteEnabled status'
+  );
+
+  if (!org || org.status === 'inactive') {
+    res.status(404).json({ success: false, message: 'Organization not found.' });
+    return;
+  }
+
+  const organizationId = org._id;
+
+  const [content, facilities, features, programs, gallery, testimonials] = await Promise.all([
+    WebsiteContent.findOne({ organizationId }).lean(),
+    WebsiteFacility.find({ organizationId, published: true }).sort({ order: 1, createdAt: 1 }).lean(),
+    WebsiteFeature.find({ organizationId, published: true }).sort({ order: 1, createdAt: 1 }).lean(),
+    WebsiteProgram.find({ organizationId, published: true }).sort({ date: 1, createdAt: -1 }).lean(),
+    WebsiteGallery.find({ organizationId, published: true }).sort({ order: 1, createdAt: -1 }).lean(),
+    WebsiteTestimonial.find({ organizationId, published: true }).sort({ order: 1, createdAt: -1 }).lean(),
+  ]);
+
+  res.json({
+    success: true,
+    data: {
+      websiteEnabled: org.websiteEnabled !== false,
+      branding: brandingPayload(org),
+      content: content || null,
+      facilities,
+      features,
+      programs,
+      gallery,
+      testimonials,
     },
   });
 });

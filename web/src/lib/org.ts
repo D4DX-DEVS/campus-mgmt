@@ -190,6 +190,32 @@ export function themeVarsToCss(vars: Record<string, string>): string {
 }
 
 /**
+ * Resolve a single org's full branding by its `code`, for the admin
+ * design-preview route (which is org-by-code rather than host-based). Returns
+ * null when the org is not found or the DB is unavailable.
+ */
+const brandingByCodeCached = unstable_cache(
+  async (code: string): Promise<OrgBranding | null> => {
+    await connectToDatabase();
+    const org = await Organization.findOne({ code: code.toUpperCase() }).lean();
+    return org ? brandingFromOrg(org as Record<string, unknown>) : null;
+  },
+  ["web-branding-by-code"],
+  { revalidate: RESOLVE_REVALIDATE, tags: [ORG_RESOLVE_TAG] }
+);
+
+export async function getBrandingByCode(
+  code: string | undefined | null
+): Promise<OrgBranding | null> {
+  if (!code || !process.env.MONGODB_URI) return null;
+  try {
+    return await brandingByCodeCached(code);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Resolve a single org's theme CSS variables by its `code`, for the admin
  * design-preview route (which is org-by-code rather than host-based). Falls
  * back to the default theme when the org/DB is unavailable.
