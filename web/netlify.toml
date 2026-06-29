@@ -1,0 +1,24 @@
+# Netlify configuration for the Next.js web app.
+#
+# This app is a server-side rendered Next.js 14 (App Router) project with API
+# routes, Server Actions and MongoDB access — it is NOT a static export. The
+# official Next.js runtime plugin is required so SSR/ISR pages and route
+# handlers are served by serverless functions instead of returning 404s.
+#
+# IMPORTANT: In the Netlify UI set the project's "Base directory" to `web`
+# (Project configuration → Build & deploy → Build settings). All paths below
+# are resolved relative to that base directory.
+
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "20"
+  # Skip Husky / optional install steps that aren't needed in CI.
+  NPM_FLAGS = "--no-audit --no-fund"
+
+# The Next.js runtime adapter. Handles SSR, ISR, API routes, Server Actions,
+# image optimization and redirects/rewrites automatically.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
