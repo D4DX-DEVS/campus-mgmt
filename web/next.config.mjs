@@ -18,6 +18,26 @@ const nextConfig = {
     externalDir: true,
     // Keep mongoose as a runtime dependency instead of bundling it (native deps).
     serverComponentsExternalPackages: ["mongoose"],
+    // Trim the serverless function bundle. These packages are heavy (native
+    // binaries / large libs) but are ONLY used by build-time scripts in
+    // `scripts/`, never by the app in `src/`. Without excluding them, Next's
+    // file tracing bundles them into the server handler, pushing it past
+    // Netlify's function upload size limit ("request body too large").
+    outputFileTracingExcludes: {
+      "*": [
+        "node_modules/sharp/**",
+        "node_modules/@img/**",
+        "node_modules/@google/genai/**",
+        "node_modules/xlsx/**",
+        "node_modules/codepage/**",
+        "node_modules/web-streams-polyfill/**",
+        "node_modules/typescript/**",
+        "node_modules/@typescript-eslint/**",
+        "node_modules/@esbuild/**",
+        "node_modules/esbuild/**",
+        "node_modules/caniuse-lite/**",
+      ],
+    },
   },
   images: {
     remotePatterns: [
