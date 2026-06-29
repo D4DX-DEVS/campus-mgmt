@@ -5,8 +5,12 @@
  * so it can serve the app on that domain and provision SSL automatically.
  *
  * Required env vars:
- *   NETLIFY_TOKEN    — Personal access token from Netlify user settings
- *   NETLIFY_SITE_ID  — The ID of the Netlify site (found in Site Settings → General)
+ *   NETLIFY_TOKEN        — Personal access token from Netlify user settings
+ *   WEB_NETLIFY_SITE_ID  — The ID of the PUBLIC WEBSITE Netlify site (Next.js).
+ *                          Custom domains must alias to the website host, NOT
+ *                          the admin panel, so visitors land on the org's
+ *                          public site. Falls back to the legacy
+ *                          NETLIFY_SITE_ID for backward compatibility.
  */
 
 const NETLIFY_API = 'https://api.netlify.com/api/v1';
@@ -19,7 +23,9 @@ export interface NetlifyResult {
 
 function getCredentials(): { token: string; siteId: string } | null {
   const token = process.env.NETLIFY_TOKEN;
-  const siteId = process.env.NETLIFY_SITE_ID;
+  // Prefer the public website site so connected domains resolve to the org's
+  // public landing page. Fall back to the legacy single-site variable.
+  const siteId = process.env.WEB_NETLIFY_SITE_ID || process.env.NETLIFY_SITE_ID;
   if (!token || !siteId) return null;
   return { token, siteId };
 }
@@ -179,6 +185,9 @@ export const netlifyService = {
 
   /** Returns true if Netlify credentials are configured in the environment. */
   isConfigured(): boolean {
-    return Boolean(process.env.NETLIFY_TOKEN && process.env.NETLIFY_SITE_ID);
+    return Boolean(
+      process.env.NETLIFY_TOKEN &&
+        (process.env.WEB_NETLIFY_SITE_ID || process.env.NETLIFY_SITE_ID),
+    );
   },
 };

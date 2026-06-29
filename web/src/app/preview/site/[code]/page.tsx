@@ -11,7 +11,7 @@ import {
   renderGallery,
   renderTestimonials,
   pickDesign,
-} from "../../(site)/sections";
+} from "../../../(site)/sections";
 import { getPreviewBundle } from "@/lib/data";
 import { getBrandingByCode, getThemeVarsByCode, themeVarsToCss } from "@/lib/org";
 

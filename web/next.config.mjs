@@ -1,3 +1,10 @@
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -16,6 +23,23 @@ const nextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "**" },
     ],
+  },
+  webpack: (config) => {
+    // The shared models package lives at ../shared (outside this app), and its
+    // files `import mongoose`. Node module resolution from ../shared never
+    // reaches web/node_modules, so webpack fails with "Can't resolve 'mongoose'".
+    // Alias the bare specifier to this app's installed copy so the shared
+    // sources resolve it no matter where they live.
+    config.resolve.alias = {
+      ...config.resolve.alias,
+      mongoose: path.dirname(require.resolve("mongoose/package.json")),
+    };
+    // Also let any externalDir source resolve packages from web/node_modules.
+    config.resolve.modules = [
+      path.join(__dirname, "node_modules"),
+      ...(config.resolve.modules ?? ["node_modules"]),
+    ];
+    return config;
   },
 };
 
