@@ -25,6 +25,10 @@ const nextConfig = {
     // Netlify's function upload size limit ("request body too large").
     outputFileTracingExcludes: {
       "*": [
+        // 342MB of build-time poster background images live in scripts/.
+        // The file tracer otherwise pulls these into the server function,
+        // blowing past Netlify's function upload limit.
+        "scripts/**",
         "node_modules/sharp/**",
         "node_modules/@img/**",
         "node_modules/@google/genai/**",
