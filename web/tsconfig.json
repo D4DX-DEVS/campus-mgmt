@@ -16,7 +16,9 @@
     "plugins": [{ "name": "next" }],
     "paths": {
       "@/*": ["./src/*"],
-      "@campus/shared": ["../shared/src/index.ts"]
+      "@campus/shared": ["../shared/src/index.ts"],
+      "mongoose": ["./node_modules/mongoose"],
+      "mongoose/*": ["./node_modules/mongoose/*"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
