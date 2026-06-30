@@ -323,4 +323,70 @@ router.get('/my-homework', async (req: AuthenticatedRequest, res) => {
   }
 });
 
+// ─── GET /my-leave-requests?studentId= ───────────────────────────────────────
+router.get('/my-leave-requests', async (req: AuthenticatedRequest, res) => {
+  try {
+    const studentId = getOwnedStudentId(req, res);
+    if (!studentId) return;
+
+    const { status } = req.query as any;
+    const filter: any = { studentId: new Types.ObjectId(studentId) };
+    if (status && status !== 'all') filter.status = status;
+
+    const requests = await LeaveRequest.find(filter)
+      .sort({ createdAt: -1 })
+      .lean();
+
+    res.json({ success: true, data: requests });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// ─── POST /my-leave-requests ──────────────────────────────────────────────────
+router.post('/my-leave-requests', async (req: AuthenticatedRequest, res) => {
+  try {
+    const { studentId, fromDate, toDate, reason } = req.body;
+
+    if (!studentId) {
+      return res.status(400).json({ success: false, message: 'studentId is required.' });
+    }
+    if (!fromDate || !toDate || !reason) {
+      return res.status(400).json({ success: false, message: 'fromDate, toDate and reason are required.' });
+    }
+
+    // Verify parent owns this student
+    const linked: string[] = (req.user as any).linkedStudentIds?.map(
+      (id: any) => id.toString(),
+    ) ?? [];
+    if (!linked.includes(studentId)) {
+      return res.status(403).json({ success: false, message: 'You are not linked to this student.' });
+    }
+
+    const student = await Student.findById(studentId).lean();
+    if (!student) {
+      return res.status(404).json({ success: false, message: 'Student not found.' });
+    }
+
+    const leaveRequest = await LeaveRequest.create({
+      studentId:      new Types.ObjectId(studentId),
+      studentName:    student.name,
+      classId:        student.classId,
+      className:      (student as any).class,
+      section:        (student as any).section || '',
+      fromDate:       new Date(fromDate),
+      toDate:         new Date(toDate),
+      reason,
+      status:         'pending',
+      requestedBy:    new Types.ObjectId(req.user!._id),
+      organizationId: (student as any).organizationId,
+      branchId:       (student as any).branchId,
+    });
+
+    res.status(201).json({ success: true, message: 'Leave request submitted successfully.', data: leaveRequest });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 export default router;
