@@ -54,7 +54,6 @@ export interface IUser {
   status: 'active' | 'inactive';
   approvalStatus?: 'pending' | 'approved' | 'rejected';
   staffId?: string;
-  linkedStudentIds?: string[];
   deviceTokens?: string[];
   createdAt: Date;
   lastLogin?: Date;
