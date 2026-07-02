@@ -11,6 +11,7 @@ import {
   ArrowLeft, ArrowRight, Download, Loader2, CheckCircle2, GraduationCap,
   BookOpen, LayoutGrid, Plus, Trash2, AlertCircle, GitBranch
 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useNavigate } from 'react-router-dom';
 import { orgTemplateApi, OrgTemplateClass, ImportStats } from '@/services/orgTemplateService';
@@ -207,13 +208,12 @@ const BranchImport = () => {
           <Button variant="ghost" size="icon" onClick={() => navigate('/org-templates')}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2">
-              <Download className="w-6 h-6" />
-              Import to Branch
-            </h1>
-            <p className="text-sm text-muted-foreground">Import classes, subjects, and master data into a branch</p>
-          </div>
+          <PageHeader
+            title="Import to Branch"
+            subtitle="Import classes, subjects, and master data into a branch"
+            icon={Download}
+            className="flex-1"
+          />
         </div>
 
         {/* Steps indicator */}

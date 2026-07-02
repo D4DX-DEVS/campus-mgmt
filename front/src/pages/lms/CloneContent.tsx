@@ -9,6 +9,7 @@ import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Copy, ArrowRight, BookOpen, Plus, Trash2, Loader2, RefreshCw, Download, Building2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { classesApi, Class } from '@/services/classes';
@@ -233,10 +234,7 @@ const CloneContent = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold">Clone & Rollover Content</h1>
-          <p className="text-muted-foreground">Copy content between classes/subjects or roll over to a new academic year</p>
-        </div>
+        <PageHeader title="Clone & Rollover Content" subtitle="Copy content between classes/subjects or roll over to a new academic year" icon={Copy} />
 
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList>

@@ -1,8 +1,7 @@
 import express from 'express';
 import { Types } from 'mongoose';
 import { authenticate } from '../middleware/auth';
-import { AuthenticatedRequest, ApiResponse } from '../types';
-import { User } from '../models/User';
+import { AuthenticatedRequest } from '../types';
 import { Student } from '../models/Student';
 import { Attendance } from '../models/Attendance';
 import { MarkSheet } from '../models/MarkSheet';
@@ -12,17 +11,29 @@ import { AcademicYear } from '../models/AcademicYear';
 import { Timetable } from '../models/Timetable';
 import { TimetableConfig } from '../models/TimetableConfig';
 import { Homework } from '../models/Homework';
-import { Announcement } from '../models/Announcement';
 import { LeaveRequest } from '../models/LeaveRequest';
+import { BookIssue } from '../models/BookIssue';
 
 const router = express.Router();
 router.use(authenticate);
 
-// ── Middleware: require parent role ────────────────────────────────────────────
+// ── Helper functions ───────────────────────────────────────────────────────────
+
+/**
+ * Ensure the caller is a parent and resolve the list of linked student ids.
+ */
+function getLinkedIds(req: AuthenticatedRequest): string[] {
+  return (req.user?.linkedStudentIds || []).map((id) => String(id));
+}
+
+/**
+ * Middleware: require parent role
+ */
+
 async function requireParent(
   req: AuthenticatedRequest,
   res: express.Response,
-  next: express.NextFunction,
+  next: express.NextFunction
 ) {
   if (req.user?.role !== 'parent') {
     return res.status(403).json({
@@ -33,53 +44,45 @@ async function requireParent(
   next();
 }
 
-router.use(requireParent);
-
-// ── Helper: verify parent owns the requested student ──────────────────────────
-function getOwnedStudentId(
-  req: AuthenticatedRequest,
-  res: express.Response,
-): string | null {
-  const studentId = (req.query.studentId || req.body?.studentId) as string | undefined;
-  if (!studentId) {
-    res.status(400).json({ success: false, message: 'studentId query param is required.' });
-    return null;
-  }
-  const linked: string[] = (req.user as any).linkedStudentIds?.map(
-    (id: any) => id.toString(),
-  ) ?? [];
-  if (!linked.includes(studentId)) {
-    res.status(403).json({ success: false, message: 'You are not linked to this student.' });
-    return null;
-  }
-  return studentId;
+/**
+ * Verify a child id belongs to the parent and return the student doc.
+ */
+async function resolveChild(req: AuthenticatedRequest, childId: string) {
+  const linked = getLinkedIds(req);
+  if (!linked.includes(String(childId))) return null;
+  return Student.findById(childId).lean();
 }
 
-// ─── GET /my-students ─────────────────────────────────────────────────────────
-router.get('/my-students', async (req: AuthenticatedRequest, res) => {
+// Apply parent middleware to all routes
+router.use(requireParent);
+
+// ─── GET /children — all linked children ─────────────────────────────
+router.get('/children', async (req: AuthenticatedRequest, res) => {
   try {
-    const user = await User.findById(req.user!._id).lean();
-    const ids: any[] = (user as any)?.linkedStudentIds ?? [];
-    if (!ids.length) {
+    const linked = getLinkedIds(req);
+    if (linked.length === 0) {
       return res.json({ success: true, data: [] });
     }
-    const students = await Student.find({ _id: { $in: ids } })
-      .select('_id admissionNo name class section status classId')
+    const children = await Student.find({
+      _id: { $in: linked.map((id) => new Types.ObjectId(id)) },
+    })
+      .select('name admissionNo class section rollNumber photo gender classId')
       .lean();
-    res.json({ success: true, data: students });
+    res.json({ success: true, data: children });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// ─── GET /my-profile?studentId= ───────────────────────────────────────────────
-router.get('/my-profile', async (req: AuthenticatedRequest, res) => {
+// ─── GET /child/:id/profile ──────────────────────────────────────────
+router.get('/child/:id/profile', async (req: AuthenticatedRequest, res) => {
   try {
-    const studentId = getOwnedStudentId(req, res);
-    if (!studentId) return;
-    const student = await Student.findById(studentId).select('-__v').lean();
+    const student = await resolveChild(req, req.params.id);
     if (!student) {
-      return res.status(404).json({ success: false, message: 'Student not found.' });
+      return res.status(404).json({
+        success: false,
+        message: 'Child not found or not linked to your account.',
+      });
     }
     res.json({ success: true, data: student });
   } catch (error: any) {
@@ -87,53 +90,56 @@ router.get('/my-profile', async (req: AuthenticatedRequest, res) => {
   }
 });
 
-// ─── GET /my-attendance?studentId=&month=&year= ───────────────────────────────
-router.get('/my-attendance', async (req: AuthenticatedRequest, res) => {
+// ─── GET /child/:id/attendance ───────────────────────────────────────
+router.get('/child/:id/attendance', async (req: AuthenticatedRequest, res) => {
   try {
-    const studentId = getOwnedStudentId(req, res);
-    if (!studentId) return;
-    const student = await Student.findById(studentId).lean();
+    const student = await resolveChild(req, req.params.id);
     if (!student) {
-      return res.status(404).json({ success: false, message: 'Student not found.' });
+      return res.status(404).json({
+        success: false,
+        message: 'Child not found or not linked to your account.',
+      });
     }
 
-    const m = Number(req.query.month) || new Date().getMonth() + 1;
-    const y = Number(req.query.year)  || new Date().getFullYear();
+    const { month, year } = req.query;
+    const m = Number(month) || new Date().getMonth() + 1;
+    const y = Number(year) || new Date().getFullYear();
     const startDate = new Date(y, m - 1, 1);
-    const endDate   = new Date(y, m,     0, 23, 59, 59);
+    const endDate = new Date(y, m, 0, 23, 59, 59);
 
     const records = await Attendance.find({
-      'records.studentId': new Types.ObjectId(studentId),
+      'records.studentId': new Types.ObjectId(req.params.id),
       classId: student.classId,
       date: { $gte: startDate, $lte: endDate },
-      organizationId: (student as any).organizationId,
-      branchId:       (student as any).branchId,
+      organizationId: student.organizationId,
+      branchId: student.branchId,
     })
       .sort({ date: 1 })
       .lean();
 
-    const dailyAttendance = records.map((rec: any) => {
-      const myRecord = rec.records?.find(
-        (r: any) => r.studentId?.toString() === studentId,
+    const daily = records.map((rec: any) => {
+      const mine = rec.records?.find(
+        (r: any) => r.studentId?.toString() === String(req.params.id)
       );
-      return { date: rec.date, status: myRecord?.status || 'absent' };
+      return { date: rec.date, status: mine?.status || 'absent' };
     });
 
     const summary = {
-      total:   dailyAttendance.length,
-      present: dailyAttendance.filter((d: any) => d.status === 'present').length,
-      absent:  dailyAttendance.filter((d: any) => d.status === 'absent').length,
-      late:    dailyAttendance.filter((d: any) => d.status === 'late').length,
-      halfDay: dailyAttendance.filter((d: any) => d.status === 'half_day').length,
+      total: daily.length,
+      present: daily.filter((d: any) => d.status === 'present').length,
+      absent: daily.filter((d: any) => d.status === 'absent').length,
+      late: daily.filter((d: any) => d.status === 'late').length,
+      halfDay: daily.filter((d: any) => d.status === 'half_day').length,
     };
 
     res.json({
       success: true,
       data: {
-        month: m, year: y,
+        month: m,
+        year: y,
         className: student.class,
         section: student.section,
-        daily: dailyAttendance,
+        daily,
         summary,
       },
     });
@@ -142,22 +148,24 @@ router.get('/my-attendance', async (req: AuthenticatedRequest, res) => {
   }
 });
 
-// ─── GET /my-marks?studentId=&academicYear= ───────────────────────────────────
-router.get('/my-marks', async (req: AuthenticatedRequest, res) => {
+// ─── GET /child/:id/marks ────────────────────────────────────────────
+router.get('/child/:id/marks', async (req: AuthenticatedRequest, res) => {
   try {
-    const studentId = getOwnedStudentId(req, res);
-    if (!studentId) return;
-    const student = await Student.findById(studentId).lean();
+    const student = await resolveChild(req, req.params.id);
     if (!student) {
-      return res.status(404).json({ success: false, message: 'Student not found.' });
+      return res.status(404).json({
+        success: false,
+        message: 'Child not found or not linked to your account.',
+      });
     }
 
+    const { academicYear } = req.query;
     const filter: any = {
-      'entries.studentId': new Types.ObjectId(studentId),
-      organizationId: (student as any).organizationId,
-      branchId:       (student as any).branchId,
+      'entries.studentId': new Types.ObjectId(req.params.id),
+      organizationId: student.organizationId,
+      branchId: student.branchId,
     };
-    if (req.query.academicYear) filter.academicYear = req.query.academicYear;
+    if (academicYear) filter.academicYear = academicYear;
 
     const sheets = await MarkSheet.find(filter)
       .sort({ examName: 1, subjectName: 1 })
@@ -175,7 +183,7 @@ router.get('/my-marks', async (req: AuthenticatedRequest, res) => {
         };
       }
       const entry = (sheet.entries as any[]).find(
-        (e: any) => e.studentId?.toString() === studentId,
+        (e: any) => e.studentId?.toString() === String(req.params.id)
       );
       if (entry) {
         examMap[sheet.examName].subjects.push({
@@ -186,7 +194,7 @@ router.get('/my-marks', async (req: AuthenticatedRequest, res) => {
           passMark: sheet.passMark,
         });
         if (entry.mark != null) {
-          examMap[sheet.examName].total    += entry.mark;
+          examMap[sheet.examName].total += entry.mark;
           examMap[sheet.examName].totalMax += sheet.maxMark;
         }
       }
@@ -197,61 +205,62 @@ router.get('/my-marks', async (req: AuthenticatedRequest, res) => {
   }
 });
 
-// ─── GET /my-fees?studentId= ──────────────────────────────────────────────────
-router.get('/my-fees', async (req: AuthenticatedRequest, res) => {
+// ─── GET /child/:id/fees ─────────────────────────────────────────────
+router.get('/child/:id/fees', async (req: AuthenticatedRequest, res) => {
   try {
-    const studentId = getOwnedStudentId(req, res);
-    if (!studentId) return;
-    const student = await Student.findById(studentId).lean();
+    const student = await resolveChild(req, req.params.id);
     if (!student) {
-      return res.status(404).json({ success: false, message: 'Student not found.' });
+      return res.status(404).json({
+        success: false,
+        message: 'Child not found or not linked to your account.',
+      });
     }
 
-    const orgId    = (student as any).organizationId;
-    const branchId = (student as any).branchId;
-
     const payments = await FeePayment.find({
-      studentId:      new Types.ObjectId(studentId),
-      organizationId: orgId,
-      branchId,
+      studentId: new Types.ObjectId(req.params.id),
+      organizationId: student.organizationId,
+      branchId: student.branchId,
       status: { $ne: 'cancelled' },
-    }).sort({ paymentDate: -1 }).lean();
+    })
+      .sort({ paymentDate: -1 })
+      .lean();
 
     const currentAY = await AcademicYear.findOne({
-      organizationId: orgId, branchId, isCurrent: true,
+      organizationId: student.organizationId,
+      branchId: student.branchId,
+      isCurrent: true,
     }).lean();
 
     let feeStructures: any[] = [];
     if (currentAY) {
       feeStructures = await FeeStructure.find({
-        organizationId: orgId, branchId,
+        organizationId: student.organizationId,
+        branchId: student.branchId,
         academicYear: currentAY.name,
         isActive: true,
         $or: [{ isCommon: true }, { classId: student.classId }],
       }).lean();
     }
 
-    const totalStructureAmount = feeStructures.reduce(
-      (sum: number, fs: any) => sum + (fs.amount || 0), 0,
+    const totalDue = feeStructures.reduce(
+      (sum: number, fs: any) => sum + (fs.amount || 0),
+      0
     );
     const totalPaid = payments.reduce(
-      (sum: number, p: any) => sum + (p.totalAmount || 0), 0,
+      (sum: number, p: any) => sum + (p.totalAmount || 0),
+      0
     );
 
     res.json({
       success: true,
       data: {
-        studentName:  student.name,
-        className:    student.class,
-        admissionNo:  student.admissionNo,
+        studentName: student.name,
+        className: student.class,
+        admissionNo: student.admissionNo,
         academicYear: currentAY?.name || '',
         payments,
         feeStructures,
-        summary: {
-          totalDue:  totalStructureAmount,
-          totalPaid,
-          balance:   totalStructureAmount - totalPaid,
-        },
+        summary: { totalDue, totalPaid, balance: totalDue - totalPaid },
       },
     });
   } catch (error: any) {
@@ -259,21 +268,47 @@ router.get('/my-fees', async (req: AuthenticatedRequest, res) => {
   }
 });
 
-// ─── GET /my-timetable?studentId= ────────────────────────────────────────────
-router.get('/my-timetable', async (req: AuthenticatedRequest, res) => {
+// ─── GET /child/:id/homework ─────────────────────────────────────────
+router.get('/child/:id/homework', async (req: AuthenticatedRequest, res) => {
   try {
-    const studentId = getOwnedStudentId(req, res);
-    if (!studentId) return;
-    const student = await Student.findById(studentId).lean();
+    const student = await resolveChild(req, req.params.id);
     if (!student) {
-      return res.status(404).json({ success: false, message: 'Student not found.' });
+      return res.status(404).json({
+        success: false,
+        message: 'Child not found or not linked to your account.',
+      });
+    }
+
+    const homework = await Homework.find({
+      classId: student.classId,
+      organizationId: student.organizationId,
+      branchId: student.branchId,
+    })
+      .sort({ date: -1 })
+      .lean();
+
+    res.json({ success: true, data: homework });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// ─── GET /child/:id/timetable ────────────────────────────────────────
+router.get('/child/:id/timetable', async (req: AuthenticatedRequest, res) => {
+  try {
+    const student = await resolveChild(req, req.params.id);
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: 'Child not found or not linked to your account.',
+      });
     }
 
     const timetable = await Timetable.findOne({
-      classId:  student.classId,
-      status:   'active',
-      organizationId: (student as any).organizationId,
-      branchId:       (student as any).branchId,
+      classId: student.classId,
+      status: 'active',
+      organizationId: student.organizationId,
+      branchId: student.branchId,
     }).lean();
 
     if (!timetable) {
@@ -281,7 +316,7 @@ router.get('/my-timetable', async (req: AuthenticatedRequest, res) => {
     }
 
     const config = await TimetableConfig.findById(
-      (timetable as any).configId,
+      (timetable as any).configId
     ).lean();
 
     res.json({
@@ -290,7 +325,7 @@ router.get('/my-timetable', async (req: AuthenticatedRequest, res) => {
         entries: (timetable as any).entries,
         config: config
           ? {
-              workingDays:  config.workingDays,
+              workingDays: config.workingDays,
               slots: config.daySchedules?.[0]?.slots ?? [],
             }
           : null,
@@ -301,36 +336,19 @@ router.get('/my-timetable', async (req: AuthenticatedRequest, res) => {
   }
 });
 
-// ─── GET /my-homework?studentId= ──────────────────────────────────────────────
-router.get('/my-homework', async (req: AuthenticatedRequest, res) => {
+// ─── GET /child/:id/leave-requests ───────────────────────────────────
+router.get('/child/:id/leave-requests', async (req: AuthenticatedRequest, res) => {
   try {
-    const studentId = getOwnedStudentId(req, res);
-    if (!studentId) return;
-    const student = await Student.findById(studentId).lean();
+    const student = await resolveChild(req, req.params.id);
     if (!student) {
-      return res.status(404).json({ success: false, message: 'Student not found.' });
+      return res.status(404).json({
+        success: false,
+        message: 'Child not found or not linked to your account.',
+      });
     }
 
-    const homework = await Homework.find({
-      classId:        student.classId,
-      organizationId: (student as any).organizationId,
-      branchId:       (student as any).branchId,
-    }).sort({ date: -1 }).lean();
-
-    res.json({ success: true, data: homework });
-  } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
-
-// ─── GET /my-leave-requests?studentId= ───────────────────────────────────────
-router.get('/my-leave-requests', async (req: AuthenticatedRequest, res) => {
-  try {
-    const studentId = getOwnedStudentId(req, res);
-    if (!studentId) return;
-
     const { status } = req.query as any;
-    const filter: any = { studentId: new Types.ObjectId(studentId) };
+    const filter: any = { studentId: new Types.ObjectId(req.params.id) };
     if (status && status !== 'all') filter.status = status;
 
     const requests = await LeaveRequest.find(filter)
@@ -343,47 +361,84 @@ router.get('/my-leave-requests', async (req: AuthenticatedRequest, res) => {
   }
 });
 
-// ─── POST /my-leave-requests ──────────────────────────────────────────────────
-router.post('/my-leave-requests', async (req: AuthenticatedRequest, res) => {
+// ─── POST /child/:id/leave-requests ──────────────────────────────────
+router.post('/child/:id/leave-requests', async (req: AuthenticatedRequest, res) => {
   try {
-    const { studentId, fromDate, toDate, reason } = req.body;
-
-    if (!studentId) {
-      return res.status(400).json({ success: false, message: 'studentId is required.' });
-    }
-    if (!fromDate || !toDate || !reason) {
-      return res.status(400).json({ success: false, message: 'fromDate, toDate and reason are required.' });
-    }
-
-    // Verify parent owns this student
-    const linked: string[] = (req.user as any).linkedStudentIds?.map(
-      (id: any) => id.toString(),
-    ) ?? [];
-    if (!linked.includes(studentId)) {
-      return res.status(403).json({ success: false, message: 'You are not linked to this student.' });
-    }
-
-    const student = await Student.findById(studentId).lean();
+    const student = await resolveChild(req, req.params.id);
     if (!student) {
-      return res.status(404).json({ success: false, message: 'Student not found.' });
+      return res.status(404).json({
+        success: false,
+        message: 'Child not found or not linked to your account.',
+      });
+    }
+
+    const { fromDate, toDate, reason } = req.body;
+    if (!fromDate || !toDate || !reason) {
+      return res.status(400).json({
+        success: false,
+        message: 'fromDate, toDate and reason are required.',
+      });
     }
 
     const leaveRequest = await LeaveRequest.create({
-      studentId:      new Types.ObjectId(studentId),
-      studentName:    student.name,
-      classId:        student.classId,
-      className:      (student as any).class,
-      section:        (student as any).section || '',
-      fromDate:       new Date(fromDate),
-      toDate:         new Date(toDate),
+      studentId: new Types.ObjectId(req.params.id),
+      studentName: student.name,
+      classId: student.classId,
+      className: (student as any).class,
+      section: (student as any).section || '',
+      fromDate: new Date(fromDate),
+      toDate: new Date(toDate),
       reason,
-      status:         'pending',
-      requestedBy:    new Types.ObjectId(req.user!._id),
-      organizationId: (student as any).organizationId,
-      branchId:       (student as any).branchId,
+      status: 'pending',
+      requestedBy: new Types.ObjectId(req.user!._id),
+      organizationId: student.organizationId,
+      branchId: student.branchId,
     });
 
-    res.status(201).json({ success: true, message: 'Leave request submitted successfully.', data: leaveRequest });
+    res.status(201).json({
+      success: true,
+      message: 'Leave request submitted successfully.',
+      data: leaveRequest,
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// ─── GET /child/:id/books — library borrow / read history ────────────
+router.get('/child/:id/books', async (req: AuthenticatedRequest, res) => {
+  try {
+    const student = await resolveChild(req, req.params.id);
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: 'Child not found or not linked to your account.',
+      });
+    }
+
+    const issues = await BookIssue.find({
+      borrowerType: 'student',
+      borrowerId: new Types.ObjectId(req.params.id),
+    })
+      .sort({ issueDate: -1 })
+      .lean();
+
+    const summary = {
+      total: issues.length,
+      issued: issues.filter((i: any) => i.status === 'issued').length,
+      returned: issues.filter((i: any) => i.status === 'returned').length,
+      overdue: issues.filter(
+        (i: any) =>
+          i.status === 'issued' &&
+          i.dueDate &&
+          new Date(i.dueDate) < new Date()
+      ).length,
+    };
+
+    res.json({
+      success: true,
+      data: { studentName: student.name, issues, summary },
+    });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }

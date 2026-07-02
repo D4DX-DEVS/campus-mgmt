@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -6,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { StatusChip } from '@/components/common/StatusChip';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
@@ -17,6 +19,7 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 import { Loader2, Plus, Trash2, Pencil, AlertTriangle, Bell, CheckCheck } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranchContext } from '@/contexts/BranchContext';
@@ -61,6 +64,17 @@ const Announcements = () => {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Open the compose dialog when arrived via the top-bar "Notify" button.
+  useEffect(() => {
+    if (searchParams.get('compose') === '1' && canCreate) {
+      setCreateOpen(true);
+      searchParams.delete('compose');
+      setSearchParams(searchParams, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, canCreate]);
   const [filterType, setFilterType] = useState('');
 
   // Dropdown data
@@ -253,31 +267,25 @@ const Announcements = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2">
-              Announcements
-              {unreadCount > 0 && (
-                <Badge className="bg-red-500 text-white">{unreadCount} new</Badge>
-              )}
-            </h1>
-            <p className="text-muted-foreground text-sm">
-              {canCreate ? 'Create and manage announcements' : 'View announcements'}
-            </p>
-          </div>
-          <div className="flex gap-2">
-            {unreadCount > 0 && (
-              <Button variant="outline" size="sm" onClick={() => markAllReadMutation.mutate()}>
-                <CheckCheck className="w-4 h-4 mr-1" />Mark All Read
-              </Button>
-            )}
-            {canCreate && (
-              <Button onClick={() => { resetForm(); setCreateOpen(true); }}>
-                <Plus className="w-4 h-4 mr-2" />New Announcement
-              </Button>
-            )}
-          </div>
-        </div>
+        <PageHeader
+          title="Announcements"
+          subtitle={canCreate ? 'Create and manage announcements' : 'View announcements'}
+          icon={Bell}
+        >
+          {unreadCount > 0 && (
+            <StatusChip status="unread" tone="red" label={`${unreadCount} new`} />
+          )}
+          {unreadCount > 0 && (
+            <Button variant="outline" size="sm" onClick={() => markAllReadMutation.mutate()}>
+              <CheckCheck className="w-4 h-4 mr-1" />Mark All Read
+            </Button>
+          )}
+          {canCreate && (
+            <Button onClick={() => { resetForm(); setCreateOpen(true); }}>
+              <Plus className="w-4 h-4 mr-2" />New Announcement
+            </Button>
+          )}
+        </PageHeader>
 
         <div className="flex gap-3">
           <Select value={filterType} onValueChange={setFilterType}>

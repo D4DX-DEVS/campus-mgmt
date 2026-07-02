@@ -38,6 +38,7 @@ import {
   Minus,
   Info,
 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { TimetableGrid } from '@/components/timetable/TimetableGrid';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -142,13 +143,13 @@ export default function TimetableManager() {
         if (current) setSelectedAcademicYearId(current._id);
       }
     }).catch((err) => {
-      console.error('Something went wrong while loading. Please try again academic years:', err);
+      console.error('Failed to load academic years:', err);
       toast({ title: 'Something went wrong while loading academic years', description: err?.response?.data?.message || err.message, variant: 'destructive' });
     });
     staffService.getStaff({ limit: 0, status: 'active' }).then((res) => {
       if (res.data) setStaffList(res.data);
     }).catch((err) => {
-      console.error('Something went wrong while loading. Please try again teachers:', err);
+      console.error('Failed to load teachers:', err);
       toast({ title: 'Something went wrong while loading teachers', description: err?.response?.data?.message || err.message, variant: 'destructive' });
     });
   }, []);
@@ -157,7 +158,7 @@ export default function TimetableManager() {
     classesApi.getClasses({ limit: 100, status: 'active' }).then((res) => {
       if (res.success) setClasses(res.data);
     }).catch((err) => {
-      console.error('Something went wrong while loading. Please try again classes:', err);
+      console.error('Failed to load classes:', err);
       toast({ title: 'Something went wrong while loading classes. Please try again.', description: err?.response?.data?.message || err.message, variant: 'destructive' });
     });
   }, []);
@@ -167,12 +168,12 @@ export default function TimetableManager() {
       divisionsApi.getDivisionsByClass(selectedClassId).then((res) => {
         if (res.success) setDivisions(res.data);
       }).catch((err) => {
-        console.error('Something went wrong while loading. Please try again divisions:', err);
+        console.error('Failed to load divisions:', err);
       });
       subjectApi.getAll({ classId: selectedClassId, status: 'active', limit: 100 }).then((res) => {
         if (res.success) setSubjects(res.data);
       }).catch((err) => {
-        console.error('Something went wrong while loading. Please try again subjects:', err);
+        console.error('Failed to load subjects:', err);
       });
     } else {
       setDivisions([]);
@@ -377,10 +378,7 @@ export default function TimetableManager() {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Timetable Management</h1>
-          <p className="text-muted-foreground">Assign subjects and teachers to class timetables</p>
-        </div>
+        <PageHeader title="Timetable Management" subtitle="Assign subjects and teachers to class timetables" icon={Grid3X3} />
 
         <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as any)}>
           <TabsList>

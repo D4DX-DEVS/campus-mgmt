@@ -32,7 +32,6 @@ export const createTransportRouteSchema = Joi.object({
         classId: Joi.string().required(),
         className: Joi.string().required(),
         amount: Joi.number().min(0).required(),
-        staffDiscount: Joi.number().min(0).max(100).default(0),
         distanceGroupFees: Joi.array()
           .items(
             Joi.object({
@@ -66,6 +65,20 @@ export const createTransportRouteSchema = Joi.object({
     .messages({
       'array.base': 'Vehicles must be an array'
     }),
+  stops: Joi.array()
+    .items(
+      Joi.object({
+        name: Joi.string().required().trim().max(120).messages({
+          'any.required': 'Stop name is required'
+        }),
+        lat: Joi.number().min(-90).max(90).optional().allow(null),
+        lng: Joi.number().min(-180).max(180).optional().allow(null),
+        pickupTime: Joi.string().optional().allow('').trim().max(20),
+        dropTime: Joi.string().optional().allow('').trim().max(20)
+      })
+    )
+    .optional()
+    .default([]),
   status: Joi.string()
     .valid('active', 'inactive')
     .default('active')
@@ -105,7 +118,6 @@ export const updateTransportRouteSchema = Joi.object({
         classId: Joi.string().required(),
         className: Joi.string().required(),
         amount: Joi.number().min(0).required(),
-        staffDiscount: Joi.number().min(0).max(100).default(0),
         distanceGroupFees: Joi.array()
           .items(
             Joi.object({
@@ -125,6 +137,17 @@ export const updateTransportRouteSchema = Joi.object({
         vehicleNumber: Joi.string().required().trim(),
         driverName: Joi.string().required().trim(),
         driverPhone: Joi.string().required().trim()
+      })
+    )
+    .optional(),
+  stops: Joi.array()
+    .items(
+      Joi.object({
+        name: Joi.string().required().trim().max(120),
+        lat: Joi.number().min(-90).max(90).optional().allow(null),
+        lng: Joi.number().min(-180).max(180).optional().allow(null),
+        pickupTime: Joi.string().optional().allow('').trim().max(20),
+        dropTime: Joi.string().optional().allow('').trim().max(20)
       })
     )
     .optional(),

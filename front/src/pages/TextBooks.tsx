@@ -7,14 +7,22 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Label } from '@/components/ui/label';
 import { DataTable } from '@/components/ui/data-table';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Search, BookOpen, Edit, Trash2, Loader2 } from 'lucide-react';
+import { Plus, Search, BookOpen, Edit, Trash2, Loader2, CheckCircle, ArrowRightLeft } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useTextbooks, useCreateTextbook, useUpdateTextbook, useDeleteTextbook, useTextbookStats } from '@/hooks/useTextbooks';
 import { textbookService } from '@/services/textbookService';
 import { useClasses } from '@/hooks/useClasses';
+import { useBranches } from '@/hooks/useBranches';
+import { useDivisionsByClass } from '@/hooks/useDivisions';
+import { useSubjects } from '@/hooks/useSubjects';
+import { useAcademicYears } from '@/hooks/useAcademicYears';
+import { useAuth } from '@/contexts/AuthContext';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
+import { useCurrency } from '@/hooks/useCurrency';
 
 const TextBooks = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -25,7 +33,24 @@ const TextBooks = () => {
   const [filterValues, setFilterValues] = useState({});
   const { toast } = useToast();
   const { confirm, ConfirmationComponent } = useConfirmation();
+  const { formatCurrency } = useCurrency();
   const [bookCodeLoading, setBookCodeLoading] = useState(false);
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'platform_admin' || user?.role === 'org_admin';
+
+  // formData must be declared before cascading hooks that depend on it
+  const [formData, setFormData] = useState({
+    bookCode: '',
+    title: '',
+    subject: '',
+    class: '',
+    divisionId: '',
+    branchId: '',
+    publisher: '',
+    price: '',
+    quantity: '',
+    academicYear: new Date().getFullYear().toString(),
+  });
 
   // API hooks - only pass basic parameters
   const { data: textbooksResponse, isLoading, error } = useTextbooks({
@@ -34,16 +59,32 @@ const TextBooks = () => {
     search: searchTerm,
   });
 
-  const { data: classesResponse } = useClasses({ limit: 100 });
+  const { data: branchesResponse } = useBranches(isAdmin);
+  const branches = branchesResponse?.data || [];
+
+  const { data: classesResponse } = useClasses({
+    limit: 100,
+    ...(formData.branchId ? { branchId: formData.branchId } : {}),
+  });
   const { data: statsResponse } = useTextbookStats();
   const createTextbookMutation = useCreateTextbook();
   const updateTextbookMutation = useUpdateTextbook();
   const deleteTextbookMutation = useDeleteTextbook();
 
+  // Cascading hooks driven by form state
+  const { data: divisionsResponse } = useDivisionsByClass(formData.class || '');
+  const divisions = divisionsResponse?.data || [];
+
+  const { data: subjectsResponse } = useSubjects(formData.class ? { classId: formData.class } : undefined);
+  const subjects = subjectsResponse?.data || [];
+
+  const { data: academicYearsResponse } = useAcademicYears(
+    formData.branchId ? { branchId: formData.branchId } : undefined
+  );
+  const academicYears = academicYearsResponse?.data || [];
+
   // Get active classes
   const activeClasses = classesResponse?.data?.filter(c => c.status === 'active') || [];
-
-  // Get data from API (server-side filtered and paginated)
   const textbooks = (textbooksResponse?.data || []) as any[];
   const pagination = textbooksResponse?.pagination;
   const stats = (statsResponse?.data || {
@@ -79,23 +120,14 @@ const TextBooks = () => {
     setCurrentPage(1);
   };
 
-  const [formData, setFormData] = useState({
-    bookCode: '',
-    title: '',
-    subject: '',
-    class: '',
-    publisher: '',
-    price: '',
-    quantity: '',
-    academicYear: new Date().getFullYear().toString(),
-  });
-
   const resetForm = () => {
     setFormData({
       bookCode: '',
       title: '',
       subject: '',
       class: '',
+      divisionId: '',
+      branchId: '',
       publisher: '',
       price: '',
       quantity: '',
@@ -127,7 +159,7 @@ const TextBooks = () => {
     }
     
     try {
-      const bookData = {
+      const bookData: any = {
         bookCode: formData.bookCode,
         title: formData.title,
         subject: formData.subject,
@@ -137,6 +169,8 @@ const TextBooks = () => {
         quantity: Number(formData.quantity),
         academicYear: formData.academicYear,
       };
+      if (formData.divisionId) bookData.divisionId = formData.divisionId;
+      if (formData.branchId) bookData.branchId = formData.branchId;
 
       if (editingBook) {
         await updateTextbookMutation.mutateAsync({
@@ -161,7 +195,9 @@ const TextBooks = () => {
       bookCode: book.bookCode,
       title: book.title,
       subject: book.subject,
-      class: book.class?._id || '',
+      class: book.classId || book.class?._id || '',
+      divisionId: book.divisionId || '',
+      branchId: book.branchId?.toString() || '',
       publisher: book.publisher,
       price: book.price.toString(),
       quantity: book.quantity.toString(),
@@ -193,11 +229,7 @@ const TextBooks = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Text Book Inventory</h1>
-            <p className="text-muted-foreground mt-1">Manage text book inventory and issuance</p>
-          </div>
+        <PageHeader title="Text Book Inventory" subtitle="Manage text book inventory and issuance" icon={BookOpen}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
             if (!open) resetForm();
@@ -234,7 +266,7 @@ const TextBooks = () => {
                     <Label htmlFor="class">Class *</Label>
                     <Select
                       value={formData.class}
-                      onValueChange={(value) => setFormData({ ...formData, class: value })}
+                      onValueChange={(value) => setFormData({ ...formData, class: value, divisionId: '', subject: '' })}
                       required
                     >
                       <SelectTrigger>
@@ -245,6 +277,47 @@ const TextBooks = () => {
                           <SelectItem key={classItem._id} value={classItem._id}>
                             {classItem.name} ({classItem.academicYear})
                           </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                {/* Branch (admins only) + Division row */}
+                <div className="grid grid-cols-2 gap-4">
+                  {isAdmin && (
+                    <div className="space-y-2">
+                      <Label>Branch</Label>
+                      <Select
+                        value={formData.branchId || 'auto'}
+                        onValueChange={(value) => setFormData({ ...formData, branchId: value === 'auto' ? '' : value, class: '', divisionId: '' })}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Auto (from class)" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="auto">Auto (from class)</SelectItem>
+                          {branches.map((b: any) => (
+                            <SelectItem key={b._id} value={b._id}>{b.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  <div className="space-y-2">
+                    <Label>Division (optional)</Label>
+                    <Select
+                      value={formData.divisionId || 'none'}
+                      onValueChange={(value) => setFormData({ ...formData, divisionId: value === 'none' ? '' : value })}
+                      disabled={!formData.class}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder={formData.class ? 'All divisions' : 'Select class first'} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">All divisions</SelectItem>
+                        {divisions.map((d: any) => (
+                          <SelectItem key={d._id} value={d._id}>{d.name}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -264,12 +337,30 @@ const TextBooks = () => {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="subject">Subject *</Label>
-                    <Input
-                      id="subject"
-                      value={formData.subject}
-                      onChange={e => setFormData({ ...formData, subject: e.target.value })}
-                      required
-                    />
+                    {subjects.length > 0 ? (
+                      <Select
+                        value={formData.subject || '_free'}
+                        onValueChange={(value) => setFormData({ ...formData, subject: value === '_free' ? '' : value })}
+                        required
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select subject" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {subjects.map((s: any) => (
+                            <SelectItem key={s._id} value={s.name}>{s.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <Input
+                        id="subject"
+                        value={formData.subject}
+                        onChange={e => setFormData({ ...formData, subject: e.target.value })}
+                        placeholder={formData.class ? 'Enter subject' : 'Select class first'}
+                        required
+                      />
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="publisher">Publisher *</Label>
@@ -307,12 +398,29 @@ const TextBooks = () => {
 
                 <div className="space-y-2">
                   <Label htmlFor="academicYear">Academic Year *</Label>
-                  <Input
-                    id="academicYear"
-                    value={formData.academicYear}
-                    onChange={e => setFormData({ ...formData, academicYear: e.target.value })}
-                    required
-                  />
+                  {academicYears.length > 0 ? (
+                    <Select
+                      value={formData.academicYear}
+                      onValueChange={(value) => setFormData({ ...formData, academicYear: value })}
+                      required
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select academic year" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {academicYears.map((y: any) => (
+                          <SelectItem key={y._id} value={y.name}>{y.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <Input
+                      id="academicYear"
+                      value={formData.academicYear}
+                      onChange={e => setFormData({ ...formData, academicYear: e.target.value })}
+                      required
+                    />
+                  )}
                 </div>
 
                 <div className="flex justify-end gap-2">
@@ -329,39 +437,13 @@ const TextBooks = () => {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
-        <div className="grid gap-6 md:grid-cols-3">
-          <Card>
-            <CardHeader className="pb-2">
-              <p className="text-sm font-medium text-muted-foreground">Total Books</p>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold">{stats.totalBooks}</div>
-              <p className="text-xs text-muted-foreground mt-2">{stats.totalTitles} titles</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <p className="text-sm font-medium text-muted-foreground">Available</p>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-secondary">{stats.availableBooks}</div>
-              <p className="text-xs text-muted-foreground mt-2">in stock</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <p className="text-sm font-medium text-muted-foreground">Issued</p>
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-orange-600">{stats.issuedBooks}</div>
-              <p className="text-xs text-muted-foreground mt-2">to students</p>
-            </CardContent>
-          </Card>
-        </div>
+        <StatGrid columns={3}>
+          <StatCard label="Total Books" value={stats.totalBooks} icon={BookOpen} tone="blue" sub={`${stats.totalTitles} titles`} />
+          <StatCard label="Available" value={stats.availableBooks} icon={CheckCircle} tone="green" sub="in stock" />
+          <StatCard label="Issued" value={stats.issuedBooks} icon={ArrowRightLeft} tone="orange" sub="to students" />
+        </StatGrid>
 
         <DataTable
           searchPlaceholder="Search by title, book code, subject, or class..."
@@ -421,7 +503,7 @@ const TextBooks = () => {
                         </div>
                         <div>
                           <span className="text-muted-foreground">Price:</span>
-                          <span className="ml-2 font-medium">BHD {book.price.toFixed(3)}</span>
+                          <span className="ml-2 font-medium">{formatCurrency(book.price)}</span>
                         </div>
                         <div>
                           <span className="text-muted-foreground">Stock:</span>

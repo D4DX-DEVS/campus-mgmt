@@ -29,7 +29,7 @@ export const useBranchContext = () => {
 const STORAGE_KEY = 'selected_branch_id';
 
 export const BranchProvider = ({ children }: { children: ReactNode }) => {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const [branches, setBranches] = useState<Branch[]>([]);
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
@@ -37,6 +37,9 @@ export const BranchProvider = ({ children }: { children: ReactNode }) => {
 
   // Fetch branches when user changes
   useEffect(() => {
+    // Wait for auth to hydrate on page load — otherwise the transient
+    // user=null state wipes the persisted branch selection on every refresh.
+    if (authLoading) return;
     if (!user) {
       setBranches([]);
       setSelectedBranchId(null);
@@ -79,6 +82,13 @@ export const BranchProvider = ({ children }: { children: ReactNode }) => {
         if (stored && active.some((b) => (b._id || b.id) === stored)) {
           setSelectedBranchId(stored);
         } else {
+          // Stored branch doesn't belong to this org (e.g. after an org
+          // switch) — clear it so the request interceptor stops injecting it,
+          // and refetch anything that already ran with the stale branchId.
+          if (stored) {
+            localStorage.removeItem(STORAGE_KEY);
+            queryClient.invalidateQueries();
+          }
           setSelectedBranchId(null); // default: all branches (org-level)
         }
       } catch {
@@ -89,7 +99,7 @@ export const BranchProvider = ({ children }: { children: ReactNode }) => {
     };
 
     fetchBranches();
-  }, [user]);
+  }, [user, authLoading]);
 
   const switchBranch = useCallback(
     (branchId: string | null) => {

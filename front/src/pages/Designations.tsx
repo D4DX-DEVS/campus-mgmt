@@ -10,6 +10,7 @@ import { DataTable } from '@/components/ui/data-table';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useDesignations, useCreateDesignation, useUpdateDesignation, useDeleteDesignation } from '@/hooks/useDesignations';
 import { Plus, Search, Edit, Trash2, Briefcase, Loader2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
@@ -178,11 +179,7 @@ const Designations = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Designations</h1>
-            <p className="text-muted-foreground mt-1">Manage staff designations and job titles</p>
-          </div>
+        <PageHeader title="Designations" subtitle="Manage staff designations and job titles" icon={Briefcase}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
             if (!open) resetForm();
@@ -276,7 +273,7 @@ const Designations = () => {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
         <DataTable
           searchPlaceholder="Search by name or description..."

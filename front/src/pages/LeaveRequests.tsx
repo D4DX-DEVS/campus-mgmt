@@ -18,6 +18,7 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 import { Loader2, Plus, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { classesApi, Class } from '@/services/classes';
@@ -154,9 +155,7 @@ const LeaveRequests = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <h1 className="text-2xl font-bold">Leave Requests</h1>
-
+        <PageHeader title="Leave Requests" subtitle="Submit and manage student leave requests" icon={Clock}>
           {/* Create Button */}
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
@@ -234,7 +233,7 @@ const LeaveRequests = () => {
               </DialogFooter>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
         {/* Filters (teacher/admin only) */}
         {isTeacherOrAdmin && (

@@ -10,7 +10,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ArrowLeft, Check, RotateCcw, Eye, Loader2, Search } from 'lucide-react';
+import { ArrowLeft, Check, RotateCcw, Eye, Loader2, Search, ClipboardCheck } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { assessmentApi, submissionApi, LmsAssessment, StudentSubmission } from '@/services/lmsService';
@@ -90,11 +91,11 @@ const Submissions = () => {
     if (!selectedSub) return;
     setGrading(true);
     try {
-      const grades = Object.entries(gradeMarks).map(([qn, marks]) => ({
-        questionNumber: Number(qn),
-        marksAwarded: marks
+      const answers = selectedSub.answers.map(a => ({
+        ...a,
+        marksAwarded: gradeMarks[a.questionNumber] ?? a.marksAwarded,
       }));
-      await submissionApi.grade(selectedSub._id, { grades, feedback });
+      await submissionApi.grade(selectedSub._id, { answers, feedback });
       toast({ title: 'Graded', description: 'Submission graded successfully' });
       setGradeOpen(false);
       loadData();
@@ -115,7 +116,7 @@ const Submissions = () => {
       },
       async () => {
         try {
-          await submissionApi.returnForRevision(sub._id, { feedback: 'Please review and resubmit.' });
+          await submissionApi.returnForRevision(sub._id, 'Please review and resubmit.');
           toast({ title: 'Returned', description: 'Submission returned to student' });
           loadData();
         } catch (err: any) {
@@ -148,17 +149,17 @@ const Submissions = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-4">
+      <div className="space-y-6">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div>
-            <h1 className="text-xl font-bold">Submissions & Grading</h1>
-            {assessment && (
-              <p className="text-sm text-muted-foreground">{assessment.title} • {assessment.totalMarks} marks</p>
-            )}
-          </div>
+          <PageHeader
+            title="Submissions & Grading"
+            subtitle={assessment ? `${assessment.title} • ${assessment.totalMarks} marks` : undefined}
+            icon={ClipboardCheck}
+            className="flex-1"
+          />
         </div>
 
         {/* Filters */}

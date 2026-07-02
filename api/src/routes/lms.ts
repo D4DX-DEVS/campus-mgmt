@@ -10,6 +10,7 @@ import { ClassContentAssignment } from '../models/ClassContentAssignment';
 import { ContentProgress } from '../models/ContentProgress';
 import { Student } from '../models/Student';
 import { Division } from '../models/Division';
+import { Branch } from '../models/Branch';
 import { Subject } from '../models/Subject';
 import { ActivityLog } from '../models/ActivityLog';
 import { QuestionPool } from '../models/QuestionPool';
@@ -86,7 +87,7 @@ const chapterQuerySchema = Joi.object({
 });
 
 // GET /api/lms/chapters
-router.get('/chapters', checkPermission('classes', 'read'), validateQuery(chapterQuerySchema), async (req: AuthenticatedRequest, res) => {
+router.get('/chapters', checkPermission('lms', 'read'), validateQuery(chapterQuerySchema), async (req: AuthenticatedRequest, res) => {
   const { page = 1, limit = 50, search = '', subjectId = '', classId = '', status = '', sortBy = 'chapterNumber', sortOrder = 'asc' } = req.query as QueryParams;
   const filter: any = {};
   Object.assign(filter, getLmsReadFilter(req));
@@ -120,7 +121,7 @@ router.get('/chapters', checkPermission('classes', 'read'), validateQuery(chapte
 });
 
 // GET /api/lms/chapters/:id
-router.get('/chapters/:id', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/chapters/:id', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getLmsReadFilter(req));
@@ -132,7 +133,7 @@ router.get('/chapters/:id', checkPermission('classes', 'read'), async (req: Auth
 });
 
 // POST /api/lms/chapters
-router.post('/chapters', checkPermission('classes', 'create'), validate(chapterCreateSchema), async (req: AuthenticatedRequest, res) => {
+router.post('/chapters', checkPermission('lms', 'create'), validate(chapterCreateSchema), async (req: AuthenticatedRequest, res) => {
   const orgBranch = getOrgBranchForCreate(req);
   const chapter = await Chapter.create({ ...req.body, createdBy: req.user!._id, ...orgBranch });
 
@@ -150,7 +151,7 @@ router.post('/chapters', checkPermission('classes', 'create'), validate(chapterC
 });
 
 // PUT /api/lms/chapters/:id
-router.put('/chapters/:id', checkPermission('classes', 'update'), validate(chapterUpdateSchema), async (req: AuthenticatedRequest, res) => {
+router.put('/chapters/:id', checkPermission('lms', 'update'), validate(chapterUpdateSchema), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
@@ -160,7 +161,7 @@ router.put('/chapters/:id', checkPermission('classes', 'update'), validate(chapt
 });
 
 // DELETE /api/lms/chapters/:id
-router.delete('/chapters/:id', checkPermission('classes', 'delete'), async (req: AuthenticatedRequest, res) => {
+router.delete('/chapters/:id', checkPermission('lms', 'delete'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
@@ -174,7 +175,7 @@ router.delete('/chapters/:id', checkPermission('classes', 'delete'), async (req:
 });
 
 // PUT /api/lms/chapters/reorder
-router.put('/chapters-reorder', checkPermission('classes', 'update'), async (req: AuthenticatedRequest, res) => {
+router.put('/chapters-reorder', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   const { items } = req.body; // [{ _id, chapterNumber }]
   if (!Array.isArray(items)) return res.status(400).json({ success: false, message: 'items array required' });
 
@@ -239,7 +240,7 @@ const contentQuerySchema = Joi.object({
 });
 
 // GET /api/lms/content
-router.get('/content', checkPermission('classes', 'read'), validateQuery(contentQuerySchema), async (req: AuthenticatedRequest, res) => {
+router.get('/content', checkPermission('lms', 'read'), validateQuery(contentQuerySchema), async (req: AuthenticatedRequest, res) => {
   const { page = 1, limit = 50, search = '', chapterId = '', subjectId = '', classId = '', contentType = '', status = '', sortBy = 'sortOrder', sortOrder = 'asc' } = req.query as QueryParams;
   const filter: any = {};
   Object.assign(filter, getLmsReadFilter(req));
@@ -276,7 +277,7 @@ router.get('/content', checkPermission('classes', 'read'), validateQuery(content
 });
 
 // GET /api/lms/content/:id
-router.get('/content/:id', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/content/:id', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getLmsReadFilter(req));
@@ -289,7 +290,7 @@ router.get('/content/:id', checkPermission('classes', 'read'), async (req: Authe
 });
 
 // POST /api/lms/content  (supports file upload)
-router.post('/content', checkPermission('classes', 'create'), (req, res, next) => {
+router.post('/content', checkPermission('lms', 'create'), (req, res, next) => {
   upload.single('file')(req, res, (err) => {
     if (err) {
       return res.status(400).json({ success: false, message: err.message || 'File upload error' });
@@ -346,7 +347,7 @@ router.post('/content', checkPermission('classes', 'create'), (req, res, next) =
 });
 
 // PUT /api/lms/content/:id
-router.put('/content/:id', checkPermission('classes', 'update'), (req, res, next) => {
+router.put('/content/:id', checkPermission('lms', 'update'), (req, res, next) => {
   upload.single('file')(req, res, (err) => {
     if (err) {
       return res.status(400).json({ success: false, message: err.message || 'File upload error' });
@@ -387,7 +388,7 @@ router.put('/content/:id', checkPermission('classes', 'update'), (req, res, next
 });
 
 // DELETE /api/lms/content/:id
-router.delete('/content/:id', checkPermission('classes', 'delete'), async (req: AuthenticatedRequest, res) => {
+router.delete('/content/:id', checkPermission('lms', 'delete'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
@@ -397,7 +398,7 @@ router.delete('/content/:id', checkPermission('classes', 'delete'), async (req: 
 });
 
 // POST /api/lms/content/:id/publish
-router.post('/content/:id/publish', checkPermission('classes', 'update'), async (req: AuthenticatedRequest, res) => {
+router.post('/content/:id/publish', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
@@ -407,7 +408,7 @@ router.post('/content/:id/publish', checkPermission('classes', 'update'), async 
 });
 
 // PUT /api/lms/content-reorder
-router.put('/content-reorder', checkPermission('classes', 'update'), async (req: AuthenticatedRequest, res) => {
+router.put('/content-reorder', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   const { items } = req.body;
   if (!Array.isArray(items)) return res.status(400).json({ success: false, message: 'items array required' });
 
@@ -423,7 +424,7 @@ router.put('/content-reorder', checkPermission('classes', 'update'), async (req:
 });
 
 // GET /api/lms/stats — Summary per class/subject
-router.get('/stats', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/stats', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   const filter: any = {};
   Object.assign(filter, getLmsReadFilter(req));
   const { classId, subjectId } = req.query as QueryParams;
@@ -531,7 +532,7 @@ const assessmentQuerySchema = Joi.object({
 });
 
 // GET /api/lms/assessments
-router.get('/assessments', checkPermission('classes', 'read'), validateQuery(assessmentQuerySchema), async (req: AuthenticatedRequest, res) => {
+router.get('/assessments', checkPermission('lms', 'read'), validateQuery(assessmentQuerySchema), async (req: AuthenticatedRequest, res) => {
   const { page = 1, limit = 50, search = '', subjectId = '', classId = '', chapterId = '', status = '', sortBy = 'createdAt', sortOrder = 'desc' } = req.query as QueryParams;
   const assessmentType = (req.query as any).assessmentType || '';
   const filter: any = {};
@@ -569,7 +570,7 @@ router.get('/assessments', checkPermission('classes', 'read'), validateQuery(ass
 });
 
 // GET /api/lms/assessments/:id
-router.get('/assessments/:id', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/assessments/:id', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getLmsReadFilter(req));
@@ -605,7 +606,7 @@ router.get('/assessments/:id/student', async (req: AuthenticatedRequest, res) =>
 });
 
 // POST /api/lms/assessments
-router.post('/assessments', checkPermission('classes', 'create'), validate(assessmentCreateSchema), async (req: AuthenticatedRequest, res) => {
+router.post('/assessments', checkPermission('lms', 'create'), validate(assessmentCreateSchema), async (req: AuthenticatedRequest, res) => {
   const orgBranch = getOrgBranchForCreate(req);
   const data = { ...req.body };
 
@@ -633,7 +634,7 @@ router.post('/assessments', checkPermission('classes', 'create'), validate(asses
 });
 
 // PUT /api/lms/assessments/:id
-router.put('/assessments/:id', checkPermission('classes', 'update'), validate(assessmentUpdateSchema), async (req: AuthenticatedRequest, res) => {
+router.put('/assessments/:id', checkPermission('lms', 'update'), validate(assessmentUpdateSchema), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
@@ -651,7 +652,7 @@ router.put('/assessments/:id', checkPermission('classes', 'update'), validate(as
 });
 
 // DELETE /api/lms/assessments/:id
-router.delete('/assessments/:id', checkPermission('classes', 'delete'), async (req: AuthenticatedRequest, res) => {
+router.delete('/assessments/:id', checkPermission('lms', 'delete'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
@@ -663,7 +664,7 @@ router.delete('/assessments/:id', checkPermission('classes', 'delete'), async (r
 });
 
 // POST /api/lms/assessments/:id/publish
-router.post('/assessments/:id/publish', checkPermission('classes', 'update'), async (req: AuthenticatedRequest, res) => {
+router.post('/assessments/:id/publish', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
@@ -678,7 +679,7 @@ router.post('/assessments/:id/publish', checkPermission('classes', 'update'), as
 });
 
 // POST /api/lms/assessments/:id/duplicate
-router.post('/assessments/:id/duplicate', checkPermission('classes', 'create'), async (req: AuthenticatedRequest, res) => {
+router.post('/assessments/:id/duplicate', checkPermission('lms', 'create'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
@@ -717,7 +718,7 @@ const submissionQuerySchema = Joi.object({
 });
 
 // GET /api/lms/submissions — teacher view
-router.get('/submissions', checkPermission('classes', 'read'), validateQuery(submissionQuerySchema), async (req: AuthenticatedRequest, res) => {
+router.get('/submissions', checkPermission('lms', 'read'), validateQuery(submissionQuerySchema), async (req: AuthenticatedRequest, res) => {
   const { page = 1, limit = 50, status = '', sortBy = 'createdAt', sortOrder = 'desc' } = req.query as QueryParams;
   const { assessmentId, studentId } = req.query as any;
   const filter: any = {};
@@ -852,7 +853,7 @@ router.post('/submissions', async (req: AuthenticatedRequest, res) => {
 });
 
 // POST /api/lms/submissions/:id/grade — teacher grades a submission
-router.post('/submissions/:id/grade', checkPermission('classes', 'update'), async (req: AuthenticatedRequest, res) => {
+router.post('/submissions/:id/grade', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
@@ -891,7 +892,7 @@ router.post('/submissions/:id/grade', checkPermission('classes', 'update'), asyn
 });
 
 // POST /api/lms/submissions/:id/return — return for revision
-router.post('/submissions/:id/return', checkPermission('classes', 'update'), async (req: AuthenticatedRequest, res) => {
+router.post('/submissions/:id/return', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
@@ -905,7 +906,7 @@ router.post('/submissions/:id/return', checkPermission('classes', 'update'), asy
 });
 
 // GET /api/lms/submissions/assessment-summary/:assessmentId — summary for teacher
-router.get('/submissions/assessment-summary/:assessmentId', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/submissions/assessment-summary/:assessmentId', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.assessmentId)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const assessmentObjId = new Types.ObjectId(req.params.assessmentId);
   const orgBranch = getOrgBranchFilter(req);
@@ -2060,7 +2061,6 @@ router.get('/import/branches', async (req: AuthenticatedRequest, res) => {
       return res.status(403).json({ success: false, message: 'Insufficient permissions' });
     }
 
-    const { Branch } = await import('../models/Branch');
     const branches = await Branch.find({ organizationId: orgId, status: 'active' }).select('name code').lean();
 
     // Count chapters per branch
@@ -2105,7 +2105,6 @@ router.post('/import/from-org', validate(Joi.object({
     const { targetBranchId, subjectId, classId, includeAssessments } = req.body;
 
     // Verify target branch belongs to same org
-    const { Branch } = await import('../models/Branch');
     const branch = await Branch.findOne({ _id: targetBranchId, organizationId: orgId });
     if (!branch) {
       return res.status(404).json({ success: false, message: 'Target branch not found in your organization' });
@@ -2229,7 +2228,6 @@ router.post('/import/from-branch', validate(Joi.object({
     }
 
     // Verify both branches belong to same org
-    const { Branch } = await import('../models/Branch');
     const [srcBranch, tgtBranch] = await Promise.all([
       Branch.findOne({ _id: sourceBranchId, organizationId: orgId }),
       Branch.findOne({ _id: targetBranchId, organizationId: orgId })
@@ -2335,7 +2333,7 @@ const questionPoolItemSchema = Joi.object({
 });
 
 // GET /question-pools
-router.get('/question-pools', checkPermission('classes', 'read'), validateQuery(Joi.object({
+router.get('/question-pools', checkPermission('lms', 'read'), validateQuery(Joi.object({
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(0).default(50),
   search: Joi.string().optional().allow(''),
@@ -2385,7 +2383,7 @@ router.get('/question-pools', checkPermission('classes', 'read'), validateQuery(
 });
 
 // GET /question-pools/:id
-router.get('/question-pools/:id', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/question-pools/:id', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
     const filter: any = { _id: req.params.id };
@@ -2402,7 +2400,7 @@ router.get('/question-pools/:id', checkPermission('classes', 'read'), async (req
 });
 
 // POST /question-pools
-router.post('/question-pools', checkPermission('classes', 'create'), validate(Joi.object({
+router.post('/question-pools', checkPermission('lms', 'create'), validate(Joi.object({
   subjectId: Joi.string().required(),
   classId: Joi.string().required(),
   chapterId: Joi.string().optional().allow('', null),
@@ -2425,7 +2423,7 @@ router.post('/question-pools', checkPermission('classes', 'create'), validate(Jo
 });
 
 // PUT /question-pools/:id
-router.put('/question-pools/:id', checkPermission('classes', 'update'), validate(Joi.object({
+router.put('/question-pools/:id', checkPermission('lms', 'update'), validate(Joi.object({
   name: Joi.string().optional().trim(),
   description: Joi.string().optional().allow(''),
   chapterId: Joi.string().optional().allow('', null),
@@ -2444,7 +2442,7 @@ router.put('/question-pools/:id', checkPermission('classes', 'update'), validate
 });
 
 // DELETE /question-pools/:id
-router.delete('/question-pools/:id', checkPermission('classes', 'delete'), async (req: AuthenticatedRequest, res) => {
+router.delete('/question-pools/:id', checkPermission('lms', 'delete'), async (req: AuthenticatedRequest, res) => {
   try {
     if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
     const filter: any = { _id: req.params.id };
@@ -2458,7 +2456,7 @@ router.delete('/question-pools/:id', checkPermission('classes', 'delete'), async
 });
 
 // POST /question-pools/:id/add-questions — bulk add questions to pool
-router.post('/question-pools/:id/add-questions', checkPermission('classes', 'update'), validate(Joi.object({
+router.post('/question-pools/:id/add-questions', checkPermission('lms', 'update'), validate(Joi.object({
   questions: Joi.array().items(questionPoolItemSchema).min(1).required()
 })), async (req: AuthenticatedRequest, res) => {
   try {
@@ -2477,7 +2475,7 @@ router.post('/question-pools/:id/add-questions', checkPermission('classes', 'upd
 });
 
 // POST /question-pools/:id/generate — pick random questions from pool for assessment
-router.post('/question-pools/:id/generate', checkPermission('classes', 'read'), validate(Joi.object({
+router.post('/question-pools/:id/generate', checkPermission('lms', 'read'), validate(Joi.object({
   count: Joi.number().integer().min(1).required(),
   difficulty: Joi.string().valid('easy', 'medium', 'hard', 'mixed').default('mixed'),
   questionTypes: Joi.array().items(Joi.string().valid('mcq', 'true_false', 'short_answer', 'long_answer', 'fill_blank')).optional()

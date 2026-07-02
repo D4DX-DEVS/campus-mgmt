@@ -16,19 +16,19 @@ export const receiptService = {
   // Get all receipt configurations
   getReceiptConfigs: async (): Promise<ReceiptConfigResponse> => {
     const response = await apiClient.get<ReceiptConfig[]>('/receipt-configs');
-    return response.data;
+    return response.data as ReceiptConfigResponse;
   },
 
   // Get receipt config by branch
   getReceiptConfigByBranch: async (branchId: string): Promise<SingleReceiptConfigResponse> => {
     const response = await apiClient.get<ReceiptConfig>(`/receipt-configs/branch/${branchId}`);
-    return response.data;
+    return response.data as SingleReceiptConfigResponse;
   },
 
   // Get current user's receipt config (API handles branch automatically)
   getCurrentReceiptConfig: async (): Promise<SingleReceiptConfigResponse> => {
     const response = await apiClient.get<ReceiptConfig>('/receipt-configs/current');
-    return response.data;
+    return response.data as SingleReceiptConfigResponse;
   },
 
 
@@ -43,7 +43,7 @@ export const receiptService = {
     
     try {
       const response = await apiClient.post<ReceiptConfig>('/receipt-configs', data);
-      return response.data;
+      return response.data as SingleReceiptConfigResponse;
     } catch (error: any) {
       console.error('Receipt config creation failed:', error.response?.data);
       console.error('Error status:', error.response?.status);
@@ -62,7 +62,7 @@ export const receiptService = {
   // Update receipt configuration
   updateReceiptConfig: async (id: string, data: UpdateReceiptConfigData): Promise<SingleReceiptConfigResponse> => {
     const response = await apiClient.put<ReceiptConfig>(`/receipt-configs/${id}`, data);
-    return response.data;
+    return response.data as SingleReceiptConfigResponse;
   },
 
   // Delete receipt configuration
@@ -76,13 +76,13 @@ export const receiptService = {
     const response = await apiClient.get(`/fees/${paymentId}/receipt`, {
       responseType: 'blob'
     });
-    return response.data;
+    return response.data as unknown as Blob;
   },
 
   // Get receipt data for preview
   getReceiptData: async (paymentId: string): Promise<{ success: boolean; data: ReceiptData }> => {
     const response = await apiClient.get<ReceiptData>(`/fees/${paymentId}/receipt-data`);
-    return response.data;
+    return response.data as { success: boolean; data: ReceiptData };
   },
 
   // Upload logo file to CDN
@@ -150,12 +150,18 @@ export const receiptService = {
   }> => {
     const params = branchId ? { branchId } : {};
     const response = await apiClient.get('/upload/files', { params });
-    return response.data;
+    return response.data as {
+      success: boolean;
+      data: {
+        files: Array<{ key: string; size: number; lastModified: Date; url: string; cdnUrl: string }>;
+        count: number;
+      };
+    };
   },
 
   // Check if file exists in CDN
   checkFileExists: async (key: string): Promise<{ success: boolean; data: { exists: boolean } }> => {
     const response = await apiClient.post('/upload/check-file', { key });
-    return response.data;
+    return response.data as { success: boolean; data: { exists: boolean } };
   }
 };

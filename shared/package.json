@@ -1,0 +1,19 @@
+{
+  "name": "@campus/shared",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared Mongoose models, DB connection and types used by the Campus Management web/ (Next SSR) app. Canonical model source going forward; api/ will migrate to consume these in a later cleanup.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "mongoose": "^8.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.6",
+    "mongoose": "^8.9.5",
+    "typescript": "^5.6.3"
+  }
+}

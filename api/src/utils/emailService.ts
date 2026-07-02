@@ -23,7 +23,7 @@ export interface ReceiptEmailData {
 }
 
 export class EmailService {
-  private static fromEmail = process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER || 'noreply@campus.com';
+  private static fromEmail = process.env.SMTP_FROM_EMAIL || process.env.SMTP_FROM || process.env.FROM_EMAIL || process.env.SMTP_USER || 'noreply@campus.com';
   private static fromName = process.env.SMTP_FROM_NAME || 'Campus Management System';
 
   /**

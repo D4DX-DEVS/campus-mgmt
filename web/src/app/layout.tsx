@@ -1,0 +1,94 @@
+import type { Metadata } from "next";
+import { Inter, Playfair_Display } from "next/font/google";
+import "./globals.css";
+import {
+  SITE_URL,
+  SITE_NAME,
+  SITE_DESCRIPTION,
+  SITE_KEYWORDS,
+} from "@/lib/seo";
+import { getOrgContext, themeVarsToCss } from "@/lib/org";
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const playfair = Playfair_Display({
+  subsets: ["latin"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { branding } = await getOrgContext();
+  const title = branding.pageTitle || `${branding.name}`;
+  const description = branding.metaDescription || SITE_DESCRIPTION;
+  const ogImage = branding.ogImage || "/brand/banner-1.png";
+  const favicon = branding.favicon || "/icon.png";
+
+  return {
+    metadataBase: new URL(SITE_URL),
+    title: {
+      default: title,
+      template: `%s | ${branding.name}`,
+    },
+    description,
+    keywords: SITE_KEYWORDS,
+    applicationName: branding.name || SITE_NAME,
+    authors: [{ name: branding.name || SITE_NAME }],
+    creator: branding.name || SITE_NAME,
+    publisher: branding.name || SITE_NAME,
+    alternates: { canonical: "/" },
+    openGraph: {
+      type: "website",
+      siteName: branding.name || SITE_NAME,
+      title,
+      description,
+      url: SITE_URL,
+      locale: "en_IN",
+      images: [{ url: ogImage, width: 1200, height: 630, alt: branding.name }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImage],
+    },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+        "max-video-preview": -1,
+      },
+    },
+    icons: {
+      icon: favicon,
+      shortcut: favicon,
+      apple: favicon,
+    },
+    category: "education",
+  };
+}
+
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const { themeVars } = await getOrgContext();
+  return (
+    <html lang="en" className={`${inter.variable} ${playfair.variable}`}>
+      <head>
+        {/* Per-organization theme tokens (override the globals.css defaults). */}
+        <style dangerouslySetInnerHTML={{ __html: themeVarsToCss(themeVars) }} />
+      </head>
+      <body>{children}</body>
+    </html>
+  );
+}

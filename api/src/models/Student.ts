@@ -198,6 +198,19 @@ const StudentSchema = new Schema<IStudent>({
     type: Schema.Types.ObjectId as any,
     ref: 'Organization',
     required: true
+  },
+  // Internal branch-transfer traceability
+  transferredFromBranchId: {
+    type: Schema.Types.ObjectId as any,
+    ref: 'Branch'
+  },
+  transferredToBranchId: {
+    type: Schema.Types.ObjectId as any,
+    ref: 'Branch'
+  },
+  transferredFromAdmissionNo: {
+    type: String,
+    trim: true
   }
 }, {
   timestamps: true

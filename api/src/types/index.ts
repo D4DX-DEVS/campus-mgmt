@@ -26,10 +26,16 @@ export interface IUser {
   pin: string;
   name: string;
   role: UserRole;
+  /** Dynamic role assignment — effective permissions resolve from the Role document */
+  roleId?: string | null;
+  /** Display name of the assigned role (resolved at auth time, not persisted) */
+  roleName?: string;
   organizationId?: string;
   branchId?: string;
   permissions: IPermission[];
   studentId?: string;
+  /** For role 'parent': the students this guardian is linked to */
+  linkedStudentIds?: string[];
   status: 'active' | 'inactive';
   approvalStatus?: 'pending' | 'approved' | 'rejected';
   staffId?: string;
@@ -132,6 +138,10 @@ export interface IStudent {
   }>;
   organizationId: string;
   branchId: string;
+  // Internal branch-transfer traceability
+  transferredFromBranchId?: string;
+  transferredToBranchId?: string;
+  transferredFromAdmissionNo?: string;
   createdAt: Date;
 }
 
@@ -166,7 +176,6 @@ export interface ITransportRoute {
     classId: string;
     className: string;
     amount: number;
-    staffDiscount: number;
     distanceGroupFees?: Array<{
       groupName: string;
       distanceRange: string;
@@ -186,6 +195,13 @@ export interface ITransportRoute {
       toDate: Date;
       reason?: string;
     }>;
+  }>;
+  stops?: Array<{
+    name: string;
+    lat?: number;
+    lng?: number;
+    pickupTime?: string;
+    dropTime?: string;
   }>;
   status: 'active' | 'inactive';
   organizationId: string;
@@ -230,6 +246,16 @@ export interface IStaff {
   separationReason?: string;
   lastWorkingDate?: Date;
   separationType?: 'terminated' | 'resigned';
+  documents?: Array<{
+    _id?: string;
+    title: string;
+    type: 'id_proof' | 'resume' | 'certificate' | 'contract' | 'offer_letter' | 'appointment_letter' | 'qualification' | 'other';
+    url: string;
+    fileName?: string;
+    note?: string;
+    uploadedBy?: string;
+    uploadedAt: Date;
+  }>;
   organizationId: string;
   branchId: string;
   createdAt: Date;
@@ -297,6 +323,7 @@ export interface IFeePayment {
   createdAt: Date;
   academicYear?: string;
   feeMonth?: string;
+  feeMonths?: string[];
   editHistory?: Array<{
     editedAt: Date;
     editedBy: string;
@@ -308,8 +335,11 @@ export interface IFeePayment {
       remarks?: string;
       academicYear?: string;
       feeMonth?: string;
+      feeMonths?: string[];
       discountAmount?: number;
       discountNote?: string;
+      feeItems?: IFeeItem[];
+      totalAmount?: number;
     };
     newValues: {
       paymentMethod?: string;
@@ -317,8 +347,11 @@ export interface IFeePayment {
       remarks?: string;
       academicYear?: string;
       feeMonth?: string;
+      feeMonths?: string[];
       discountAmount?: number;
       discountNote?: string;
+      feeItems?: IFeeItem[];
+      totalAmount?: number;
     };
   }>;
   cancellation?: {
@@ -374,6 +407,8 @@ export interface ITextBook {
   subject: string;
   classId: string;
   class: string;
+  divisionId?: string;
+  division?: string;
   publisher: string;
   price: number;
   quantity: number;
@@ -632,6 +667,7 @@ export interface ApiResponse<T = any> {
     total: number;
     pages: number;
   };
+  meta?: Record<string, any>;
 }
 
 // Query parameters for pagination and filtering

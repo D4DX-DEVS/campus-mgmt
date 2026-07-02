@@ -13,6 +13,7 @@ import { connectDB } from './config/database';
 import { netlifyService } from './services/netlifyService';
 import { errorHandler } from './middleware/errorHandler';
 import { notFound } from './middleware/notFound';
+import { sanitizeRequest } from './middleware/sanitize';
 
 // Import routes
 import authRoutes from './routes/auth';
@@ -41,8 +42,10 @@ import uploadRoutes from './routes/upload';
 import accountingRoutes from './routes/accounting';
 import accountRoutes from './routes/accounts';
 import incomeRoutes from './routes/income';
+import receiptConfigRoutes from './routes/receiptConfigs';
 import organizationRoutes from './routes/organizations';
 import academicYearRoutes from './routes/academicYears';
+import { DomainMapping } from './models/DomainMapping';
 import subjectRoutes from './routes/subjects';
 import examRoutes from './routes/exams';
 import markRoutes from './routes/marks';
@@ -60,16 +63,41 @@ import parentPortalRoutes from './routes/parentPortal';
 import notificationRoutes from './routes/notifications';
 import staffLeaveRoutes from './routes/staffLeaveRequests';
 import announcementRoutes from './routes/announcements';
+import platformUpdateRoutes from './routes/platformUpdates';
 import homeworkRoutes from './routes/homework';
 import teacherAllocationRoutes from './routes/teacherAllocations';
 import featureRoutes from './routes/features';
 import openingBalanceRoutes from './routes/openingBalance';
+import publicRoutes from './routes/public';
+import websiteRoutes from './routes/website';
+import signatoryRoutes from './routes/signatories';
+import admissionRoutes from './routes/admissions';
+import calendarRoutes from './routes/calendar';
+import hostelRoutes from './routes/hostel';
+import healthRoutes from './routes/health';
+import inventoryRoutes from './routes/inventory';
+import disciplineRoutes from './routes/discipline';
+import communicationRoutes from './routes/communication';
+import libraryRoutes from './routes/library';
+import formRoutes from './routes/forms';
+import chatRoutes from './routes/chat';
+import paymentRoutes from './routes/payments';
+import couponRoutes from './routes/coupons';
+import publicPaymentRoutes from './routes/publicPayments';
+import roleRoutes from './routes/roles';
+import aiRoutes from './routes/ai';
+import { seedSystemRoles } from './models/Role';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
 
 // Connect to MongoDB
 connectDB();
+
+// Seed/refresh the platform-wide default roles (idempotent)
+seedSystemRoles().catch((err) => {
+  console.warn('[Roles] Failed to seed system roles:', err?.message || err);
+});
 
 // Validate Netlify credentials on startup
 netlifyService.validateCredentials().then((result) => {
@@ -83,19 +111,45 @@ netlifyService.validateCredentials().then((result) => {
 // Security middleware
 app.use(helmet());
 
-// Allow main frontend URL + any custom domain that hits this API
+// Allow main frontend URL + extra origins from env + org custom domains (DomainMapping)
 const allowedOriginBase = process.env.FRONTEND_URL || 'http://localhost:3002';
+const extraOrigins = new Set(
+  (process.env.ADDITIONAL_CORS_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean)
+);
+
+// Cache of active custom-domain origins (refreshed every 5 minutes)
+let domainOriginCache: Set<string> = new Set();
+let domainCacheLoadedAt = 0;
+const DOMAIN_CACHE_TTL_MS = 5 * 60 * 1000;
+async function refreshDomainOrigins(): Promise<Set<string>> {
+  const now = Date.now();
+  if (now - domainCacheLoadedAt < DOMAIN_CACHE_TTL_MS) return domainOriginCache;
+  try {
+    const mappings = await DomainMapping.find({ status: 'active' }).select('domain').lean();
+    domainOriginCache = new Set(
+      mappings.flatMap((m: any) => [`https://${m.domain}`, `https://www.${m.domain}`])
+    );
+    domainCacheLoadedAt = now;
+  } catch {
+    // keep stale cache on failure
+  }
+  return domainOriginCache;
+}
+
 app.use(cors({
-  origin: (origin, callback) => {
-    // Allow requests with no origin (mobile apps, curl, etc.)
+  origin: async (origin, callback) => {
+    // Allow requests with no origin (mobile apps, curl, server-to-server)
     if (!origin) return callback(null, true);
-    // Always allow the main frontend URL
-    if (origin === allowedOriginBase) return callback(null, true);
+    if (origin === allowedOriginBase || extraOrigins.has(origin)) return callback(null, true);
     // Allow any origin in development
     if ((process.env.NODE_ENV || 'development') === 'development') return callback(null, true);
-    // In production, allow all origins (domain mapping handles auth per org)
-    // The domain→org mapping + auth token ensures security
-    return callback(null, true);
+    // In production, allow org custom domains registered via DomainMapping
+    const domainOrigins = await refreshDomainOrigins();
+    if (domainOrigins.has(origin)) return callback(null, true);
+    return callback(null, false);
   },
   credentials: true
 }));
@@ -112,9 +166,27 @@ const limiter = rateLimit({
 });
 app.use('/api/', limiter);
 
+// Stricter limiter for credential endpoints (brute-force protection)
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: parseInt(process.env.AUTH_RATE_LIMIT_MAX || '30'),
+  message: 'Too many login attempts. Please try again after 15 minutes.',
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => isDev,
+});
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/admin-login', authLimiter);
+
+// Razorpay webhook needs the RAW body for signature verification — mount before json parser
+app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
+
 // Body parsing middleware
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// NoSQL-injection sanitization (strips $-operators / dotted keys from input)
+app.use(sanitizeRequest);
 
 // Compression middleware
 app.use(compression());
@@ -154,6 +226,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/organizations', organizationRoutes);
 app.use('/api/org-templates', orgTemplateRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/roles', roleRoutes);
 app.use('/api/branches', branchRoutes);
 app.use('/api/students', studentRoutes);
 app.use('/api/staff', staffRoutes);
@@ -165,6 +238,7 @@ app.use('/api/staff-categories', staffCategoryRoutes);
 app.use('/api/fees', feeRoutes);
 app.use('/api/fee-structures', feeStructureRoutes);
 app.use('/api/fee-type-configs', feeTypeConfigRoutes);
+app.use('/api/receipt-configs', receiptConfigRoutes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/expenses', expenseRoutes);
 app.use('/api/expense-categories', expenseCategoryRoutes);
@@ -195,10 +269,29 @@ app.use('/api/parent-portal', parentPortalRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/staff-leave-requests', staffLeaveRoutes);
 app.use('/api/announcements', announcementRoutes);
+app.use('/api/platform-updates', platformUpdateRoutes);
 app.use('/api/homework', homeworkRoutes);
 app.use('/api/teacher-allocations', teacherAllocationRoutes);
 app.use('/api/features', featureRoutes);
 app.use('/api/opening-balance', openingBalanceRoutes);
+app.use('/api/public', publicRoutes);
+app.use('/api/website', websiteRoutes);
+app.use('/api/signatories', signatoryRoutes);
+app.use('/api/admissions', admissionRoutes);
+app.use('/api/calendar', calendarRoutes);
+app.use('/api/hostel', hostelRoutes);
+app.use('/api/health', healthRoutes);
+app.use('/api/inventory', inventoryRoutes);
+app.use('/api/discipline', disciplineRoutes);
+app.use('/api/communication', communicationRoutes);
+app.use('/api/parent-portal', parentPortalRoutes);
+app.use('/api/library', libraryRoutes);
+app.use('/api/forms', formRoutes);
+app.use('/api/chat', chatRoutes);
+app.use('/api/payments', paymentRoutes);
+app.use('/api/coupons', couponRoutes);
+app.use('/api/public/pay', publicPaymentRoutes);
+app.use('/api/ai', aiRoutes);
 
 // Error handling middleware
 app.use(notFound);

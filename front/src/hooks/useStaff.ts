@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { staffService, StaffQueryParams, CreateStaffData, SalaryIncrementData, SeparationData } from '@/services/staffService';
+import { staffService, StaffQueryParams, CreateStaffData, SalaryIncrementData, SeparationData, AddStaffDocumentData } from '@/services/staffService';
 import { useToast } from '@/hooks/use-toast';
 
 // Query keys
@@ -179,5 +179,60 @@ export const useExperienceCertificate = (id: string) => {
     queryKey: ['staffExpCert', id],
     queryFn: () => staffService.getExperienceCertificate(id),
     enabled: !!id,
+  });
+};
+
+// Letter context query (appointment / promotion / experience / termination)
+export const useStaffLetterContext = (id: string, enabled = false) => {
+  return useQuery({
+    queryKey: ['staffLetterContext', id],
+    queryFn: () => staffService.getLetterContext(id),
+    enabled: !!id && enabled,
+  });
+};
+
+// Add staff document
+export const useAddStaffDocument = () => {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: AddStaffDocumentData }) =>
+      staffService.addDocument(id, data),
+    onSuccess: (_res, vars) => {
+      queryClient.invalidateQueries({ queryKey: staffKeys.detail(vars.id) });
+      queryClient.invalidateQueries({ queryKey: staffKeys.all });
+      toast({ title: 'Success', description: 'Document added successfully' });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Error',
+        description: error.response?.data?.message || 'Failed to add document.',
+        variant: 'destructive',
+      });
+    },
+  });
+};
+
+// Delete staff document
+export const useDeleteStaffDocument = () => {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: ({ id, docId }: { id: string; docId: string }) =>
+      staffService.deleteDocument(id, docId),
+    onSuccess: (_res, vars) => {
+      queryClient.invalidateQueries({ queryKey: staffKeys.detail(vars.id) });
+      queryClient.invalidateQueries({ queryKey: staffKeys.all });
+      toast({ title: 'Success', description: 'Document deleted successfully' });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Error',
+        description: error.response?.data?.message || 'Failed to delete document.',
+        variant: 'destructive',
+      });
+    },
   });
 };

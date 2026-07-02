@@ -8,7 +8,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
-import { Plus, Pencil, Trash2, Loader2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Loader2, Banknote } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import feeStructureService, { FeeStructure } from '@/services/feeStructureService';
@@ -20,6 +21,7 @@ import { useClasses } from '@/hooks/useClasses';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranches } from '@/hooks/useBranches';
 import { useConfirmation } from '@/hooks/useConfirmation';
+import { useCurrency } from '@/hooks/useCurrency';
 
 const FeeStructures = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -35,10 +37,10 @@ const FeeStructures = () => {
   const [dialogBranchId, setDialogBranchId] = useState<string>('');
 
   const [classAmounts, setClassAmounts] = useState<Record<string, string>>({});
-  const [classStaffDiscounts, setClassStaffDiscounts] = useState<Record<string, string>>({});
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const { formatCurrency } = useCurrency();
   const { confirm, ConfirmationComponent } = useConfirmation();
 
   const isSuperAdmin = (user?.role === 'platform_admin' || user?.role === 'org_admin');
@@ -89,7 +91,7 @@ const FeeStructures = () => {
     onError: (error: any) => {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Something went wrong while creating. Please try again fee structure',
+        description: error.response?.data?.message || "Couldn't create the fee structure. Please try again.",
         variant: 'destructive'
       });
     }
@@ -107,7 +109,7 @@ const FeeStructures = () => {
     onError: (error: any) => {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Something went wrong while creating. Please try again fee structures',
+        description: error.response?.data?.message || "Couldn't create fee structures. Please try again.",
         variant: 'destructive'
       });
     }
@@ -122,7 +124,7 @@ const FeeStructures = () => {
     onError: (error: any) => {
       toast({
         title: 'Error',
-        description: error.response?.data?.message || 'Something went wrong while deleting. Please try again fee structure',
+        description: error.response?.data?.message || "Couldn't delete the fee structure. Please try again.",
         variant: 'destructive'
       });
     }
@@ -152,7 +154,6 @@ const FeeStructures = () => {
     setEditingFee(null);
     setDialogBranchId('');
     setClassAmounts({});
-    setClassStaffDiscounts({});
   };
 
   // Populated fields from the API can be objects like { _id, name }. Extract the raw ID string.
@@ -202,14 +203,12 @@ const FeeStructures = () => {
         const commonEntry = relatedFees[0];
         if (commonEntry) {
           amounts['common'] = commonEntry.amount.toString();
-          discounts['common'] = commonEntry.staffDiscountPercent?.toString() || '0';
         }
       } else {
         relatedFees.forEach((f: FeeStructure) => {
           const clsId = toId(f.classId);
           if (clsId) {
             amounts[clsId] = f.amount.toString();
-            discounts[clsId] = f.staffDiscountPercent?.toString() || '0';
           }
         });
       }
@@ -227,7 +226,6 @@ const FeeStructures = () => {
       academicYear: fee.academicYear
     });
     setClassAmounts(amounts);
-    setClassStaffDiscounts(discounts);
     setIsDialogOpen(true);
   };
 
@@ -273,7 +271,6 @@ const FeeStructures = () => {
         feeTypeName,
         isCommon: true,
         amount,
-        staffDiscountPercent: classStaffDiscounts['common'] ? Number(classStaffDiscounts['common']) : 0,
         transportDistanceGroup: formData.transportDistanceGroup || undefined,
         distanceRange: formData.distanceRange || undefined,
         isActive: formData.isActive,
@@ -291,7 +288,6 @@ const FeeStructures = () => {
           classId: cls._id,
           className: cls.name,
           amount: Number(classAmounts[cls._id]),
-          staffDiscountPercent: classStaffDiscounts[cls._id] ? Number(classStaffDiscounts[cls._id]) : 0,
           transportDistanceGroup: formData.transportDistanceGroup || undefined,
           distanceRange: formData.distanceRange || undefined,
           isActive: formData.isActive,
@@ -333,7 +329,7 @@ const FeeStructures = () => {
       } catch (err: any) {
         toast({
           title: 'Error',
-          description: err.response?.data?.message || 'Something went wrong while updating. Please try again fee structures',
+          description: err.response?.data?.message || "Couldn't update fee structures. Please try again.",
           variant: 'destructive'
         });
       }
@@ -372,12 +368,7 @@ const FeeStructures = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Page header */}
-        <div className="flex justify-between items-center flex-wrap gap-3">
-          <div>
-            <h1 className="text-3xl font-bold">Fee Structures</h1>
-            <p className="text-muted-foreground mt-1">Configure fee amounts for different classes</p>
-          </div>
-          <div className="flex gap-3 items-center">
+        <PageHeader title="Fee Structures" subtitle="Configure fee amounts for different classes" icon={Banknote}>
             {/* Page-level branch filter */}
             {isSuperAdmin && branches.length > 0 && (
               <Select value={selectedBranchId} onValueChange={setSelectedBranchId}>
@@ -422,7 +413,6 @@ const FeeStructures = () => {
                           // Reset fee type when branch changes
                           setFormData(prev => ({ ...prev, feeTypeId: '' }));
                           setClassAmounts({});
-                          setClassStaffDiscounts({});
                         }}
                       >
                         <SelectTrigger id="dialogBranch">
@@ -557,8 +547,6 @@ const FeeStructures = () => {
                             <thead>
                               <tr className="border-b bg-muted/50">
                                 <th className="text-left p-3 font-semibold">Amount (BHD) *</th>
-                                <th className="text-left p-3 font-semibold">Staff Discount (%)</th>
-                                <th className="text-left p-3 font-semibold">Discounted Amount</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -591,7 +579,7 @@ const FeeStructures = () => {
                                     const disc = parseFloat(classStaffDiscounts['common'] || '0');
                                     const discounted = amt > 0 && disc > 0 ? amt - (amt * disc / 100) : null;
                                     return discounted !== null
-                                      ? <span className="font-semibold text-green-600">BHD {discounted.toFixed(3)}</span>
+                                      ? <span className="font-semibold text-green-600">{formatCurrency(discounted)}</span>
                                       : <span className="text-muted-foreground">-</span>;
                                   })()}
                                 </td>
@@ -601,7 +589,7 @@ const FeeStructures = () => {
                         </>
                       ) : (
                         <>
-                          <Label className="text-base font-semibold">Amount and Discount per Class</Label>
+                          <Label className="text-base font-semibold">Amount per Class</Label>
                           {classes.length === 0 ? (
                             <p className="text-sm text-muted-foreground py-4 text-center">
                               No classes found for this branch.
@@ -613,54 +601,26 @@ const FeeStructures = () => {
                                   <tr className="border-b bg-muted/50">
                                     <th className="text-left p-3 font-semibold">Class</th>
                                     <th className="text-left p-3 font-semibold">Amount (BHD) *</th>
-                                    <th className="text-left p-3 font-semibold">Staff Discount (%)</th>
-                                    <th className="text-left p-3 font-semibold">Discounted Amount</th>
                                   </tr>
                                 </thead>
                                 <tbody>
-                                  {classes.map((cls: any) => {
-                                    const amount = parseFloat(classAmounts[cls._id] || '0');
-                                    const discount = parseFloat(classStaffDiscounts[cls._id] || '0');
-                                    const discountedAmount = amount > 0 && discount > 0
-                                      ? amount - (amount * discount / 100)
-                                      : null;
-
-                                    return (
-                                      <tr key={cls._id} className="border-b hover:bg-muted/30">
-                                        <td className="p-3">
-                                          <Label className="font-medium">{cls.name}</Label>
-                                        </td>
-                                        <td className="p-3">
-                                          <Input
-                                            type="number"
-                                            step="0.001"
-                                            placeholder="0.000"
-                                            className="max-w-[150px]"
-                                            value={classAmounts[cls._id] || ''}
-                                            onChange={e => setClassAmounts({ ...classAmounts, [cls._id]: e.target.value })}
-                                          />
-                                        </td>
-                                        <td className="p-3">
-                                          <Input
-                                            type="number"
-                                            min="0"
-                                            max="100"
-                                            placeholder="0"
-                                            className="max-w-[120px]"
-                                            value={classStaffDiscounts[cls._id] || ''}
-                                            onChange={e => setClassStaffDiscounts({ ...classStaffDiscounts, [cls._id]: e.target.value })}
-                                          />
-                                        </td>
-                                        <td className="p-3">
-                                          {discountedAmount !== null ? (
-                                            <span className="font-semibold text-green-600">BHD {discountedAmount.toFixed(3)}</span>
-                                          ) : (
-                                            <span className="text-muted-foreground">-</span>
-                                          )}
-                                        </td>
-                                      </tr>
-                                    );
-                                  })}
+                                  {classes.map((cls: any) => (
+                                    <tr key={cls._id} className="border-b hover:bg-muted/30">
+                                      <td className="p-3">
+                                        <Label className="font-medium">{cls.name}</Label>
+                                      </td>
+                                      <td className="p-3">
+                                        <Input
+                                          type="number"
+                                          step="0.001"
+                                          placeholder="0.000"
+                                          className="max-w-[150px]"
+                                          value={classAmounts[cls._id] || ''}
+                                          onChange={e => setClassAmounts({ ...classAmounts, [cls._id]: e.target.value })}
+                                        />
+                                      </td>
+                                    </tr>
+                                  ))}
                                 </tbody>
                               </table>
                             </div>
@@ -687,8 +647,7 @@ const FeeStructures = () => {
                 </form>
               </DialogContent>
             </Dialog>
-          </div>
-        </div>
+        </PageHeader>
 
         {/* List */}
         <DataTable
@@ -741,14 +700,8 @@ const FeeStructures = () => {
                         )}
                         <div>
                           <span className="text-muted-foreground">Amount:</span>
-                          <span className="ml-2 font-semibold text-primary">BHD {fee.amount.toFixed(3)}</span>
+                          <span className="ml-2 font-semibold text-primary">{formatCurrency(fee.amount)}</span>
                         </div>
-                        {fee.staffDiscountPercent && fee.staffDiscountPercent > 0 && (
-                          <div>
-                            <span className="text-muted-foreground">Staff Discount:</span>
-                            <span className="ml-2 font-medium text-green-600">{fee.staffDiscountPercent}%</span>
-                          </div>
-                        )}
                         {fee.distanceRange && (
                           <div>
                             <span className="text-muted-foreground">Distance:</span>

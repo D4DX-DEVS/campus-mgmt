@@ -19,7 +19,7 @@ router.use(authenticate);
 // @desc    Get all transport routes
 // @route   GET /api/transport-routes
 // @access  Private
-router.get('/', checkPermission('classes', 'read'), validateQuery(queryTransportRoutesSchema), async (req: AuthenticatedRequest, res) => {
+router.get('/', checkPermission('transport_routes', 'read'), validateQuery(queryTransportRoutesSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const { page = 1, limit = 10, search = '', status, sortBy = 'routeName', sortOrder = 'asc', branchId } = req.query;
 
@@ -79,7 +79,7 @@ router.get('/', checkPermission('classes', 'read'), validateQuery(queryTransport
 // @desc    Get single transport route
 // @route   GET /api/transport-routes/:id
 // @access  Private
-router.get('/:id', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/:id', checkPermission('transport_routes', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = { _id: req.params.id };
     
@@ -116,9 +116,9 @@ router.get('/:id', checkPermission('classes', 'read'), async (req: Authenticated
 // @desc    Create new transport route
 // @route   POST /api/transport-routes
 // @access  Private (admin/super_admin)
-router.post('/', checkPermission('classes', 'create'), validate(createTransportRouteSchema), async (req: AuthenticatedRequest, res) => {
+router.post('/', checkPermission('transport_routes', 'create'), validate(createTransportRouteSchema), async (req: AuthenticatedRequest, res) => {
   try {
-    const { routeName, routeCode, description, classFees, useDistanceGroups, vehicles, status, branchId: bodyBranchId } = req.body;
+    const { routeName, routeCode, description, classFees, useDistanceGroups, vehicles, stops, status, branchId: bodyBranchId } = req.body;
 
     const resolvedBranchId = ['platform_admin', 'org_admin'].includes(req.user!.role) ? bodyBranchId : req.user!.branchId;
 
@@ -152,6 +152,7 @@ router.post('/', checkPermission('classes', 'create'), validate(createTransportR
       classFees: classFees || [],
       useDistanceGroups: useDistanceGroups || false,
       vehicles: vehicles || [],
+      stops: stops || [],
       status,
       organizationId: orgBranch.organizationId,
       branchId: resolvedBranchId
@@ -179,7 +180,7 @@ router.post('/', checkPermission('classes', 'create'), validate(createTransportR
 // @desc    Update transport route
 // @route   PUT /api/transport-routes/:id
 // @access  Private (admin/super_admin)
-router.put('/:id', checkPermission('classes', 'update'), validate(updateTransportRouteSchema), async (req: AuthenticatedRequest, res) => {
+router.put('/:id', checkPermission('transport_routes', 'update'), validate(updateTransportRouteSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = { _id: req.params.id };
     
@@ -240,7 +241,7 @@ router.put('/:id', checkPermission('classes', 'update'), validate(updateTranspor
 // @desc    Delete transport route
 // @route   DELETE /api/transport-routes/:id
 // @access  Private (admin/super_admin)
-router.delete('/:id', checkPermission('classes', 'delete'), async (req: AuthenticatedRequest, res) => {
+router.delete('/:id', checkPermission('transport_routes', 'delete'), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = { _id: req.params.id };
     

@@ -2,7 +2,7 @@ import express from 'express';
 import { Types } from 'mongoose';
 import Joi from 'joi';
 import { Homework } from '../models/Homework';
-import { authenticate, authorize } from '../middleware/auth';
+import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
@@ -35,8 +35,8 @@ const querySchema = Joi.object({
 
 // @desc    Create homework
 // @route   POST /api/homework
-// @access  Teacher, Admin
-router.post('/', authorize('teacher', 'branch_admin', 'org_admin', 'platform_admin'), validate(createSchema), async (req: AuthenticatedRequest, res) => {
+// @access  homework:create (teachers, VPs, admins)
+router.post('/', checkPermission('homework', 'create'), validate(createSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const orgBranch = getOrgBranchForCreate(req);
 
@@ -60,8 +60,8 @@ router.post('/', authorize('teacher', 'branch_admin', 'org_admin', 'platform_adm
 
 // @desc    Get homework list
 // @route   GET /api/homework
-// @access  Any auth user
-router.get('/', validateQuery(querySchema), async (req: AuthenticatedRequest, res) => {
+// @access  homework:read
+router.get('/', checkPermission('homework', 'read'), validateQuery(querySchema), async (req: AuthenticatedRequest, res) => {
   try {
     const { page = 1, limit = 20, classId, date, fromDate, toDate } = req.query as any;
 
@@ -132,8 +132,8 @@ router.get('/student', async (req: AuthenticatedRequest, res) => {
 
 // @desc    Update homework
 // @route   PUT /api/homework/:id
-// @access  Creator or Admin
-router.put('/:id', validate(createSchema), async (req: AuthenticatedRequest, res) => {
+// @access  Creator or Admin (homework:update)
+router.put('/:id', checkPermission('homework', 'update'), validate(createSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
     if (!Types.ObjectId.isValid(id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
@@ -161,8 +161,8 @@ router.put('/:id', validate(createSchema), async (req: AuthenticatedRequest, res
 
 // @desc    Delete homework
 // @route   DELETE /api/homework/:id
-// @access  Creator or Admin
-router.delete('/:id', async (req: AuthenticatedRequest, res) => {
+// @access  Creator or Admin (homework:delete)
+router.delete('/:id', checkPermission('homework', 'delete'), async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
     if (!Types.ObjectId.isValid(id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });

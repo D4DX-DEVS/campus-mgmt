@@ -53,6 +53,35 @@ export interface SeparationData {
   separationReason: string;
 }
 
+export type StaffDocumentType =
+  | 'id_proof'
+  | 'resume'
+  | 'certificate'
+  | 'contract'
+  | 'offer_letter'
+  | 'appointment_letter'
+  | 'qualification'
+  | 'other';
+
+export interface StaffDocument {
+  _id?: string;
+  title: string;
+  type: StaffDocumentType;
+  url: string;
+  fileName?: string;
+  note?: string;
+  uploadedBy?: string;
+  uploadedAt: string;
+}
+
+export interface AddStaffDocumentData {
+  title: string;
+  type: StaffDocumentType;
+  url: string;
+  fileName?: string;
+  note?: string;
+}
+
 export const staffService = {
   getStaff: async (params?: StaffQueryParams) => {
     const response = await apiClient.get<Staff[]>('/staff', params);
@@ -110,6 +139,23 @@ export const staffService = {
   // Experience certificate
   getExperienceCertificate: async (id: string) => {
     const response = await apiClient.get(`/staff/${id}/experience-certificate`);
+    return response.data;
+  },
+
+  // Letter context (appointment / promotion / experience / termination)
+  getLetterContext: async (id: string) => {
+    const response = await apiClient.get(`/staff/${id}/letter-context`);
+    return response.data;
+  },
+
+  // Documents
+  addDocument: async (id: string, data: AddStaffDocumentData) => {
+    const response = await apiClient.post(`/staff/${id}/documents`, data);
+    return response.data;
+  },
+
+  deleteDocument: async (id: string, docId: string) => {
+    const response = await apiClient.delete(`/staff/${id}/documents/${docId}`);
     return response.data;
   },
 };

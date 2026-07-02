@@ -8,7 +8,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { DataTable } from '@/components/ui/data-table';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Edit, Trash2, Loader2, MapPin, Users, Car, Route, Info, AlertCircle, Check } from 'lucide-react';
+import { Plus, Edit, Trash2, Loader2, MapPin, Users, Car, Route, Info, AlertCircle, Check, Map as MapIcon, Clock } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
+import { RouteMap } from '@/components/transport/RouteMap';
 import { useToast } from '@/hooks/use-toast';
 import { 
   useTransportRoutes, 
@@ -16,7 +19,7 @@ import {
   useUpdateTransportRoute, 
   useDeleteTransportRoute 
 } from '@/hooks/useTransportRoutes';
-import { Vehicle } from '@/services/transportRouteService';
+import { Vehicle, RouteStop } from '@/services/transportRouteService';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -30,6 +33,7 @@ const TransportRoutes = () => {
   const [filterBranchId, setFilterBranchId] = useState<string>('all');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingRoute, setEditingRoute] = useState<any>(null);
+  const [mapRoute, setMapRoute] = useState<any>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const { toast } = useToast();
@@ -56,6 +60,7 @@ const TransportRoutes = () => {
     routeCode: '',
     description: '',
     vehicles: [] as Vehicle[],
+    stops: [] as RouteStop[],
     status: 'active' as 'active' | 'inactive',
     branchId: ''
   });
@@ -68,6 +73,7 @@ const TransportRoutes = () => {
       routeCode: '',
       description: '',
       vehicles: [],
+      stops: [],
       status: 'active',
       branchId: ''
     });
@@ -90,6 +96,11 @@ const TransportRoutes = () => {
       if (!vehicle.driverPhone) errors.push(`Vehicle ${index + 1}: Driver phone is required`);
     });
     
+    // Validate stops have names
+    formData.stops.forEach((stop, index) => {
+      if (!stop.name?.trim()) errors.push(`Stop ${index + 1}: Stop name is required`);
+    });
+
     if (errors.length > 0) {
       setValidationErrors(errors);
       toast({
@@ -131,6 +142,7 @@ const TransportRoutes = () => {
       routeCode: route.routeCode,
       description: route.description || '',
       vehicles: route.vehicles || [],
+      stops: route.stops || [],
       status: route.status,
       branchId: route.branchId || ''
     });
@@ -175,14 +187,7 @@ const TransportRoutes = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold flex items-center gap-2">
-              <MapPin className="w-8 h-8 text-blue-500" />
-              Transport Routes
-            </h1>
-            <p className="text-muted-foreground mt-1">Manage transport routes and vehicle information. Transport fees are configured in Fee Structures.</p>
-          </div>
+        <PageHeader title="Transport Routes" subtitle="Manage transport routes and vehicle information. Transport fees are configured in Fee Structures." icon={MapPin}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
             if (!open) resetForm();
@@ -411,6 +416,165 @@ const TransportRoutes = () => {
                 <Card>
                   <CardHeader className="pb-3">
                     <CardTitle className="text-base flex items-center gap-2">
+                      <MapIcon className="w-4 h-4 text-emerald-600" />
+                      Route Stops & Map
+                    </CardTitle>
+                    <CardDescription className="text-sm">
+                      Add stops in pickup order. Click on the map to drop a stop at that location, or type coordinates manually.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-end">
+                        <Button
+                          type="button"
+                          variant="default"
+                          size="sm"
+                          onClick={() => {
+                            setFormData({
+                              ...formData,
+                              stops: [
+                                ...formData.stops,
+                                { name: `Stop ${formData.stops.length + 1}`, lat: null, lng: null, pickupTime: '', dropTime: '' }
+                              ]
+                            });
+                          }}
+                        >
+                          <Plus className="w-4 h-4 mr-1" />
+                          Add Stop
+                        </Button>
+                      </div>
+
+                      {formData.stops.length > 0 ? (
+                        <div className="space-y-3">
+                          {formData.stops.map((stop, index) => (
+                            <div key={index} className="grid grid-cols-12 gap-2 items-end p-3 border rounded-lg bg-muted/30">
+                              <div className="col-span-3">
+                                <Label className="text-xs font-semibold flex items-center gap-1">
+                                  <MapPin className="w-3 h-3" />
+                                  Stop {index + 1} Name *
+                                </Label>
+                                <Input
+                                  placeholder="e.g. City Centre"
+                                  value={stop.name}
+                                  onChange={(e) => {
+                                    const stops = [...formData.stops];
+                                    stops[index] = { ...stops[index], name: e.target.value };
+                                    setFormData({ ...formData, stops });
+                                  }}
+                                />
+                              </div>
+                              <div className="col-span-2">
+                                <Label className="text-xs font-semibold">Latitude</Label>
+                                <Input
+                                  type="number"
+                                  step="any"
+                                  placeholder="26.2285"
+                                  value={stop.lat ?? ''}
+                                  onChange={(e) => {
+                                    const stops = [...formData.stops];
+                                    stops[index] = { ...stops[index], lat: e.target.value === '' ? null : Number(e.target.value) };
+                                    setFormData({ ...formData, stops });
+                                  }}
+                                />
+                              </div>
+                              <div className="col-span-2">
+                                <Label className="text-xs font-semibold">Longitude</Label>
+                                <Input
+                                  type="number"
+                                  step="any"
+                                  placeholder="50.5860"
+                                  value={stop.lng ?? ''}
+                                  onChange={(e) => {
+                                    const stops = [...formData.stops];
+                                    stops[index] = { ...stops[index], lng: e.target.value === '' ? null : Number(e.target.value) };
+                                    setFormData({ ...formData, stops });
+                                  }}
+                                />
+                              </div>
+                              <div className="col-span-2">
+                                <Label className="text-xs font-semibold flex items-center gap-1">
+                                  <Clock className="w-3 h-3" />
+                                  Pickup
+                                </Label>
+                                <Input
+                                  type="time"
+                                  value={stop.pickupTime || ''}
+                                  onChange={(e) => {
+                                    const stops = [...formData.stops];
+                                    stops[index] = { ...stops[index], pickupTime: e.target.value };
+                                    setFormData({ ...formData, stops });
+                                  }}
+                                />
+                              </div>
+                              <div className="col-span-2">
+                                <Label className="text-xs font-semibold flex items-center gap-1">
+                                  <Clock className="w-3 h-3" />
+                                  Drop
+                                </Label>
+                                <Input
+                                  type="time"
+                                  value={stop.dropTime || ''}
+                                  onChange={(e) => {
+                                    const stops = [...formData.stops];
+                                    stops[index] = { ...stops[index], dropTime: e.target.value };
+                                    setFormData({ ...formData, stops });
+                                  }}
+                                />
+                              </div>
+                              <div className="col-span-1 flex justify-end">
+                                <Button
+                                  type="button"
+                                  variant="destructive"
+                                  size="sm"
+                                  onClick={() => {
+                                    const stops = formData.stops.filter((_, i) => i !== index);
+                                    setFormData({ ...formData, stops });
+                                  }}
+                                  title="Remove stop"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <Alert>
+                          <MapPin className="h-4 w-4" />
+                          <AlertDescription>
+                            <div className="font-semibold mb-1">No stops added</div>
+                            <p className="text-sm">Click "Add Stop" or click directly on the map below to add a stop at that point (optional).</p>
+                          </AlertDescription>
+                        </Alert>
+                      )}
+
+                      <RouteMap
+                        stops={formData.stops}
+                        height="280px"
+                        onMapClick={(lat, lng) => {
+                          setFormData((prev) => ({
+                            ...prev,
+                            stops: [
+                              ...prev.stops,
+                              {
+                                name: `Stop ${prev.stops.length + 1}`,
+                                lat: Number(lat.toFixed(6)),
+                                lng: Number(lng.toFixed(6)),
+                                pickupTime: '',
+                                dropTime: ''
+                              }
+                            ]
+                          }));
+                        }}
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base flex items-center gap-2">
                       <Check className="w-4 h-4 text-green-500" />
                       Status
                     </CardTitle>
@@ -451,50 +615,14 @@ const TransportRoutes = () => {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
         {/* Stats Overview */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">Total Routes</p>
-                  <h3 className="text-2xl font-bold mt-1">{pagination?.total || 0}</h3>
-                </div>
-                <Route className="w-8 h-8 text-blue-500 opacity-75" />
-              </div>
-            </CardContent>
-          </Card>
-          
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">Active Routes</p>
-                  <h3 className="text-2xl font-bold mt-1">
-                    {routes.filter((r: any) => r.status === 'active').length}
-                  </h3>
-                </div>
-                <Check className="w-8 h-8 text-green-500 opacity-75" />
-              </div>
-            </CardContent>
-          </Card>
-          
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">Total Vehicles</p>
-                  <h3 className="text-2xl font-bold mt-1">
-                    {routes.reduce((sum: number, r: any) => sum + (r.vehicles?.length || 0), 0)}
-                  </h3>
-                </div>
-                <Car className="w-8 h-8 text-purple-500 opacity-75" />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <StatGrid columns={3}>
+          <StatCard label="Total Routes" value={pagination?.total || 0} icon={Route} tone="blue" />
+          <StatCard label="Active Routes" value={routes.filter((r: any) => r.status === 'active').length} icon={Check} tone="green" />
+          <StatCard label="Total Vehicles" value={routes.reduce((sum: number, r: any) => sum + (r.vehicles?.length || 0), 0)} icon={Car} tone="purple" />
+        </StatGrid>
 
         {isSuperAdmin && branches.length > 0 && (
           <div className="flex items-center gap-3">
@@ -598,6 +726,14 @@ const TransportRoutes = () => {
                     </td>
                     <td className="p-3">
                       <div className="flex gap-2 justify-end">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setMapRoute(route)}
+                          title="View route map"
+                        >
+                          <MapIcon className="w-4 h-4" />
+                        </Button>
                         <Button size="sm" variant="outline" onClick={() => handleEdit(route)}>
                           <Edit className="w-4 h-4" />
                         </Button>
@@ -622,6 +758,78 @@ const TransportRoutes = () => {
           </div>
         </DataTable>
       </div>
+
+      {/* Route map viewer */}
+      <Dialog open={!!mapRoute} onOpenChange={(open) => { if (!open) setMapRoute(null); }}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MapIcon className="w-5 h-5" />
+              {mapRoute?.routeName} — Route Map
+            </DialogTitle>
+            <DialogDescription>
+              Stops, timings and assigned vehicles for route {mapRoute?.routeCode}
+            </DialogDescription>
+          </DialogHeader>
+          {mapRoute && (
+            <div className="space-y-4">
+              <RouteMap stops={mapRoute.stops || []} height="340px" />
+
+              {(mapRoute.stops?.length || 0) > 0 ? (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {mapRoute.stops.map((stop: any, index: number) => (
+                    <div key={index} className="flex items-center justify-between rounded-lg border p-3">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                          {index + 1}
+                        </span>
+                        <div>
+                          <p className="text-sm font-medium">{stop.name}</p>
+                          {(stop.pickupTime || stop.dropTime) && (
+                            <p className="text-xs text-muted-foreground">
+                              {stop.pickupTime ? `Pickup ${stop.pickupTime}` : ''}
+                              {stop.pickupTime && stop.dropTime ? ' • ' : ''}
+                              {stop.dropTime ? `Drop ${stop.dropTime}` : ''}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      {typeof stop.lat === 'number' && typeof stop.lng === 'number' && (
+                        <a
+                          href={`https://www.google.com/maps?q=${stop.lat},${stop.lng}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs text-primary hover:underline"
+                        >
+                          Open
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">No stops recorded for this route yet. Edit the route to add stops.</p>
+              )}
+
+              {(mapRoute.vehicles?.length || 0) > 0 && (
+                <div className="rounded-lg border bg-muted/30 p-3">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Vehicles & Drivers</p>
+                  <div className="grid gap-1 sm:grid-cols-2">
+                    {mapRoute.vehicles.map((v: any, idx: number) => (
+                      <div key={idx} className="flex items-center gap-2 text-sm">
+                        <Car className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span className="font-medium">{v.vehicleNumber}</span>
+                        <span className="text-muted-foreground">{v.driverName} • {v.driverPhone}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <ConfirmationComponent />
     </AppLayout>
   );

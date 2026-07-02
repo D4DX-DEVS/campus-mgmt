@@ -28,6 +28,14 @@ const TextBookSchema = new Schema<ITextBook>({
     required: true,
     trim: true
   },
+  divisionId: {
+    type: String,
+    trim: true
+  },
+  division: {
+    type: String,
+    trim: true
+  },
   publisher: {
     type: String,
     required: true,

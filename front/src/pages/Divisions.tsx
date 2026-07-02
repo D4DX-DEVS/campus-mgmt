@@ -12,6 +12,7 @@ import { useDivisions, useCreateDivision, useUpdateDivision, useDeleteDivision }
 import { useStaff } from '@/hooks/useStaff';
 import { useBranches } from '@/hooks/useBranches';
 import { Plus, Search, Edit, Trash2, Users, Loader2 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
@@ -201,11 +202,7 @@ const Divisions = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Divisions Management</h1>
-            <p className="text-muted-foreground mt-1">Manage class divisions and sections</p>
-          </div>
+        <PageHeader title="Divisions Management" subtitle="Manage class divisions and sections" icon={Users}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
             if (!open) resetForm();
@@ -328,7 +325,7 @@ const Divisions = () => {
               </form>
             </DialogContent>
           </Dialog>
-        </div>
+        </PageHeader>
 
         <DataTable
           searchPlaceholder="Search by division name, class, or teacher..."

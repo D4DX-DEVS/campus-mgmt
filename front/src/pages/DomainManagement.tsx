@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -57,7 +58,7 @@ import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
 
 const DomainManagement = () => {
-  const { user } = useAuth();
+  const { user, organizations } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -74,6 +75,14 @@ const DomainManagement = () => {
 
   const isPlatformAdmin = user?.role === 'platform_admin';
 
+  // Current org code (used to prefill subdomain and build preview URL).
+  const orgCode =
+    (organizations?.find((o) => o.organizationId === user?.organizationId)?.code ||
+      organizations?.find((o) => o.isHome)?.code ||
+      organizations?.[0]?.code ||
+      ''
+    ).toLowerCase();
+
   // Fetch domains
   const { data: domains = [], isLoading } = useQuery({
     queryKey: ['domains'],
@@ -89,11 +98,26 @@ const DomainManagement = () => {
 
   const cnameTarget =
     domainConfig?.cnameTarget ||
+    (import.meta.env.VITE_WEB_URL || '').replace(/^https?:\/\//, '') ||
     (import.meta.env.VITE_NETLIFY_URL || '').replace(/^https?:\/\//, '') ||
     'campus-management-app.netlify.app';
 
   const baseDomain = domainConfig?.baseDomain || '';
   const dnsAutoConfigured = domainConfig?.dnsAutoConfigured ?? false;
+
+  // Per-org preview URL.
+  // On localhost: always use the built-in /org/:code/landing route so a
+  // connected production domain doesn't redirect away from local dev.
+  const isLocalhost = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+  const activeDomain = !isLocalhost && (
+    domains.find((d) => d.status === 'active' && d.isPrimary) ||
+    domains.find((d) => d.status === 'active')
+  );
+  const previewUrl = activeDomain
+    ? `https://${activeDomain.domain}`
+    : orgCode
+      ? `${window.location.origin}/org/${orgCode}/landing`
+      : null;
 
   const getFinalDomain = () => {
     if (domainType === 'subdomain') {
@@ -238,12 +262,15 @@ const DomainManagement = () => {
     }
   };
 
-  const handleDelete = async (d: DomainMapping) => {
-    const ok = await confirm({
-      title: 'Delete Domain Mapping',
-      message: `Remove "${d.domain}" mapping? This will affect users accessing via this domain.`,
-    });
-    if (ok) deleteMutation.mutate(d._id);
+  const handleDelete = (d: DomainMapping) => {
+    confirm(
+      {
+        title: 'Delete Domain Mapping',
+        description: `Remove "${d.domain}" mapping? This will affect users accessing via this domain.`,
+        variant: 'destructive',
+      },
+      () => deleteMutation.mutate(d._id)
+    );
   };
 
   const getStatusBadge = (status: string) => {
@@ -268,9 +295,9 @@ const DomainManagement = () => {
     return <span className="text-xs text-yellow-600 font-medium">SSL ⏳</span>;
   };
 
-  const getOrgName = (orgId: DomainMapping['organizationId']) => {
+  const getOrgName = (orgId: DomainMapping['organizationId']): string => {
     if (typeof orgId === 'object' && orgId !== null) return orgId.name;
-    return orgId;
+    return (orgId as string) || '';
   };
 
   const isSubdomainWithAutoConfig =
@@ -280,18 +307,16 @@ const DomainManagement = () => {
     <TooltipProvider>
       <AppLayout>
         <div className="space-y-6">
-          <div className="flex justify-between items-center">
-            <div>
-              <h1 className="text-2xl font-bold">Domain Management</h1>
-              <p className="text-sm text-muted-foreground mt-1">
-                Map custom domains or subdomains to {isPlatformAdmin ? 'organizations' : 'your organization'}
-              </p>
-            </div>
-            <Button onClick={() => setDialogOpen(true)}>
+          <PageHeader
+            title="Domain Management"
+            subtitle={`Map custom domains or subdomains to ${isPlatformAdmin ? 'organizations' : 'your organization'}`}
+            icon={Globe}
+          >
+            <Button onClick={() => { setSubdomainPrefix(orgCode); setDialogOpen(true); }}>
               <Plus className="w-4 h-4 mr-2" />
               Add Domain
             </Button>
-          </div>
+          </PageHeader>
 
           {/* Info card */}
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 space-y-3">
@@ -360,6 +385,22 @@ const DomainManagement = () => {
               <Info className="w-3 h-3" />
               DNS changes may take up to 24 hours to propagate globally.
             </p>
+
+            {/* Per-org preview link */}
+            {previewUrl && (
+              <div className="flex items-center gap-2 rounded-md border border-blue-200 bg-blue-100/60 px-3 py-2">
+                <ExternalLink className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <span className="text-xs text-blue-800 font-medium">Your website preview:</span>
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-mono text-blue-900 underline truncate max-w-[280px]"
+                >
+                  {previewUrl}
+                </a>
+              </div>
+            )}
           </div>
 
           {/* Search + Filters + Export */}

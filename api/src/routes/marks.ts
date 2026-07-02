@@ -53,7 +53,7 @@ const bulkMarkEntrySchema = Joi.object({
 });
 
 // GET /api/marks/sheet — Get mark sheet for a specific exam+subject+class+division
-router.get('/sheet', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/sheet', checkPermission('marks', 'read'), async (req: AuthenticatedRequest, res) => {
   const { examId, subjectId, classId, divisionId } = req.query;
   if (!examId || !classId) return res.status(400).json({ success: false, message: 'examId and classId are required' });
 
@@ -70,7 +70,7 @@ router.get('/sheet', checkPermission('classes', 'read'), async (req: Authenticat
 });
 
 // GET /api/marks/students — Get students for mark entry prefill
-router.get('/students', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/students', checkPermission('marks', 'read'), async (req: AuthenticatedRequest, res) => {
   const { classId, divisionId } = req.query;
   if (!classId) return res.status(400).json({ success: false, message: 'Please select a class.' });
 
@@ -95,7 +95,7 @@ router.get('/students', checkPermission('classes', 'read'), async (req: Authenti
 });
 
 // POST /api/marks/save — Save or update a mark sheet
-router.post('/save', checkPermission('classes', 'create'), validate(saveMarkSheetSchema), async (req: AuthenticatedRequest, res) => {
+router.post('/save', checkPermission('marks', 'create'), validate(saveMarkSheetSchema), async (req: AuthenticatedRequest, res) => {
   const orgBranch = getOrgBranchForCreate(req);
   const { examId, subjectId, classId, divisionId, examDate, entries, isFinalized } = req.body;
 
@@ -160,7 +160,7 @@ router.post('/save', checkPermission('classes', 'create'), validate(saveMarkShee
 });
 
 // POST /api/marks/bulk-save — Save marks for multiple subjects at once
-router.post('/bulk-save', checkPermission('classes', 'create'), validate(bulkMarkEntrySchema), async (req: AuthenticatedRequest, res) => {
+router.post('/bulk-save', checkPermission('marks', 'create'), validate(bulkMarkEntrySchema), async (req: AuthenticatedRequest, res) => {
   const orgBranch = getOrgBranchForCreate(req);
   const { examId, classId, divisionId, subjects, isFinalized } = req.body;
 
@@ -249,7 +249,7 @@ router.post('/bulk-save', checkPermission('classes', 'create'), validate(bulkMar
 });
 
 // GET /api/marks/consolidated — Get all marks for a class/division in an exam (for report/print)
-router.get('/consolidated', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/consolidated', checkPermission('marks', 'read'), async (req: AuthenticatedRequest, res) => {
   const { examId, classId, divisionId, academicYear } = req.query;
   if (!examId || !classId) return res.status(400).json({ success: false, message: 'examId and classId required' });
 
@@ -320,7 +320,7 @@ router.get('/consolidated', checkPermission('classes', 'read'), async (req: Auth
 });
 
 // GET /api/marks/student-report — Get all marks for a student across exams
-router.get('/student-report', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/student-report', checkPermission('marks', 'read'), async (req: AuthenticatedRequest, res) => {
   const { studentId, academicYear } = req.query;
   if (!studentId) return res.status(400).json({ success: false, message: 'studentId required' });
 
@@ -356,7 +356,7 @@ router.get('/student-report', checkPermission('classes', 'read'), async (req: Au
 });
 
 // GET /api/marks/progress-report — Multi-exam aggregated data for progress card
-router.get('/progress-report', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
+router.get('/progress-report', checkPermission('marks', 'read'), async (req: AuthenticatedRequest, res) => {
   const { classId, divisionId, examIds, academicYear } = req.query;
   if (!classId || !examIds) return res.status(400).json({ success: false, message: 'classId and examIds required' });
 

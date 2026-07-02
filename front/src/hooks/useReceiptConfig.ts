@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { receiptService, CreateReceiptConfigData, UpdateReceiptConfigData } from '@/services/receiptService';
+import { receiptService } from '@/services/receiptService';
+import { CreateReceiptConfigData, UpdateReceiptConfigData } from '@/types/receipt';
 import { useToast } from '@/hooks/use-toast';
 
 // Query keys

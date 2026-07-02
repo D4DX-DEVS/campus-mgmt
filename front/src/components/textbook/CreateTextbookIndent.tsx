@@ -19,7 +19,12 @@ import {
 } from 'lucide-react';
 import { useStudents } from '@/hooks/useStudents';
 import { useTextbooks } from '@/hooks/useTextbooks';
+import { useClasses } from '@/hooks/useClasses';
+import { useDivisionsByClass } from '@/hooks/useDivisions';
+import { useBranches } from '@/hooks/useBranches';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCreateTextbookIndent } from '@/hooks/useTextbookIndents';
+import { useCurrency } from '@/hooks/useCurrency';
 import { CreateTextbookIndentData } from '@/types/textbookIndent';
 
 interface CreateTextbookIndentProps {
@@ -39,6 +44,14 @@ interface SelectedTextbook {
 }
 
 export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookIndentProps) => {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'platform_admin' || user?.role === 'org_admin';
+
+  // Filters for student selection
+  const [filterBranchId, setFilterBranchId] = useState('');
+  const [filterClassId, setFilterClassId] = useState('');
+  const [filterDivisionName, setFilterDivisionName] = useState('');
+
   const [selectedStudentId, setSelectedStudentId] = useState('');
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
   const [selectedTextbooks, setSelectedTextbooks] = useState<SelectedTextbook[]>([]);
@@ -48,16 +61,50 @@ export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookInde
   const [expectedReturnDate, setExpectedReturnDate] = useState('');
   const [remarks, setRemarks] = useState('');
 
+  // Filter data hooks
+  const { data: branchesResponse } = useBranches(isAdmin);
+  const branches = branchesResponse?.data || [];
+
+  const { data: classesResponse } = useClasses({
+    limit: 100,
+    ...(filterBranchId ? { branchId: filterBranchId } : {}),
+  });
+  const classes = classesResponse?.data?.filter((c: any) => c.status === 'active') || [];
+
+  const { data: divisionsResponse } = useDivisionsByClass(filterClassId);
+  const divisions = divisionsResponse?.data || [];
+
   // API hooks
-  const { data: studentsResponse } = useStudents({ limit: 100 });
-  const { data: textbooksResponse } = useTextbooks({ 
-    search: textbookSearch,
-    limit: 50 
+  const { data: studentsResponse } = useStudents({
+    limit: 200,
+    status: 'active',
+    ...(filterBranchId ? { branchId: filterBranchId } : {}),
+    ...(filterClassId ? { classId: filterClassId } : {}),
+    ...(filterDivisionName ? { section: filterDivisionName } : {}),
+  });
+  const { data: textbooksResponse } = useTextbooks({
+    ...(filterClassId ? { class: filterClassId } : {}),
+    ...(textbookSearch ? { search: textbookSearch } : {}),
+    limit: 100,
   });
   const createIndentMutation = useCreateTextbookIndent();
 
   const students = studentsResponse?.data || [];
   const textbooks = textbooksResponse?.data || [];
+
+  // Reset dependent filters on parent change
+  useEffect(() => {
+    setFilterClassId('');
+    setFilterDivisionName('');
+    setSelectedStudentId('');
+    setSelectedStudent(null);
+  }, [filterBranchId]);
+
+  useEffect(() => {
+    setFilterDivisionName('');
+    setSelectedStudentId('');
+    setSelectedStudent(null);
+  }, [filterClassId]);
 
   // Calculate totals
   const totalAmount = selectedTextbooks.reduce((sum, book) => sum + (book.price * book.quantity), 0);
@@ -169,6 +216,58 @@ export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookInde
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          {/* Filters */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {isAdmin && (
+              <div>
+                <Label className="text-xs text-muted-foreground">Branch</Label>
+                <Select value={filterBranchId || 'all'} onValueChange={(v) => setFilterBranchId(v === 'all' ? '' : v)}>
+                  <SelectTrigger className="h-9">
+                    <SelectValue placeholder="All branches" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All branches</SelectItem>
+                    {branches.map((b: any) => (
+                      <SelectItem key={b._id} value={b._id}>{b.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <div>
+              <Label className="text-xs text-muted-foreground">Class</Label>
+              <Select value={filterClassId || 'all'} onValueChange={(v) => setFilterClassId(v === 'all' ? '' : v)}>
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="All classes" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All classes</SelectItem>
+                  {classes.map((c: any) => (
+                    <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs text-muted-foreground">Division</Label>
+              <Select
+                value={filterDivisionName || 'all'}
+                onValueChange={(v) => setFilterDivisionName(v === 'all' ? '' : v)}
+                disabled={!filterClassId}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder={filterClassId ? 'All divisions' : 'Select class'} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All divisions</SelectItem>
+                  {divisions.map((d: any) => (
+                    <SelectItem key={d._id} value={d.name}>{d.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
           <div>
             <Label htmlFor="student">Select Student *</Label>
             <Select value={selectedStudentId} onValueChange={handleStudentSelect} required>
@@ -215,14 +314,16 @@ export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookInde
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Search Textbooks */}
+          {/* Search / filter */}
           <div>
-            <Label htmlFor="textbook-search">Search Textbooks</Label>
+            <Label htmlFor="textbook-search">
+              {filterClassId ? 'Filter textbooks' : 'Search Textbooks'}
+            </Label>
             <div className="relative">
               <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
               <Input
                 id="textbook-search"
-                placeholder="Search by title, book code, or subject..."
+                placeholder={filterClassId ? 'Filter by title, book code, or subject...' : 'Search by title, book code, or subject...'}
                 value={textbookSearch}
                 onChange={(e) => setTextbookSearch(e.target.value)}
                 className="pl-10"
@@ -230,33 +331,43 @@ export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookInde
             </div>
           </div>
 
-          {/* Available Textbooks */}
-          {textbookSearch && (
+          {/* Available Textbooks — show when class selected OR search text entered */}
+          {(filterClassId || textbookSearch) ? (
             <div className="max-h-60 overflow-y-auto border rounded-lg">
-              {textbooks.filter(book => book.available > 0).map(textbook => (
-                <div key={textbook._id} className="p-3 border-b last:border-b-0 hover:bg-gray-50">
-                  <div className="flex justify-between items-center">
-                    <div className="flex-1">
-                      <div className="font-medium">{textbook.title}</div>
-                      <div className="text-sm text-gray-600">
-                        {textbook.bookCode} • {textbook.subject} • BHD {textbook.price.toFixed(3)}
+              {textbooks.filter(book => book.available > 0).length === 0 ? (
+                <p className="p-4 text-sm text-muted-foreground text-center">
+                  {filterClassId ? 'No textbooks allocated to this class.' : 'No matching textbooks found.'}
+                </p>
+              ) : (
+                textbooks.filter(book => book.available > 0).map(textbook => (
+                  <div key={textbook._id} className="p-3 border-b last:border-b-0 hover:bg-gray-50">
+                    <div className="flex justify-between items-center">
+                      <div className="flex-1">
+                        <div className="font-medium">{textbook.title}</div>
+                        <div className="text-sm text-gray-600">
+                          {textbook.bookCode} • {textbook.subject} • BHD {textbook.price.toFixed(3)}
+                        </div>
+                        <div className="text-xs text-gray-500">
+                          Available: {textbook.available} • Publisher: {textbook.publisher}
+                        </div>
                       </div>
-                      <div className="text-xs text-gray-500">
-                        Available: {textbook.available} • Publisher: {textbook.publisher}
-                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => addTextbook(textbook)}
+                        disabled={selectedTextbooks.some(t => t._id === textbook._id && t.quantity >= textbook.available)}
+                      >
+                        <Plus className="w-4 h-4" />
+                      </Button>
                     </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => addTextbook(textbook)}
-                      disabled={selectedTextbooks.some(t => t._id === textbook._id && t.quantity >= textbook.available)}
-                    >
-                      <Plus className="w-4 h-4" />
-                    </Button>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Select a class above to see allocated textbooks, or type to search.
+            </p>
           )}
 
           {/* Selected Textbooks */}
@@ -269,7 +380,7 @@ export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookInde
                     <div className="flex-1">
                       <div className="font-medium">{book.title}</div>
                       <div className="text-sm text-gray-600">
-                        {book.bookCode} • {book.subject} • BHD {book.price.toFixed(3)} each
+                        {book.bookCode} • {book.subject} • {formatCurrency(book.price)} each
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -375,17 +486,17 @@ export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookInde
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span>Total Amount:</span>
-                  <span className="font-medium">BHD {totalAmount.toFixed(3)}</span>
+                  <span className="font-medium">{formatCurrency(totalAmount)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Paid Amount:</span>
-                  <span className="font-medium text-green-600">BHD {paidAmountNum.toFixed(3)}</span>
+                  <span className="font-medium text-green-600">{formatCurrency(paidAmountNum)}</span>
                 </div>
                 <Separator />
                 <div className="flex justify-between font-medium">
                   <span>Balance Amount:</span>
                   <span className={balanceAmount > 0 ? 'text-red-600' : 'text-green-600'}>
-                    BHD {balanceAmount.toFixed(3)}
+                    {formatCurrency(balanceAmount)}
                   </span>
                 </div>
               </div>

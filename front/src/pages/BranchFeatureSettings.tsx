@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { featureService } from '@/services/featureService';
 import { FeatureKey, FeatureRegistryItem } from '@/types';
 import { Loader2, Settings2, GitBranch, Save, Lock } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranchContext } from '@/contexts/BranchContext';
 import { useFeatureAccess } from '@/contexts/FeatureContext';
@@ -51,7 +52,7 @@ const BranchFeatureSettings = () => {
         }
       }
     }).catch(() => {
-      toast({ title: 'Error', description: 'Something went wrong while loading. Please try again branch features', variant: 'destructive' });
+      toast({ title: 'Error', description: "Couldn't load branch features. Please try again.", variant: 'destructive' });
     }).finally(() => setLoading(false));
   }, [selectedBranchId]);
 
@@ -87,7 +88,7 @@ const BranchFeatureSettings = () => {
     } catch (err: any) {
       toast({
         title: 'Error',
-        description: err.response?.data?.message || 'Something went wrong while updating. Please try again features',
+        description: err.response?.data?.message || "Couldn't update features. Please try again.",
         variant: 'destructive',
       });
     } finally {
@@ -99,15 +100,11 @@ const BranchFeatureSettings = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <Settings2 className="h-6 w-6" />
-            Branch Feature Settings
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            Control which features are available per branch. Branches can only access features enabled at the organization level.
-          </p>
-        </div>
+        <PageHeader
+          title="Branch Feature Settings"
+          subtitle="Control which features are available per branch. Branches can only access features enabled at the organization level."
+          icon={Settings2}
+        />
 
         {/* Branch Selector */}
         <Card>

@@ -177,31 +177,56 @@ router.post(
 
     const steps: Array<{ step: string; success: boolean; message: string }> = [];
 
-    // ── For subdomains under the base domain, auto-create DNS CNAME via Netlify DNS Zones
     const isAutoSubdomain =
       value.domainType === 'subdomain' &&
       netlifyDnsService.isSubdomainOfBase(value.domain) &&
       netlifyDnsService.isConfigured();
 
-    if (isAutoSubdomain) {
-      const dnsResult = await netlifyDnsService.createSubdomainRecord(value.domain);
-      steps.push({ step: 'dns_record', ...dnsResult });
-      if (!dnsResult.success) {
-        console.warn(`[NetlifyDNS] Could not create CNAME for "${value.domain}": ${dnsResult.message}`);
-      }
-    }
-
-    // Register domain alias in Netlify (so it serves the SPA on this domain + provisions SSL)
+    // Register domain alias in Netlify FIRST. When the parent zone is on
+    // Netlify DNS, this also auto-creates a managed NETLIFY-type DNS record
+    // for the hostname — that's the canonical wiring and avoids the CNAME-vs-
+    // NETLIFY-record conflict that leaves domains stuck in "propagating…".
     const netlifyResult = await netlifyService.addDomainAlias(value.domain);
     steps.push({ step: 'netlify_alias', ...netlifyResult });
     if (!netlifyResult.success) {
       console.warn(`[Netlify] Could not register domain alias "${value.domain}": ${netlifyResult.message}`);
     }
 
-    // If fully automated (subdomain + DNS auto-configured), mark active immediately
+    if (isAutoSubdomain) {
+      // The alias-add above will (almost always) be enough — Netlify creates
+      // the managed NETLIFY record. We confirm it landed; if for some reason
+      // it hasn't shown up yet, we fall back to a manual CNAME as a safety
+      // net so the hostname resolves while Netlify catches up.
+      const status = await netlifyDnsService.getRecordStatus(value.domain);
+      if (status.exists && status.managed) {
+        steps.push({
+          step: 'dns_record',
+          success: true,
+          message: `Netlify-managed DNS record present → ${status.value}`,
+        });
+        // Remove any stray manual CNAME from earlier runs so it can't shadow
+        // the managed record.
+        const cleanup = await netlifyDnsService.removeStrayCnameRecord(value.domain);
+        if (cleanup.removed) {
+          steps.push({ step: 'dns_cleanup', success: true, message: cleanup.message });
+        }
+      } else {
+        // No managed record yet — create a CNAME as a safety net. The
+        // CNAME will be cleaned up next time the user verifies once Netlify
+        // promotes it to a managed NETLIFY record.
+        const dnsResult = await netlifyDnsService.createSubdomainRecord(value.domain);
+        steps.push({ step: 'dns_record', ...dnsResult });
+        if (!dnsResult.success) {
+          console.warn(`[NetlifyDNS] Could not provision DNS for "${value.domain}": ${dnsResult.message}`);
+        }
+      }
+    }
+
+    // If everything is wired (alias added + DNS record exists), mark active.
+    // SSL still takes a few minutes to provision — that's tracked separately.
     if (isAutoSubdomain && steps.every((s) => s.success)) {
       domainDoc.status = 'active';
-      domainDoc.sslStatus = 'pending'; // SSL takes a few minutes to provision
+      domainDoc.sslStatus = 'pending';
       domainDoc.verifiedAt = new Date();
       await domainDoc.save();
     }
@@ -429,6 +454,17 @@ router.post(
         console.warn(`[Netlify] Could not register domain alias on verify "${domainName}": ${netlifyResult.message}`);
       }
 
+      // For auto-subdomains, the alias-add auto-creates a managed NETLIFY
+      // record. Any stray manual CNAME from earlier runs must be removed —
+      // otherwise the two records fight and the domain stays "propagating".
+      if (isAutoSubdomain) {
+        await netlifyDnsService
+          .removeStrayCnameRecord(domainName)
+          .catch((err: any) =>
+            console.warn(`[NetlifyDNS] Stray CNAME cleanup failed for "${domainName}": ${err.message}`),
+          );
+      }
+
       // Check SSL status for this specific domain
       const sslStatus = await netlifyService.getDomainSslStatus(domainName);
 
@@ -540,6 +576,14 @@ router.get(
 
     // Check Netlify alias registration
     const netlifyRegistered = await netlifyService.isDomainRegistered(domainName);
+
+    // If this is an auto-subdomain and the alias is registered, the managed
+    // NETLIFY record is authoritative — opportunistically remove any stray
+    // manual CNAME we may have left from earlier code so the two records
+    // don't fight. Failing silently is fine, it's just a heal.
+    if (isAutoSubdomain && netlifyRegistered) {
+      await netlifyDnsService.removeStrayCnameRecord(domainName).catch(() => {});
+    }
 
     // Check SSL
     const sslStatus = await netlifyService.getDomainSslStatus(domainName);

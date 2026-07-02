@@ -2,11 +2,14 @@ import express from 'express';
 import { Types } from 'mongoose';
 import { Student } from '../models/Student';
 import { Class } from '../models/Class';
+import { Division } from '../models/Division';
+import { Branch } from '../models/Branch';
 import { ActivityLog } from '../models/ActivityLog';
 import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { createStudentSchema, updateStudentSchema, queryStudentsSchema } from '../validations/student';
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
+import { generateNextAdmissionNo } from '../utils/admissionNo';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 
@@ -633,13 +636,21 @@ router.post('/promote', checkPermission('students', 'update'), async (req: Authe
 // @access  Private
 router.post('/:id/transfer', checkPermission('students', 'update'), async (req: AuthenticatedRequest, res) => {
   try {
-    const { transferSchoolName, transferDate, reason, remarks, tcNumber } = req.body;
+    const { transferSchoolName, transferDate, reason, remarks, tcNumber, transferType, destinationBranchId } = req.body;
+    const isInternal = transferType === 'internal';
+
+    // ── Validate destinationBranchId for internal transfers ──────────────
+    if (isInternal) {
+      if (!destinationBranchId || !Types.ObjectId.isValid(destinationBranchId)) {
+        return res.status(400).json({ success: false, message: 'Please select a valid destination branch.' } as ApiResponse);
+      }
+    }
 
     const transferFilter: any = { _id: req.params.id };
     Object.assign(transferFilter, getOrgBranchFilter(req));
 
     const student = await Student.findOne(transferFilter)
-      .populate('classId', 'name')
+      .populate('classId', 'name academicYear')
       .populate('branchId', 'name address phone email');
 
     if (!student) {
@@ -650,6 +661,196 @@ router.post('/:id/transfer', checkPermission('students', 'update'), async (req: 
       return res.status(404).json(response);
     }
 
+    if (isInternal) {
+      // Same-org validation
+      const destBranch = await Branch.findOne({
+        _id: destinationBranchId,
+        organizationId: student.organizationId,
+        status: 'active'
+      });
+
+      if (!destBranch) {
+        return res.status(400).json({ success: false, message: 'Destination branch not found or does not belong to your organization.' } as ApiResponse);
+      }
+
+      if (String(destBranch._id) === String(student.branchId)) {
+        return res.status(400).json({ success: false, message: 'Destination branch must be different from the current branch.' } as ApiResponse);
+      }
+
+      // ── Match class in destination branch ────────────────────────────
+      const sourceClass = student.classId as any; // populated
+      const sourceClassName: string = sourceClass?.name || student.class;
+
+      // Try to match by same academic year first, then any active class with that name
+      let destClass = await Class.findOne({
+        name: { $regex: `^${sourceClassName}$`, $options: 'i' },
+        branchId: destBranch._id,
+        status: 'active',
+        academicYear: sourceClass?.academicYear
+      });
+
+      if (!destClass) {
+        // Fallback: any active class with the same name in destination branch
+        destClass = await Class.findOne({
+          name: { $regex: `^${sourceClassName}$`, $options: 'i' },
+          branchId: destBranch._id,
+          status: 'active'
+        }).sort({ createdAt: -1 });
+      }
+
+      if (!destClass) {
+        return res.status(400).json({
+          success: false,
+          message: `No active class named "${sourceClassName}" was found in the destination branch. Please ensure the class exists there before transferring.`
+        } as ApiResponse);
+      }
+
+      // ── Match division (if student has one) ───────────────────────────
+      let matchedDivisionName = '';
+      if (student.section && student.section.trim()) {
+        const destDivision = await Division.findOne({
+          name: { $regex: `^${student.section.trim()}$`, $options: 'i' },
+          classId: destClass._id,
+          branchId: destBranch._id,
+          status: 'active'
+        });
+        matchedDivisionName = destDivision ? destDivision.name : '';
+      }
+
+      // ── Generate new admission number for destination branch ──────────
+      const newAdmissionNo = await generateNextAdmissionNo(destClass, matchedDivisionName || undefined);
+
+      // ── Create the new student record in the destination branch ───────
+      const newStudent = new Student({
+        admissionNo: newAdmissionNo,
+        name: student.name,
+        classId: destClass._id,
+        class: destClass.name,
+        section: matchedDivisionName,
+        dateOfBirth: student.dateOfBirth,
+        dateOfAdmission: transferDate ? new Date(transferDate) : new Date(),
+        fatherName: student.fatherName,
+        fatherPhone: student.fatherPhone,
+        fatherEmail: student.fatherEmail,
+        fatherJobCompany: student.fatherJobCompany,
+        motherName: student.motherName,
+        motherPhone: student.motherPhone,
+        motherEmail: student.motherEmail,
+        motherJobCompany: student.motherJobCompany,
+        guardianName: student.guardianName,
+        guardianPhone: student.guardianPhone,
+        guardianEmail: student.guardianEmail,
+        gender: student.gender,
+        address: student.address,
+        transport: student.transport,
+        transportRoute: student.transportRoute,
+        isStaffChild: student.isStaffChild,
+        status: 'active',
+        branchId: destBranch._id,
+        organizationId: student.organizationId,
+        transferredFromBranchId: student.branchId,
+        transferredFromAdmissionNo: student.admissionNo
+      });
+
+      await newStudent.save();
+
+      // ── Get org info for TC header ─────────────────────────────────────
+      const org = await require('../models/Organization').Organization.findById(student.organizationId);
+
+      // ── Mark source student as TC issued ──────────────────────────────
+      const finalTcNumber = tcNumber || `TC-${student.admissionNo}-${Date.now()}`;
+      student.status = 'tc_issued';
+      student.tcIssued = true;
+      student.tcNumber = finalTcNumber;
+      student.tcDate = transferDate ? new Date(transferDate) : new Date();
+      student.tcReason = reason || '';
+      (student as any).transferredToBranchId = destBranch._id;
+      await student.save();
+
+      // ── Build TC data ──────────────────────────────────────────────────
+      const transferCertificate = {
+        tcNumber: finalTcNumber,
+        studentName: student.name,
+        admissionNo: student.admissionNo,
+        class: student.class,
+        section: student.section,
+        gender: student.gender,
+        dateOfBirth: student.dateOfBirth,
+        dateOfAdmission: student.dateOfAdmission,
+        transferDate: transferDate ? new Date(transferDate) : new Date(),
+        transferSchoolName: destBranch.name,
+        reason: reason || '',
+        remarks: remarks || '',
+        fatherName: student.fatherName,
+        motherName: student.motherName,
+        guardianName: student.guardianName,
+        guardianContact: student.fatherPhone || student.guardianPhone,
+        address: student.address,
+        school: {
+          name: (student.branchId as any)?.name || 'School Name',
+          address: (student.branchId as any)?.address || '',
+          phone: (student.branchId as any)?.phone || '',
+          email: (student.branchId as any)?.email || '',
+        },
+        organization: {
+          name: org?.name || '',
+          logo: org?.logo || '',
+        },
+        generatedDate: new Date(),
+        generatedBy: req.user!.name || req.user!.mobile
+      };
+
+      // ── Activity logs ──────────────────────────────────────────────────
+      await ActivityLog.create({
+        userId: req.user!._id,
+        userName: req.user!.name,
+        userRole: req.user!.role,
+        action: 'transfer_student',
+        module: 'student',
+        details: `Internal branch transfer — TC issued for ${student.name} (TC#: ${finalTcNumber}) → ${destBranch.name} (${newAdmissionNo})`,
+        branchId: student.branchId,
+        organizationId: student.organizationId,
+        ipAddress: req.ip
+      });
+
+      await ActivityLog.create({
+        userId: req.user!._id,
+        userName: req.user!.name,
+        userRole: req.user!.role,
+        action: 'CREATE',
+        module: 'Students',
+        details: `Student enrolled via internal transfer from ${(student.branchId as any)?.name || 'previous branch'}: ${newStudent.name} (${newAdmissionNo})`,
+        branchId: destBranch._id,
+        organizationId: student.organizationId,
+        ipAddress: req.ip
+      });
+
+      return res.json({
+        success: true,
+        message: `Transfer certificate issued and student enrolled in ${destBranch.name} successfully`,
+        data: {
+          student: {
+            _id: student._id,
+            name: student.name,
+            admissionNo: student.admissionNo,
+            status: student.status
+          },
+          newStudent: {
+            _id: newStudent._id,
+            name: newStudent.name,
+            admissionNo: newStudent.admissionNo,
+            branchId: destBranch._id,
+            branchName: destBranch.name,
+            class: newStudent.class,
+            section: newStudent.section,
+            status: newStudent.status
+          },
+          transferCertificate
+        }
+      } as ApiResponse);
+    }
+
+    // ── EXTERNAL TRANSFER (original flow) ─────────────────────────────────
     // Get org info for TC header
     const org = await require('../models/Organization').Organization.findById(student.organizationId);
 

@@ -12,7 +12,7 @@ const MODULE_ALIASES: Record<string, string> = {
   fee: 'fees',
   fee_management: 'fees',
   fee_structures: 'fees',
-  income_categories: 'fees',
+  income_categories: 'income',
   expense_categories: 'expenses',
 };
 

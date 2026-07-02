@@ -1,4 +1,4 @@
-export type UserRole = 'platform_admin' | 'org_admin' | 'branch_admin' | 'accountant' | 'teacher' | 'staff' | 'student';
+export type UserRole = 'platform_admin' | 'org_admin' | 'branch_admin' | 'accountant' | 'teacher' | 'staff' | 'student' | 'parent';
 
 export interface Organization {
   id: string;
@@ -10,6 +10,8 @@ export interface Organization {
   email: string;
   website?: string;
   logo?: string;
+  currency?: string;
+  currencySymbol?: string;
   status: 'active' | 'inactive';
   subscriptionPlan?: string;
   maxBranches?: number;
@@ -20,19 +22,25 @@ export interface Organization {
 
 export interface User {
   id: string;
+  _id?: string;
   email: string;
   mobile: string;
-  pin: string;
+  pin?: string;
   name: string;
   role: UserRole;
+  /** Dynamic role template assignment (Role document id) */
+  roleId?: string | { _id: string; name: string; baseRole: UserRole; isSystem?: boolean } | null;
+  /** Display name of the assigned role */
+  roleName?: string;
   organizationId?: string;
   branchId?: string;
   permissions: Permission[];
   studentId?: string;
+  linkedStudentIds?: string[];
   staffId?: string;
   status: 'active' | 'inactive';
   approvalStatus?: 'pending' | 'approved' | 'rejected';
-  createdAt: string;
+  createdAt?: string;
   lastLogin?: string;
 }
 
@@ -64,6 +72,7 @@ export interface LoginCredentials {
 
 export interface Student {
   id: string;
+  _id?: string;
   admissionNo: string;
   name: string;
   class: string;
@@ -131,6 +140,8 @@ export interface FeePayment {
   class: string;
   className?: string;
   feeItems?: Array<{ feeStructureId?: string; title: string; feeType: string; amount: number }>;
+  feeType?: string;
+  amount?: number;
   totalAmount: number;
   discountAmount?: number;
   discountNote?: string;
@@ -140,6 +151,7 @@ export interface FeePayment {
   remarks?: string;
   academicYear?: string;
   feeMonth?: string;
+  feeMonths?: string[];
   createdBy: string;
   createdAt: string;
   editHistory?: Array<{
@@ -169,13 +181,11 @@ export interface PayrollEntry {
   createdAt: string;
 }
 
-export type ExpenseCategory = 'salary' | 'maintenance' | 'utilities' | 'supplies' | 'transport' | 'other';
-
 export interface Expense {
   id: string;
   voucherNo: string;
   date: string;
-  category: ExpenseCategory;
+  category: string;
   description: string;
   amount: number;
   paymentMethod: 'cash' | 'bank';
@@ -284,13 +294,59 @@ export const ALL_FEATURE_KEYS = [
   'accounting',
   'transport',
   'reports',
+  'admissions',
+  'calendar',
+  'library',
+  'hostel',
+  'health',
+  'inventory',
+  'discipline',
+  'communication',
+  'chat',
+  'ai',
 ] as const;
 
 export type FeatureKey = (typeof ALL_FEATURE_KEYS)[number];
+
+export type FeatureCategory = 'core' | 'learning' | 'finance' | 'operations' | 'engagement';
 
 export interface FeatureRegistryItem {
   key: FeatureKey;
   label: string;
   description: string;
+  category?: FeatureCategory;
   modules: string[];
+}
+
+// ── Roles & Permissions (RBAC) ──
+
+export type BaseRole = Exclude<UserRole, 'platform_admin'>;
+
+export interface Role {
+  _id: string;
+  name: string;
+  key: string;
+  description?: string;
+  baseRole: BaseRole;
+  permissions: Permission[];
+  organizationId?: string | null;
+  isSystem: boolean;
+  status: 'active' | 'inactive';
+  assignedUserCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PermissionModuleDef {
+  module: string;
+  label: string;
+  description?: string;
+  category: string;
+  feature?: string;
+}
+
+export interface RoleRegistry {
+  categories: { key: string; label: string }[];
+  modules: PermissionModuleDef[];
+  baseRoles: { value: BaseRole; label: string; description: string }[];
 }

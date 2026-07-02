@@ -10,7 +10,6 @@ export interface ClassFee {
   classId: string;
   className: string;
   amount: number;
-  staffDiscount: number;
   distanceGroupFees?: DistanceGroupFee[];
 }
 
@@ -18,6 +17,14 @@ export interface Vehicle {
   vehicleNumber: string;
   driverName: string;
   driverPhone: string;
+}
+
+export interface RouteStop {
+  name: string;
+  lat?: number | null;
+  lng?: number | null;
+  pickupTime?: string;
+  dropTime?: string;
 }
 
 export interface TransportRoute {
@@ -28,6 +35,7 @@ export interface TransportRoute {
   classFees: ClassFee[];
   useDistanceGroups: boolean;
   vehicles: Vehicle[];
+  stops?: RouteStop[];
   status: 'active' | 'inactive';
   branchId: string;
   createdAt: string;
@@ -51,6 +59,7 @@ export interface CreateTransportRouteData {
   classFees?: ClassFee[];
   useDistanceGroups?: boolean;
   vehicles?: Vehicle[];
+  stops?: RouteStop[];
   status?: 'active' | 'inactive';
   branchId?: string;
 }
