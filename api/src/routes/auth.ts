@@ -1,6 +1,8 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
 import { User } from '../models/User';
+import { Student } from '../models/Student';
 import { ActivityLog } from '../models/ActivityLog';
 import { validate } from '../middleware/validation';
 import { authenticate, authorize } from '../middleware/auth';
@@ -125,6 +127,8 @@ router.post('/login', validate(loginSchema), async (req, res) => {
           organizationId: user.organizationId,
           branchId: user.branchId,
           studentId: (user as any).studentId || undefined,
+          linkedStudentIds: (user as any).linkedStudentIds || [],
+         
           permissions: effectivePermissions,
           status: user.status,
           lastLogin: user.lastLogin
@@ -141,6 +145,157 @@ router.post('/login', validate(loginSchema), async (req, res) => {
       message: 'Something went wrong during login. Please try again.'
     };
     res.status(500).json(response);
+  }
+});
+
+// @desc    Parent login — accepts student admission number OR parent phone
+// @route   POST /api/auth/parent-login
+// @access  Public
+router.post('/parent-login', async (req, res) => {
+  try {
+    const { identifier } = req.body;
+
+    if (!identifier || typeof identifier !== 'string' || identifier.trim().length === 0) {
+      const response: ApiResponse = { success: false, message: 'Admission number or phone number is required.' };
+      return res.status(400).json(response);
+    }
+
+    const id = identifier.trim();
+    // Escape special regex characters so phone numbers with + are safe
+    const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    // --- Find student(s) matching the identifier ---
+    // 1. Try admissionNo exact match
+    // 2. Try fatherPhone / motherPhone / guardianPhone match
+    let students = await Student.find({ admissionNo: id, status: 'active' });
+
+    if (students.length === 0) {
+      students = await Student.find({
+        $or: [
+          { fatherPhone: id },
+          { motherPhone: id },
+          { guardianPhone: id },
+          { fatherPhone: { $regex: new RegExp(escapeRegex(id) + '$') } },
+          { motherPhone: { $regex: new RegExp(escapeRegex(id) + '$') } },
+          { guardianPhone: { $regex: new RegExp(escapeRegex(id) + '$') } }
+        ],
+        status: 'active'
+      });
+    }
+
+    if (students.length === 0) {
+      const response: ApiResponse = { success: false, message: 'No active student found with this admission number or phone number.' };
+      return res.status(404).json(response);
+    }
+
+    // --- Determine parent phone from matched student(s) ---
+    // If logged in by admissionNo, get the parent phone from that student.
+    // If logged in by phone, that phone IS the parent phone.
+    const firstStudent = students[0];
+    const parentPhone: string =
+      (firstStudent.fatherPhone && firstStudent.fatherPhone.trim()) ||
+      (firstStudent.motherPhone && (firstStudent.motherPhone as string).trim()) ||
+      ((firstStudent as any).guardianPhone && ((firstStudent as any).guardianPhone as string).trim()) ||
+      id; // fallback: identifier itself was a phone
+
+    const parentName: string =
+      (firstStudent.fatherName && firstStudent.fatherName.trim()) ||
+      ((firstStudent as any).motherName && ((firstStudent as any).motherName as string).trim()) ||
+      'Parent';
+
+    const organizationId = (firstStudent as any).organizationId;
+    const studentIds = students.map((s) => (s as any)._id);
+
+    // --- Find or auto-create parent User ---
+    let parentUser = await User.findOne({ mobile: parentPhone, role: 'parent' }).select('+pin');
+
+    if (!parentUser) {
+      // Also check with country-code suffix variants
+      parentUser = await User.findOne({
+        mobile: { $regex: new RegExp(escapeRegex(parentPhone) + '$') },
+        role: 'parent'
+      }).select('+pin');
+    }
+
+    if (parentUser) {
+      // Merge any newly found student IDs into linkedStudentIds
+      const existingIds = ((parentUser as any).linkedStudentIds || []).map((id: any) => id.toString());
+      const newIds = studentIds.filter((sid: any) => !existingIds.includes(sid.toString()));
+      if (newIds.length > 0) {
+        await User.updateOne({ _id: parentUser._id }, { $addToSet: { linkedStudentIds: { $each: newIds } } });
+      }
+    } else {
+      // Auto-create parent User; default PIN = their phone number (can be changed later)
+      const hashedPin = await bcrypt.hash(parentPhone, 10);
+      const autoEmail = `parent.${parentPhone.replace(/\D/g, '')}@campus.local`;
+
+      parentUser = await User.create({
+        email: autoEmail,
+        mobile: parentPhone,
+        pin: hashedPin,
+        name: parentName,
+        role: 'parent',
+        organizationId,
+        linkedStudentIds: studentIds,
+        status: 'active',
+        approvalStatus: 'approved'
+      }) as any;
+
+      // Re-fetch with pin selected
+      parentUser = await User.findById((parentUser as any)._id).select('+pin') as any;
+    }
+
+    if (!parentUser || parentUser.status !== 'active') {
+      const response: ApiResponse = { success: false, message: 'Parent account is inactive. Please contact the school administrator.' };
+      return res.status(401).json(response);
+    }
+
+    // Update last login
+    (parentUser as any).lastLogin = new Date();
+    await parentUser.save();
+
+    const jwtSecret = process.env.JWT_SECRET;
+    if (!jwtSecret) throw new Error('JWT_SECRET is not defined');
+
+    const token = jwt.sign({ userId: (parentUser as any)._id }, jwtSecret, {
+      expiresIn: (process.env.JWT_EXPIRES_IN || '7d') as any
+    });
+
+    await ActivityLog.create({
+      userId: (parentUser as any)._id,
+      userName: parentUser.name,
+      userRole: 'parent',
+      action: 'LOGIN',
+      module: 'Authentication',
+      details: `Parent logged in via identifier: ${id}`,
+      ipAddress: req.ip,
+      organizationId
+    });
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Login successful',
+      data: {
+        token,
+        user: {
+          id: (parentUser as any)._id,
+          name: parentUser.name,
+          email: parentUser.email,
+          mobile: parentUser.mobile,
+          role: 'parent',
+          organizationId,
+          linkedStudentIds: ((parentUser as any).linkedStudentIds || []),
+          status: parentUser.status,
+          lastLogin: (parentUser as any).lastLogin
+        }
+      }
+    };
+
+    return res.json(response);
+  } catch (error) {
+    console.error('Parent login error:', error);
+    const response: ApiResponse = { success: false, message: 'Something went wrong during login. Please try again.' };
+    return res.status(500).json(response);
   }
 });
 

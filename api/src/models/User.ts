@@ -60,9 +60,14 @@ const UserSchema = new Schema<IUser>({
     type: Schema.Types.ObjectId as any,
     ref: 'Branch',
     required: function(this: IUser) {
-      return !['platform_admin', 'org_admin'].includes(this.role);
+      return !['platform_admin', 'org_admin', 'parent'].includes(this.role);
     }
   },
+  linkedStudentIds: [{
+    type: Schema.Types.ObjectId as any,
+    ref: 'Student'
+  }],
+  deviceTokens: [{ type: String }],
   permissions: [PermissionSchema],
   studentId: {
     type: Schema.Types.ObjectId as any,
@@ -71,10 +76,6 @@ const UserSchema = new Schema<IUser>({
       return this.role === 'student';
     }
   },
-  linkedStudentIds: [{
-    type: Schema.Types.ObjectId as any,
-    ref: 'Student'
-  }],
   status: {
     type: String,
     enum: ['active', 'inactive'],

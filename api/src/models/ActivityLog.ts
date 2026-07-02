@@ -14,7 +14,7 @@ const ActivityLogSchema = new Schema<IActivityLog>({
   },
   userRole: {
     type: String,
-    enum: ['platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff'],
+    enum: ['platform_admin', 'org_admin', 'branch_admin', 'accountant', 'teacher', 'staff', 'student', 'parent'],
     required: true
   },
   action: {
