@@ -6,7 +6,7 @@ import { authenticate, authorize } from '../middleware/auth';
 import { AuthenticatedRequest } from '../types';
 import { ActivityLog } from '../models/ActivityLog';
 import { netlifyService } from '../services/netlifyService';
-import { netlifyDnsService } from '../services/netlifyDnsService';
+import { dnsService } from '../services/dnsService';
 
 const router = express.Router();
 
@@ -102,9 +102,9 @@ router.get('/config', (_req: express.Request, res: Response) => {
   res.json({
     success: true,
     data: {
-      cnameTarget: netlifyDnsService.getCnameTarget(),
-      baseDomain: netlifyDnsService.getBaseDomain(),
-      dnsAutoConfigured: netlifyDnsService.isConfigured(),
+      cnameTarget: dnsService.getCnameTarget(),
+      baseDomain: dnsService.getBaseDomain(),
+      dnsAutoConfigured: dnsService.isConfigured(),
     },
   });
 });
@@ -179,8 +179,8 @@ router.post(
 
     const isAutoSubdomain =
       value.domainType === 'subdomain' &&
-      netlifyDnsService.isSubdomainOfBase(value.domain) &&
-      netlifyDnsService.isConfigured();
+      dnsService.isSubdomainOfBase(value.domain) &&
+      dnsService.isConfigured();
 
     // Register domain alias in Netlify FIRST. When the parent zone is on
     // Netlify DNS, this also auto-creates a managed NETLIFY-type DNS record
@@ -197,7 +197,7 @@ router.post(
       // the managed NETLIFY record. We confirm it landed; if for some reason
       // it hasn't shown up yet, we fall back to a manual CNAME as a safety
       // net so the hostname resolves while Netlify catches up.
-      const status = await netlifyDnsService.getRecordStatus(value.domain);
+      const status = await dnsService.getRecordStatus(value.domain);
       if (status.exists && status.managed) {
         steps.push({
           step: 'dns_record',
@@ -206,7 +206,7 @@ router.post(
         });
         // Remove any stray manual CNAME from earlier runs so it can't shadow
         // the managed record.
-        const cleanup = await netlifyDnsService.removeStrayCnameRecord(value.domain);
+        const cleanup = await dnsService.removeStrayCnameRecord(value.domain);
         if (cleanup.removed) {
           steps.push({ step: 'dns_cleanup', success: true, message: cleanup.message });
         }
@@ -214,7 +214,7 @@ router.post(
         // No managed record yet — create a CNAME as a safety net. The
         // CNAME will be cleaned up next time the user verifies once Netlify
         // promotes it to a managed NETLIFY record.
-        const dnsResult = await netlifyDnsService.createSubdomainRecord(value.domain);
+        const dnsResult = await dnsService.createSubdomainRecord(value.domain);
         steps.push({ step: 'dns_record', ...dnsResult });
         if (!dnsResult.success) {
           console.warn(`[NetlifyDNS] Could not provision DNS for "${value.domain}": ${dnsResult.message}`);
@@ -327,10 +327,10 @@ router.delete(
     // Remove DNS record if this is an auto-managed subdomain
     if (
       domainDoc.domainType === 'subdomain' &&
-      netlifyDnsService.isSubdomainOfBase(domainDoc.domain) &&
-      netlifyDnsService.isConfigured()
+      dnsService.isSubdomainOfBase(domainDoc.domain) &&
+      dnsService.isConfigured()
     ) {
-      await netlifyDnsService.removeSubdomainRecord(domainDoc.domain).catch((err: any) =>
+      await dnsService.removeSubdomainRecord(domainDoc.domain).catch((err: any) =>
         console.warn(`[NetlifyDNS] Could not remove CNAME for "${domainDoc.domain}": ${err.message}`)
       );
     }
@@ -375,11 +375,11 @@ router.post(
     }
 
     const domainName = domainDoc.domain;
-    const cnameTarget = netlifyDnsService.getCnameTarget();
+    const cnameTarget = dnsService.getCnameTarget();
     const isAutoSubdomain =
       domainDoc.domainType === 'subdomain' &&
-      netlifyDnsService.isSubdomainOfBase(domainName) &&
-      netlifyDnsService.isConfigured();
+      dnsService.isSubdomainOfBase(domainName) &&
+      dnsService.isConfigured();
 
     try {
       const dns = await import('dns');
@@ -390,7 +390,7 @@ router.post(
 
       if (isAutoSubdomain) {
         // For auto-managed subdomains, check the Netlify DNS record directly
-        const recordStatus = await netlifyDnsService.getRecordStatus(domainName);
+        const recordStatus = await dnsService.getRecordStatus(domainName);
         dnsVerified = recordStatus.exists;
         dnsMessage = recordStatus.exists
           ? `DNS record found: ${domainName} → ${recordStatus.value}`
@@ -458,7 +458,7 @@ router.post(
       // record. Any stray manual CNAME from earlier runs must be removed —
       // otherwise the two records fight and the domain stays "propagating".
       if (isAutoSubdomain) {
-        await netlifyDnsService
+        await dnsService
           .removeStrayCnameRecord(domainName)
           .catch((err: any) =>
             console.warn(`[NetlifyDNS] Stray CNAME cleanup failed for "${domainName}": ${err.message}`),
@@ -530,18 +530,18 @@ router.get(
     }
 
     const domainName = domainDoc.domain;
-    const cnameTarget = netlifyDnsService.getCnameTarget();
+    const cnameTarget = dnsService.getCnameTarget();
     const isAutoSubdomain =
       domainDoc.domainType === 'subdomain' &&
-      netlifyDnsService.isSubdomainOfBase(domainName) &&
-      netlifyDnsService.isConfigured();
+      dnsService.isSubdomainOfBase(domainName) &&
+      dnsService.isConfigured();
 
     // Check DNS
     let dnsConfigured = false;
     let dnsMessage = '';
     try {
       if (isAutoSubdomain) {
-        const recordStatus = await netlifyDnsService.getRecordStatus(domainName);
+        const recordStatus = await dnsService.getRecordStatus(domainName);
         dnsConfigured = recordStatus.exists;
         dnsMessage = recordStatus.exists
           ? `CNAME → ${recordStatus.value}`
@@ -582,7 +582,7 @@ router.get(
     // manual CNAME we may have left from earlier code so the two records
     // don't fight. Failing silently is fine, it's just a heal.
     if (isAutoSubdomain && netlifyRegistered) {
-      await netlifyDnsService.removeStrayCnameRecord(domainName).catch(() => {});
+      await dnsService.removeStrayCnameRecord(domainName).catch(() => {});
     }
 
     // Check SSL

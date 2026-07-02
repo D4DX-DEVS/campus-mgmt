@@ -42,7 +42,21 @@ async function getSiteAliases(token: string, siteId: string): Promise<string[]> 
   return site.domain_aliases || [];
 }
 
-async function updateSiteAliases(token: string, siteId: string, aliases: string[]): Promise<void> {
+// Statuses Netlify returns transiently while a site/domain is mid-operation
+// (e.g. SSL cert provisioning, or a domain just released by a delete). These
+// are safe to retry — the same PUT usually succeeds moments later.
+const TRANSIENT_STATUSES = new Set([409, 422, 429, 500, 502, 503, 504]);
+
+class NetlifyApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+    this.name = 'NetlifyApiError';
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function updateSiteAliasesOnce(token: string, siteId: string, aliases: string[]): Promise<void> {
   const res = await fetch(`${NETLIFY_API}/sites/${siteId}`, {
     method: 'PUT',
     headers: {
@@ -52,9 +66,41 @@ async function updateSiteAliases(token: string, siteId: string, aliases: string[
     body: JSON.stringify({ domain_aliases: aliases }),
   });
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error((body as any).message || `Netlify PUT site failed with status ${res.status}`);
+    const raw = await res.text().catch(() => '');
+    let detail = '';
+    try {
+      const parsed = JSON.parse(raw);
+      detail = parsed.message || parsed.error || (parsed.errors ? JSON.stringify(parsed.errors) : '');
+    } catch {
+      detail = raw.slice(0, 200);
+    }
+    throw new NetlifyApiError(
+      res.status,
+      detail
+        ? `Netlify PUT site failed (${res.status}): ${detail}`
+        : `Netlify PUT site failed with status ${res.status}`,
+    );
   }
+}
+
+// Retry the alias PUT a few times on transient Netlify errors with backoff.
+async function updateSiteAliases(token: string, siteId: string, aliases: string[]): Promise<void> {
+  const maxAttempts = 4;
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await updateSiteAliasesOnce(token, siteId, aliases);
+      return;
+    } catch (err) {
+      lastErr = err;
+      const status = err instanceof NetlifyApiError ? err.status : 0;
+      if (!TRANSIENT_STATUSES.has(status) || attempt === maxAttempts) throw err;
+      const backoff = 500 * 2 ** (attempt - 1); // 0.5s, 1s, 2s
+      console.warn(`[Netlify] PUT aliases attempt ${attempt} failed (${status}); retrying in ${backoff}ms`);
+      await sleep(backoff);
+    }
+  }
+  throw lastErr;
 }
 
 export const netlifyService = {
