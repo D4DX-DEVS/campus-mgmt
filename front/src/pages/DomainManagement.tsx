@@ -26,6 +26,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import {
   Tooltip,
   TooltipContent,
@@ -303,6 +306,12 @@ const DomainManagement = () => {
   const isSubdomainWithAutoConfig =
     domainType === 'subdomain' && dnsAutoConfigured && Boolean(baseDomain);
 
+  const selection = useRowSelection<any>((x: any) => x._id);
+  const handleBulkDelete = async () => {
+    for (const id of selection.selectedKeys) { await deleteMutation.mutateAsync(id); }
+    selection.clear();
+  };
+
   return (
     <TooltipProvider>
       <AppLayout>
@@ -452,10 +461,11 @@ const DomainManagement = () => {
 
             return (
               <div className="border rounded-lg overflow-x-auto">
-                <Table>
+                <><BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
+              <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Domain</TableHead>
+                      <TableHead className="w-10"><Checkbox checked={selection.allSelected(filteredDomains)} onCheckedChange={() => selection.toggleAll(filteredDomains)} aria-label="Select all" /></TableHead><TableHead>Domain</TableHead>
                       <TableHead>Type</TableHead>
                       {isPlatformAdmin && <TableHead>Organization</TableHead>}
                       <TableHead>Status</TableHead>
@@ -479,7 +489,7 @@ const DomainManagement = () => {
                       </TableRow>
                     ) : (
                       filteredDomains.map((d) => (
-                        <TableRow key={d._id}>
+                        <TableRow key={d._id}><TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(d)} onCheckedChange={() => selection.toggle(d)} aria-label="Select row" /></TableCell>
                           <TableCell>
                             <div className="flex items-center gap-2">
                               <Globe className="w-4 h-4 text-muted-foreground flex-shrink-0" />
@@ -552,7 +562,7 @@ const DomainManagement = () => {
                       ))
                     )}
                   </TableBody>
-                </Table>
+                </Table></>
               </div>
             );
           })()}

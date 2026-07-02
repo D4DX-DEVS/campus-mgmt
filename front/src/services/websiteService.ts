@@ -130,7 +130,8 @@ const websiteService = {
     api.put('/website/content', data).then((r) => r.data),
 
   // Facilities
-  getFacilities: () => api.get('/website/facilities').then((r) => r.data),
+  getFacilities: (params?: { search?: string }) =>
+    api.get('/website/facilities', { params }).then((r) => r.data),
   createFacility: (data: Partial<WebsiteFacility>) =>
     api.post('/website/facilities', data).then((r) => r.data),
   updateFacility: (id: string, data: Partial<WebsiteFacility>) =>
@@ -139,7 +140,8 @@ const websiteService = {
     api.delete(`/website/facilities/${id}`).then((r) => r.data),
 
   // Features
-  getFeatures: () => api.get('/website/features').then((r) => r.data),
+  getFeatures: (params?: { search?: string }) =>
+    api.get('/website/features', { params }).then((r) => r.data),
   createFeature: (data: Partial<WebsiteFeature>) =>
     api.post('/website/features', data).then((r) => r.data),
   updateFeature: (id: string, data: Partial<WebsiteFeature>) =>
@@ -148,7 +150,8 @@ const websiteService = {
     api.delete(`/website/features/${id}`).then((r) => r.data),
 
   // Programs
-  getPrograms: () => api.get('/website/programs').then((r) => r.data),
+  getPrograms: (params?: { search?: string }) =>
+    api.get('/website/programs', { params }).then((r) => r.data),
   createProgram: (data: Partial<WebsiteProgram>) =>
     api.post('/website/programs', data).then((r) => r.data),
   updateProgram: (id: string, data: Partial<WebsiteProgram>) =>
@@ -157,7 +160,8 @@ const websiteService = {
     api.delete(`/website/programs/${id}`).then((r) => r.data),
 
   // Gallery
-  getGallery: () => api.get('/website/gallery').then((r) => r.data),
+  getGallery: (params?: { search?: string }) =>
+    api.get('/website/gallery', { params }).then((r) => r.data),
   createGalleryImage: (data: Partial<WebsiteGalleryImage>) =>
     api.post('/website/gallery', data).then((r) => r.data),
   updateGalleryImage: (id: string, data: Partial<WebsiteGalleryImage>) =>
@@ -166,7 +170,8 @@ const websiteService = {
     api.delete(`/website/gallery/${id}`).then((r) => r.data),
 
   // Testimonials
-  getTestimonials: () => api.get('/website/testimonials').then((r) => r.data),
+  getTestimonials: (params?: { search?: string }) =>
+    api.get('/website/testimonials', { params }).then((r) => r.data),
   createTestimonial: (data: Partial<WebsiteTestimonial>) =>
     api.post('/website/testimonials', data).then((r) => r.data),
   updateTestimonial: (id: string, data: Partial<WebsiteTestimonial>) =>

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -14,7 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/ui/data-table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ArrowLeft, ArrowRight, CalendarDays, CircleOff, Clock3, Download, FileSpreadsheet, Loader2, MoreHorizontal, Pencil, Plus, Receipt, Search, Share2, User, Users, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, CircleOff, Clock3, Download, FileSpreadsheet, Loader2, MoreHorizontal, Pencil, Plus, Receipt, Search, Share2, User, Users, Wallet, Zap } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useCancelFeePayment, useCreateBulkFeePayment, useCreateFeePayment, useFeePayments, useFeeStats, usePaidFeeStructureIds, usePaidStudentIds, useUpdateFeePayment, usePreviousYearDueStudents, useMonthlyDueStudents } from '@/hooks/useFees';
 import { useStudents } from '@/hooks/useStudents';
@@ -32,6 +34,7 @@ import { cn } from '@/lib/utils';
 import { formatters, exportToExcel } from '@/utils/exportUtils';
 import { downloadReceipt, shareReceipt } from '@/utils/receiptGenerator';
 import { receiptService } from '@/services/receiptService';
+import { currencyDecimals } from '@/utils/currency';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 

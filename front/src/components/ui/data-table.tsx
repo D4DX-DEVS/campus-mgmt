@@ -111,6 +111,7 @@ export const DataTable = ({
   actions
 }: DataTableProps) => {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [sort, setSort] = useState<SortState>(null);
   const [hiddenColumns, setHiddenColumns] = useState<string[]>(
     () => (columns ?? []).filter((c) => c.defaultHidden).map((c) => c.key)
@@ -413,17 +414,45 @@ export const DataTable = ({
           {title && <h2 className="text-lg font-semibold tracking-tight">{title}</h2>}
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <div className="relative flex-1 min-w-0">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder={searchPlaceholder}
-                value={searchValue}
-                onChange={e => onSearchChange(e.target.value)}
-                className="rounded-lg pl-10"
-              />
-            </div>
+            {(searchOpen || searchValue) && (
+              <div className="relative flex-1 min-w-0">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  autoFocus
+                  placeholder={searchPlaceholder}
+                  value={searchValue}
+                  onChange={e => onSearchChange(e.target.value)}
+                  onBlur={() => { if (!searchValue) setSearchOpen(false); }}
+                  className="rounded-lg pl-10 pr-9"
+                />
+                {searchValue && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => { onSearchChange(''); setSearchOpen(false); }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            )}
 
-            <div className="flex flex-shrink-0 items-center gap-2">
+            <div className={cn('flex flex-shrink-0 items-center gap-2', !(searchOpen || searchValue) && 'ml-auto')}>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Toggle search"
+                onClick={() => setSearchOpen((open) => !open)}
+                className={cn(
+                  'h-10 w-10 rounded-lg',
+                  (searchOpen || searchValue) && 'border-primary/50 bg-accent text-accent-foreground'
+                )}
+              >
+                <Search className="h-4 w-4" />
+              </Button>
+
               {hasFilters && (
                 <Button
                   type="button"

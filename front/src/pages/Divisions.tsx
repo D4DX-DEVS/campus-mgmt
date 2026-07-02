@@ -1,11 +1,15 @@
 import { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { PageSkeleton } from '@/components/ui/page-skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useClasses } from '@/hooks/useClasses';
 import { useDivisions, useCreateDivision, useUpdateDivision, useDeleteDivision } from '@/hooks/useDivisions';
@@ -52,6 +56,17 @@ const Divisions = () => {
   const createDivisionMutation = useCreateDivision();
   const updateDivisionMutation = useUpdateDivision();
   const deleteDivisionMutation = useDeleteDivision();
+  const selection = useRowSelection<any>((d: any) => d._id);
+  const handleBulkDelete = () => {
+    confirm(
+      { title: 'Delete Selected', description: `Delete ${selection.count} selected division(s)? This action cannot be undone.`, confirmText: 'Delete', variant: 'destructive' },
+      async () => {
+        for (const id of selection.selectedKeys) { await deleteDivisionMutation.mutateAsync(id); }
+        selection.clear();
+      }
+    );
+  };
+
 
   // Get data from API (server-side filtered and paginated)
   const divisions = divisionsResponse?.data || [];
@@ -175,12 +190,7 @@ const Divisions = () => {
   if (divisionsLoading || classesLoading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <div className="flex items-center gap-2">
-            <Loader2 className="w-6 h-6 animate-spin" />
-            <span>Loading divisions...</span>
-          </div>
-        </div>
+        <PageSkeleton />
       </AppLayout>
     );
   }
@@ -359,9 +369,11 @@ const Divisions = () => {
           }}
         >
           <div className="overflow-x-auto">
+            <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b bg-muted/50">
+                  <th className="w-10 p-4"><Checkbox checked={selection.allSelected(divisions)} onCheckedChange={() => selection.toggleAll(divisions)} aria-label="Select all" /></th>
                   <th className="text-left p-4 font-semibold">Division</th>
                   <th className="text-left p-4 font-semibold">Class</th>
                   <th className="text-left p-4 font-semibold">Branch</th>
@@ -375,6 +387,7 @@ const Divisions = () => {
               <tbody>
                 {divisions.map(division => (
                   <tr key={division._id} className="border-b hover:bg-muted/50 transition-colors">
+                    <td className="w-10 p-4" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(division)} onCheckedChange={() => selection.toggle(division)} aria-label="Select row" /></td>
                     <td className="p-4 font-medium">{division.name}</td>
                     <td className="p-4">{division.className}</td>
                     <td className="p-4">

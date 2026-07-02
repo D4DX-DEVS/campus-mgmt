@@ -7,6 +7,7 @@ import {
   Organization,
   DomainMapping,
   THEME_PRESETS,
+  fontFamilyById,
   type ThemePreset,
   type OrgBranding,
 } from "@campus/shared";
@@ -72,13 +73,20 @@ function hexToChannels(hex: string | undefined, fallback: string): string {
 /** Build the CSS variable map (RGB channels) from a preset + per-org overrides. */
 function buildThemeVars(branding: OrgBranding): Record<string, string> {
   const preset = THEME_PRESETS[(branding.themePreset as ThemePreset) ?? 1] ?? THEME_PRESETS[1];
-  return {
+  const vars: Record<string, string> = {
     "--brand": hexToChannels(branding.primaryColor, hexToChannels(preset.vars["--brand"], "110 30 60")),
     "--brand-700": hexToChannels(branding.secondaryColor, hexToChannels(preset.vars["--brand-700"], "90 24 49")),
     "--accent": hexToChannels(branding.accentColor, hexToChannels(preset.vars["--accent"], "198 168 117")),
     "--bg": hexToChannels(branding.bgColor, hexToChannels(preset.vars["--bg"], "255 255 255")),
     "--text": hexToChannels(branding.textColor, hexToChannels(preset.vars["--text"], "28 17 23")),
   };
+  // Font overrides (family strings, not channels). Only emitted when the org
+  // picked a catalog font — otherwise globals.css defaults apply.
+  const headingFamily = fontFamilyById(branding.headingFont);
+  const bodyFamily = fontFamilyById(branding.bodyFont);
+  if (headingFamily) vars["--font-display"] = headingFamily;
+  if (bodyFamily) vars["--font-sans"] = bodyFamily;
+  return vars;
 }
 
 function brandingFromOrg(org: Record<string, unknown>): OrgBranding {
@@ -97,6 +105,9 @@ function brandingFromOrg(org: Record<string, unknown>): OrgBranding {
     textColor: org.textColor as string | undefined,
     themePreset: (org.themePreset as ThemePreset) ?? 1,
     fontFamily: org.fontFamily as string | undefined,
+    headingFont: org.headingFont as string | undefined,
+    bodyFont: org.bodyFont as string | undefined,
+    siteTemplate: (org.siteTemplate as string) || "classic",
     metaDescription: org.metaDescription as string | undefined,
     ogImage: org.ogImage as string | undefined,
     socialLinks: {
@@ -180,6 +191,53 @@ export const getOrgContext = cache(async (): Promise<OrgContext> => {
     return defaultContext();
   }
 });
+
+/**
+ * Merge draft-theme query overrides (from the admin Setup live preview) over
+ * resolved theme vars. Accepts hex colours (brand/brand700/accent/bg/text),
+ * catalog font ids (headingFont/bodyFont) and a preset id used as the base
+ * palette when set.
+ */
+export function applyThemeOverrides(
+  vars: Record<string, string>,
+  q: Record<string, string | string[] | undefined>
+): Record<string, string> {
+  const one = (k: string) => {
+    const v = q[k];
+    return typeof v === "string" && v.trim() ? v.trim() : undefined;
+  };
+
+  const out = { ...vars };
+
+  const presetRaw = Number(one("preset"));
+  const preset = THEME_PRESETS[presetRaw as ThemePreset];
+  if (preset) {
+    out["--brand"] = hexToChannels(preset.vars["--brand"], out["--brand"]);
+    out["--brand-700"] = hexToChannels(preset.vars["--brand-700"], out["--brand-700"]);
+    out["--accent"] = hexToChannels(preset.vars["--accent"], out["--accent"]);
+    out["--bg"] = hexToChannels(preset.vars["--bg"], out["--bg"]);
+    out["--text"] = hexToChannels(preset.vars["--text"], out["--text"]);
+  }
+
+  const colorMap: [string, string][] = [
+    ["brand", "--brand"],
+    ["brand700", "--brand-700"],
+    ["accent", "--accent"],
+    ["bg", "--bg"],
+    ["text", "--text"],
+  ];
+  for (const [param, cssVar] of colorMap) {
+    const hex = one(param);
+    if (hex) out[cssVar] = hexToChannels(hex, out[cssVar]);
+  }
+
+  const headingFamily = fontFamilyById(one("headingFont"));
+  const bodyFamily = fontFamilyById(one("bodyFont"));
+  if (headingFamily) out["--font-display"] = headingFamily;
+  if (bodyFamily) out["--font-sans"] = bodyFamily;
+
+  return out;
+}
 
 /** Serialize theme vars into a CSS string for an inline <style> on :root. */
 export function themeVarsToCss(vars: Record<string, string>): string {

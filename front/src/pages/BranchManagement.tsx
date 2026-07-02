@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { PageSkeleton } from '@/components/ui/page-skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,6 +9,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirmation } from '@/hooks/useConfirmation';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { useBranches, useCreateBranch, useUpdateBranch, useDeleteBranch } from '@/hooks/useBranches';
 import { useOrganizations } from '@/hooks/useOrganizations';
 import { useUsers } from '@/hooks/useUsers';
@@ -105,6 +109,16 @@ const BranchManagement = () => {
   const createBranchMutation = useCreateBranch();
   const updateBranchMutation = useUpdateBranch();
   const deleteBranchMutation = useDeleteBranch();
+  const selection = useRowSelection<any>((b: any) => b.id);
+  const handleBulkDelete = () => {
+    confirm(
+      { title: 'Delete Selected', description: `Delete ${selection.count} selected branch(es)? This action cannot be undone.`, confirmText: 'Delete', variant: 'destructive' },
+      async () => {
+        for (const id of selection.selectedKeys) { await deleteBranchMutation.mutateAsync(id); }
+        selection.clear();
+      }
+    );
+  };
 
   const branches = branchesResponse?.data || [];
   const users = usersResponse?.data || [];
@@ -313,9 +327,7 @@ const BranchManagement = () => {
   if (isLoading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        </div>
+        <PageSkeleton />
       </AppLayout>
     );
   }
@@ -668,9 +680,11 @@ const BranchManagement = () => {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
+                  <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
                   <table className="w-full border-collapse">
                     <thead>
                       <tr className="border-b bg-muted/50">
+                        <th className="w-10 p-4"><Checkbox checked={selection.allSelected(filteredBranches)} onCheckedChange={() => selection.toggleAll(filteredBranches)} aria-label="Select all" /></th>
                         <th className="text-left p-4 font-semibold">Branch Name</th>
                         <th className="text-left p-4 font-semibold">Code</th>
                         <th className="text-left p-4 font-semibold">Address</th>
@@ -687,6 +701,7 @@ const BranchManagement = () => {
                         const stats = getBranchStats(branch.id);
                         return (
                           <tr key={branch.id} className="border-b hover:bg-muted/50 transition-colors">
+                          <td className="w-10 p-4" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(branch)} onCheckedChange={() => selection.toggle(branch)} aria-label="Select row" /></td>
                             <td className="p-4 font-medium">{branch.name}</td>
                             <td className="p-4">
                               <Badge variant="outline" className="font-mono">

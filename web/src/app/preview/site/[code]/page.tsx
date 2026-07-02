@@ -13,7 +13,12 @@ import {
   pickDesign,
 } from "../../../(site)/sections";
 import { getPreviewBundle } from "@/lib/data";
-import { getBrandingByCode, getThemeVarsByCode, themeVarsToCss } from "@/lib/org";
+import {
+  getBrandingByCode,
+  getThemeVarsByCode,
+  themeVarsToCss,
+  applyThemeOverrides,
+} from "@/lib/org";
 
 // Always render fresh — this is an admin design-preview page.
 export const dynamic = "force-dynamic";
@@ -31,17 +36,24 @@ const DEFAULT_SECTION_ORDER = [
 
 export default async function SitePreviewPage({
   params,
+  searchParams,
 }: {
   params: { code: string };
+  searchParams?: Record<string, string | string[] | undefined>;
 }) {
   const code = params.code?.toUpperCase();
   if (!code) notFound();
 
-  const [bundle, branding, themeVars] = await Promise.all([
+  const [bundle, branding, baseThemeVars] = await Promise.all([
     getPreviewBundle(code),
     getBrandingByCode(code),
     getThemeVarsByCode(code),
   ]);
+
+  // Draft-theme overrides from the admin Setup live preview (unsaved changes).
+  const themeVars = applyThemeOverrides(baseThemeVars, searchParams ?? {});
+  const spTemplate = typeof searchParams?.template === "string" ? searchParams.template : undefined;
+  const siteTemplate = spTemplate || branding?.siteTemplate || "classic";
 
   if (!bundle) {
     return (
@@ -139,7 +151,7 @@ export default async function SitePreviewPage({
       : DEFAULT_SECTION_ORDER;
 
   return (
-    <>
+    <div data-template={siteTemplate}>
       {/* Override theme vars for this org, independent of the request host. */}
       <style dangerouslySetInnerHTML={{ __html: themeVarsToCss(themeVars) }} />
 
@@ -170,6 +182,6 @@ export default async function SitePreviewPage({
           </div>
         </footer>
       </div>
-    </>
+    </div>
   );
 }

@@ -137,15 +137,30 @@ function registerSection(
   path: string,
   Model: SectionModel,
   bodySchema: Joi.ObjectSchema,
-  sort: Record<string, 1 | -1>
+  sort: Record<string, 1 | -1>,
+  searchFields: string[] = ['title']
 ) {
-  // LIST
+  // LIST — supports ?search= / ?page= / ?limit= (default capped at 500)
   router.get(`/${path}`, async (req: AuthenticatedRequest, res) => {
     try {
       const orgId = getTargetOrgId(req);
       if (!orgId) return res.status(400).json({ success: false, message: 'organizationId required' });
-      const docs = await (Model as any).find({ organizationId: orgId }).sort(sort);
-      return res.json({ success: true, data: docs });
+
+      const filter: any = { organizationId: orgId };
+      const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+      if (search) {
+        const rx = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+        filter.$or = searchFields.map((f) => ({ [f]: rx }));
+      }
+
+      const limit = Math.min(Math.max(parseInt(String(req.query.limit), 10) || 500, 1), 500);
+      const page = Math.max(parseInt(String(req.query.page), 10) || 1, 1);
+
+      const [docs, total] = await Promise.all([
+        (Model as any).find(filter).sort(sort).skip((page - 1) * limit).limit(limit),
+        (Model as any).countDocuments(filter),
+      ]);
+      return res.json({ success: true, data: docs, pagination: { page, limit, total } });
     } catch (err: any) {
       return res.status(500).json({ success: false, message: err.message });
     }
@@ -257,11 +272,11 @@ const testimonialSchema = Joi.object({
   published: Joi.boolean().default(true),
 });
 
-registerSection('facilities', WebsiteFacility, facilitySchema, { order: 1, createdAt: 1 });
-registerSection('features', WebsiteFeature, featureSchema, { order: 1, createdAt: 1 });
-registerSection('programs', WebsiteProgram, programSchema, { date: 1, createdAt: -1 });
-registerSection('gallery', WebsiteGallery, gallerySchema, { order: 1, createdAt: -1 });
-registerSection('testimonials', WebsiteTestimonial, testimonialSchema, { order: 1, createdAt: -1 });
+registerSection('facilities', WebsiteFacility, facilitySchema, { order: 1, createdAt: 1 }, ['title', 'description']);
+registerSection('features', WebsiteFeature, featureSchema, { order: 1, createdAt: 1 }, ['title', 'description']);
+registerSection('programs', WebsiteProgram, programSchema, { date: 1, createdAt: -1 }, ['title', 'description', 'location']);
+registerSection('gallery', WebsiteGallery, gallerySchema, { order: 1, createdAt: -1 }, ['title', 'category']);
+registerSection('testimonials', WebsiteTestimonial, testimonialSchema, { order: 1, createdAt: -1 }, ['name', 'role', 'message']);
 
 // ─── Custom pages (HTML content) ──────────────────────────────────────────
 const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {

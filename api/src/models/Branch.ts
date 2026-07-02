@@ -52,6 +52,23 @@ const BranchSchema = new Schema<IBranch>({
     type: String,
     trim: true
   },
+  brandAssets: {
+    logo: {
+      url: { type: String, trim: true },
+      width: { type: Number },
+      height: { type: Number }
+    },
+    whiteLogo: {
+      url: { type: String, trim: true },
+      width: { type: Number },
+      height: { type: Number }
+    },
+    seal: {
+      url: { type: String, trim: true },
+      width: { type: Number },
+      height: { type: Number }
+    }
+  },
   website: {
     type: String,
     trim: true

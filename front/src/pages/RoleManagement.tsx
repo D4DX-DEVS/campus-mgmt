@@ -18,6 +18,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirmation } from '@/hooks/useConfirmation';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOrganizations } from '@/hooks/useOrganizations';
 import {
@@ -259,6 +261,20 @@ const RoleManagement = () => {
     );
   };
 
+  // Multi-select applies to custom roles only (system roles can't be deleted).
+  const selection = useRowSelection<any>((r: any) => r._id);
+  const handleBulkDelete = () => {
+    confirm(
+      { title: 'Delete Roles', description: `Delete ${selection.count} selected custom role(s)? This action cannot be undone.`, confirmText: 'Delete', variant: 'destructive' },
+      async () => {
+        for (const id of selection.selectedKeys) {
+          await deleteRole.mutateAsync(id);
+        }
+        selection.clear();
+      }
+    );
+  };
+
   // ── Renderers ──────────────────────────────────────────────────────────
 
   const baseRoleLabel = (value: string) =>
@@ -275,6 +291,14 @@ const RoleManagement = () => {
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2">
+            {!role.isSystem && (
+              <Checkbox
+                checked={selection.isSelected(role)}
+                onCheckedChange={() => selection.toggle(role)}
+                onClick={(e) => e.stopPropagation()}
+                aria-label="Select role"
+              />
+            )}
             <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${role.isSystem ? 'bg-indigo-50 text-indigo-600' : 'bg-emerald-50 text-emerald-600'}`}>
               {role.isSystem ? <Lock className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
             </span>
@@ -481,9 +505,24 @@ const RoleManagement = () => {
 
             {customRoles.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Custom Roles
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Custom Roles
+                  </h2>
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      checked={selection.allSelected(customRoles)}
+                      onCheckedChange={() => selection.toggleAll(customRoles)}
+                      aria-label="Select all custom roles"
+                    />
+                    <span className="text-xs text-muted-foreground">Select all</span>
+                  </div>
+                </div>
+                <BulkActionBar count={selection.count} onClear={selection.clear}>
+                  <Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}>
+                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                  </Button>
+                </BulkActionBar>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {customRoles.map(renderRoleCard)}
                 </div>

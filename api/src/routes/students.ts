@@ -7,7 +7,7 @@ import { Branch } from '../models/Branch';
 import { ActivityLog } from '../models/ActivityLog';
 import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
-import { createStudentSchema, updateStudentSchema, queryStudentsSchema } from '../validations/student';
+import { createStudentSchema, updateStudentSchema, queryStudentsSchema, bulkImportRowSchema } from '../validations/student';
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import { generateNextAdmissionNo } from '../utils/admissionNo';
 
@@ -987,6 +987,138 @@ router.post('/:id/suspend', checkPermission('students', 'update'), async (req: A
 // @desc    Revoke student suspension
 // @route   POST /api/students/:id/revoke-suspension
 // @access  Private
+// @desc    Bulk import students from parsed Excel rows
+// @route   POST /api/students/bulk-import
+// @access  Private
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+router.post('/bulk-import', checkPermission('students', 'create'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const rows = req.body.students;
+
+    if (!Array.isArray(rows) || rows.length === 0) {
+      const response: ApiResponse = { success: false, message: 'No student rows were provided.' };
+      return res.status(400).json(response);
+    }
+
+    if (rows.length > 500) {
+      const response: ApiResponse = { success: false, message: 'You can import up to 500 students at a time.' };
+      return res.status(400).json(response);
+    }
+
+    const orgBranch = getOrgBranchForCreate(req);
+    const results: Array<{ row: number; success: boolean; admissionNo?: string; name?: string; message?: string }> = [];
+    let createdCount = 0;
+
+    for (let i = 0; i < rows.length; i++) {
+      const raw = rows[i] || {};
+      const rowNum = Number(raw.__row) || i + 2; // Excel row number (header is row 1)
+
+      try {
+        const className = String(raw.class || '').trim();
+        if (!className) {
+          results.push({ row: rowNum, success: false, message: 'Class is required.' });
+          continue;
+        }
+
+        // Resolve branch by name if provided, otherwise fall back to the current context branch
+        let branchId = orgBranch.branchId;
+        const branchName = String(raw.branch || '').trim();
+        if (branchName) {
+          const branchFilter: any = { name: new RegExp(`^${escapeRegex(branchName)}$`, 'i') };
+          if (orgBranch.organizationId) branchFilter.organizationId = orgBranch.organizationId;
+          const branchDoc = await Branch.findOne(branchFilter);
+          if (!branchDoc) {
+            results.push({ row: rowNum, success: false, message: `Branch "${branchName}" was not found.` });
+            continue;
+          }
+          branchId = branchDoc._id;
+        }
+
+        const classFilter: any = { name: new RegExp(`^${escapeRegex(className)}$`, 'i') };
+        if (orgBranch.organizationId) classFilter.organizationId = orgBranch.organizationId;
+        if (branchId) classFilter.branchId = branchId;
+        const classInfo = await Class.findOne(classFilter);
+        if (!classInfo) {
+          results.push({ row: rowNum, success: false, message: `Class "${className}" was not found${branchName ? ` in branch "${branchName}"` : ''}.` });
+          continue;
+        }
+
+        const resolvedBranchId = classInfo.branchId || branchId;
+        if (!resolvedBranchId) {
+          results.push({ row: rowNum, success: false, message: 'Branch could not be determined for this row. Please add a Branch column value.' });
+          continue;
+        }
+
+        const { error, value } = bulkImportRowSchema.validate({
+          name: raw.name,
+          section: raw.division ?? raw.section ?? '',
+          dateOfBirth: raw.dateOfBirth,
+          dateOfAdmission: raw.dateOfAdmission,
+          fatherName: raw.fatherName,
+          fatherPhone: raw.fatherPhone,
+          fatherEmail: raw.fatherEmail,
+          fatherJobCompany: raw.fatherJobCompany,
+          motherName: raw.motherName,
+          motherPhone: raw.motherPhone,
+          motherEmail: raw.motherEmail,
+          motherJobCompany: raw.motherJobCompany,
+          gender: String(raw.gender || '').trim().toLowerCase(),
+          address: raw.address,
+          transport: String(raw.transport || 'none').trim().toLowerCase()
+        }, { abortEarly: true, stripUnknown: true });
+
+        if (error) {
+          results.push({ row: rowNum, success: false, name: raw.name, message: error.details[0].message });
+          continue;
+        }
+
+        const admissionNo = await generateNextAdmissionNo(classInfo, value.section);
+
+        const student = new Student({
+          ...value,
+          admissionNo,
+          classId: classInfo._id,
+          class: classInfo.name,
+          organizationId: orgBranch.organizationId || classInfo.organizationId,
+          branchId: resolvedBranchId
+        });
+        await student.save();
+
+        createdCount++;
+        results.push({ row: rowNum, success: true, admissionNo, name: student.name });
+      } catch (rowError: any) {
+        results.push({ row: rowNum, success: false, name: raw.name, message: rowError.message || 'Failed to create this student.' });
+      }
+    }
+
+    if (createdCount > 0) {
+      await ActivityLog.create({
+        userId: req.user!._id,
+        userName: req.user!.name,
+        userRole: req.user!.role,
+        action: 'CREATE',
+        module: 'Students',
+        details: `Bulk imported ${createdCount} of ${rows.length} student(s)`,
+        ipAddress: req.ip,
+        organizationId: orgBranch.organizationId,
+        branchId: orgBranch.branchId
+      });
+    }
+
+    const response: ApiResponse = {
+      success: true,
+      message: `Import complete: ${createdCount} of ${rows.length} student(s) created.`,
+      data: { total: rows.length, created: createdCount, failed: rows.length - createdCount, results }
+    };
+    res.json(response);
+  } catch (error) {
+    console.error('Bulk import students error:', error);
+    const response: ApiResponse = { success: false, message: 'Something went wrong during bulk import. Please try again.' };
+    res.status(500).json(response);
+  }
+});
+
 router.post('/:id/revoke-suspension', checkPermission('students', 'update'), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = { _id: req.params.id };

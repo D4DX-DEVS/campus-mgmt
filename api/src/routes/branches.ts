@@ -1,4 +1,5 @@
 import express from 'express';
+import Joi from 'joi';
 import { Branch } from '../models/Branch';
 import { Organization } from '../models/Organization';
 import { authenticate, authorize } from '../middleware/auth';
@@ -371,6 +372,46 @@ router.put('/:id', authorize('platform_admin', 'org_admin'), async (req: Authent
       message: 'Something went wrong while updating the branch. Please try again.'
     };
     res.status(500).json(response);
+  }
+});
+
+// @desc    Update branch brand-asset overrides (logo/whiteLogo/seal)
+// @route   PUT /api/branches/:id/brand-assets
+// @access  Private (platform_admin, org_admin)
+router.put('/:id/brand-assets', authorize('platform_admin', 'org_admin'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const branch = await Branch.findById(req.params.id);
+    if (!branch) {
+      return res.status(404).json({ success: false, message: 'Branch was not found.' });
+    }
+    if (req.user!.role === 'org_admin' && branch.organizationId?.toString() !== req.user!.organizationId?.toString()) {
+      return res.status(403).json({ success: false, message: 'You do not have access to this branch.' });
+    }
+
+    const assetShape = Joi.object({
+      url: Joi.string().uri({ allowRelative: true }).allow('', null).max(1000),
+      width: Joi.number().integer().min(16).max(2000).allow(null),
+      height: Joi.number().integer().min(16).max(2000).allow(null),
+    });
+    const { error, value } = Joi.object({
+      logo: assetShape,
+      whiteLogo: assetShape,
+      seal: assetShape,
+    }).validate(req.body, { stripUnknown: true });
+    if (error) {
+      return res.status(400).json({ success: false, message: error.details[0].message });
+    }
+
+    const existingBrandAssets = branch.brandAssets ? (branch.brandAssets as any).toObject() : {};
+    branch.brandAssets = { ...existingBrandAssets, ...value };
+    branch.markModified('brandAssets');
+    if (value.logo?.url) branch.logo = value.logo.url;
+    await branch.save();
+
+    return res.json({ success: true, data: branch.brandAssets, message: 'Branch brand assets updated successfully' });
+  } catch (error: any) {
+    console.error('Update branch brand assets error:', error);
+    return res.status(500).json({ success: false, message: 'Something went wrong while updating brand assets.' });
   }
 });
 

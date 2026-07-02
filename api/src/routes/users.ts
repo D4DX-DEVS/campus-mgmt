@@ -158,10 +158,11 @@ router.get('/', authorize('platform_admin', 'org_admin', 'branch_admin'), async 
     // Execute query
     const [users, total] = await Promise.all([
       User.find(filter)
-        .select('-pin')
+        .select('-pin +pinPlain')
         .populate('branchId', 'name code')
         .populate('organizationId', 'name code')
         .populate('roleId', 'name baseRole isSystem')
+        .populate('staffId', 'name phone employeeId')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)

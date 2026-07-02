@@ -8,6 +8,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Loader2, Plus, Trash2, Pencil, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -71,6 +74,12 @@ export default function Discipline() {
     upsert.mutate(payload);
   };
 
+  const selection = useRowSelection<any>((x: any) => x._id);
+  const handleBulkDelete = async () => {
+    for (const id of selection.selectedKeys) { await del.mutateAsync(id); }
+    selection.clear();
+  };
+
   return (
     <AppLayout>
       <div className="font-inter space-y-6">
@@ -90,11 +99,12 @@ export default function Discipline() {
             {isLoading ? <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
               : rows.length === 0 ? <div className="text-center py-10 text-muted-foreground text-sm">No records yet.</div>
               : (
-                <Table>
-                  <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Student</TableHead><TableHead>Type</TableHead><TableHead>Title</TableHead><TableHead>Points</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
+                <><BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
+              <Table>
+                  <TableHeader><TableRow><TableHead className="w-10"><Checkbox checked={selection.allSelected(rows)} onCheckedChange={() => selection.toggleAll(rows)} aria-label="Select all" /></TableHead><TableHead>Date</TableHead><TableHead>Student</TableHead><TableHead>Type</TableHead><TableHead>Title</TableHead><TableHead>Points</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
                   <TableBody>
                     {rows.map((r) => (
-                      <TableRow key={r._id}>
+                      <TableRow key={r._id}><TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(r)} onCheckedChange={() => selection.toggle(r)} aria-label="Select row" /></TableCell>
                         <TableCell className="text-sm">{r.date ? new Date(r.date).toLocaleDateString() : '—'}</TableCell>
                         <TableCell className="font-medium">{r.studentName}{r.className ? <span className="text-xs text-muted-foreground"> · {r.className}</span> : null}</TableCell>
                         <TableCell><Badge className={typeColors[r.type]}>{r.type}</Badge></TableCell>
@@ -109,7 +119,7 @@ export default function Discipline() {
                       </TableRow>
                     ))}
                   </TableBody>
-                </Table>
+                </Table></>
               )}
           </CardContent>
         </Card>

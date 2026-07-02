@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { PageSkeleton } from '@/components/ui/page-skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -7,6 +8,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { DataTable } from '@/components/ui/data-table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useExpenseCategories, useCreateExpenseCategory, useUpdateExpenseCategory, useDeleteExpenseCategory } from '@/hooks/useExpenseCategories';
 import { Plus, Search, Edit, Trash2, Tag, Loader2 } from 'lucide-react';
@@ -37,6 +41,16 @@ const ExpenseCategories = () => {
 
   // Get data from API (server-side filtered and paginated)
   const categories = (categoriesResponse?.data || []) as any[];
+  const selection = useRowSelection<any>((c) => c._id);
+  const handleBulkDelete = () => {
+    confirm(
+      { title: 'Delete Items', description: `Delete ${selection.count} selected item(s)? This action cannot be undone.`, confirmText: 'Delete', variant: 'destructive' },
+      async () => {
+        for (const id of selection.selectedKeys) { await deleteCategoryMutation.mutateAsync(id); }
+        selection.clear();
+      }
+    );
+  };
   const pagination = categoriesResponse?.pagination;
 
   // Get configuration from templates
@@ -123,12 +137,7 @@ const ExpenseCategories = () => {
   if (isLoading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <div className="flex items-center gap-2">
-            <Loader2 className="w-6 h-6 animate-spin" />
-            <span>Loading expense categories...</span>
-          </div>
-        </div>
+        <PageSkeleton />
       </AppLayout>
     );
   }
@@ -252,9 +261,21 @@ const ExpenseCategories = () => {
           }}
         >
           <div className="overflow-x-auto">
+            <BulkActionBar count={selection.count} onClear={selection.clear}>
+              <Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}>
+                <Trash2 className="h-3.5 w-3.5" /> Delete
+              </Button>
+            </BulkActionBar>
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b bg-muted/50">
+                  <th className="w-10 p-4">
+                    <Checkbox
+                      checked={selection.allSelected(categories)}
+                      onCheckedChange={() => selection.toggleAll(categories)}
+                      aria-label="Select all"
+                    />
+                  </th>
                   <th className="text-left p-4 font-semibold">Name</th>
                   <th className="text-left p-4 font-semibold">Description</th>
                   <th className="text-left p-4 font-semibold">Status</th>
@@ -265,6 +286,13 @@ const ExpenseCategories = () => {
               <tbody>
                 {categories.map(category => (
                   <tr key={category._id} className="border-b hover:bg-muted/50 transition-colors">
+                    <td className="w-10 p-4" onClick={e => e.stopPropagation()}>
+                      <Checkbox
+                        checked={selection.isSelected(category)}
+                        onCheckedChange={() => selection.toggle(category)}
+                        aria-label="Select row"
+                      />
+                    </td>
                     <td className="p-4 font-medium">{category.name}</td>
                     <td className="p-4 text-sm text-muted-foreground">{category.description || 'N/A'}</td>
                     <td className="p-4">

@@ -7,6 +7,9 @@ import { StatusChip } from '@/components/common/StatusChip';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { Switch } from '@/components/ui/switch';
 import {
   Dialog,
@@ -139,6 +142,12 @@ const TeacherAllocations = () => {
   // Get unique academic years from existing allocations (for filter bar)
   const filterAcademicYears = [...new Set(allocations.map((a) => a.academicYear).filter(Boolean))].sort();
 
+  const selection = useRowSelection<any>((x: any) => x._id);
+  const handleBulkDelete = async () => {
+    for (const id of selection.selectedKeys) { await deleteMutation.mutateAsync(id); }
+    selection.clear();
+  };
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -178,10 +187,11 @@ const TeacherAllocations = () => {
             ) : allocations.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">No teacher allocations found</div>
             ) : (
+              <><BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Teacher</TableHead>
+                    <TableHead className="w-10"><Checkbox checked={selection.allSelected(allocations)} onCheckedChange={() => selection.toggleAll(allocations)} aria-label="Select all" /></TableHead><TableHead>Teacher</TableHead>
                     <TableHead>Class</TableHead>
                     <TableHead>Subject</TableHead>
                     <TableHead>Academic Year</TableHead>
@@ -191,7 +201,7 @@ const TeacherAllocations = () => {
                 </TableHeader>
                 <TableBody>
                   {allocations.map((a) => (
-                    <TableRow key={a._id}>
+                    <TableRow key={a._id}><TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(a)} onCheckedChange={() => selection.toggle(a)} aria-label="Select row" /></TableCell>
                       <TableCell className="font-medium">{a.teacherName}</TableCell>
                       <TableCell>
                         <Badge variant="secondary">{a.className}</Badge>
@@ -210,7 +220,7 @@ const TeacherAllocations = () => {
                     </TableRow>
                   ))}
                 </TableBody>
-              </Table>
+              </Table></>
             )}
           </CardContent>
         </Card>

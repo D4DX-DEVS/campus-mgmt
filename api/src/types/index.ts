@@ -2,6 +2,19 @@ import { Request } from 'express';
 
 export type UserRole = 'platform_admin' | 'org_admin' | 'branch_admin' | 'accountant' | 'teacher' | 'staff' | 'student' | 'parent';
 
+/** A single brand asset (logo/whiteLogo/seal) with optional preferred render size. */
+export interface IBrandAsset {
+  url?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface IBrandAssets {
+  logo?: IBrandAsset;
+  whiteLogo?: IBrandAsset;
+  seal?: IBrandAsset;
+}
+
 export interface IOrganization {
   _id: string;
   name: string;
@@ -24,6 +37,8 @@ export interface IUser {
   email: string;
   mobile: string;
   pin: string;
+  /** Plaintext PIN copy for admin reveal; never serialized via toJSON */
+  pinPlain?: string;
   name: string;
   role: UserRole;
   /** Dynamic role assignment — effective permissions resolve from the Role document */
@@ -57,6 +72,7 @@ export interface IBranch {
   status: 'active' | 'inactive';
   // Override fields (if set, override the org-level defaults)
   logo?: string;
+  brandAssets?: IBrandAssets;
   website?: string;
   taxId?: string;
   taxLabel?: string;

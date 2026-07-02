@@ -7,6 +7,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { DataTable } from '@/components/ui/data-table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { Plus, Edit, Trash2, Loader2, MapPin, Users, Car, Route, Info, AlertCircle, Check, Map as MapIcon, Clock } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -54,6 +57,17 @@ const TransportRoutes = () => {
   const createRouteMutation = useCreateTransportRoute();
   const updateRouteMutation = useUpdateTransportRoute();
   const deleteRouteMutation = useDeleteTransportRoute();
+  const selection = useRowSelection<any>((r: any) => r._id);
+  const handleBulkDelete = () => {
+    confirm(
+      { title: 'Delete Selected', description: `Delete ${selection.count} selected route(s)? This action cannot be undone.`, confirmText: 'Delete', variant: 'destructive' },
+      async () => {
+        for (const id of selection.selectedKeys) { await deleteRouteMutation.mutateAsync(id); }
+        selection.clear();
+      }
+    );
+  };
+
 
   const [formData, setFormData] = useState({
     routeName: '',
@@ -669,9 +683,11 @@ const TransportRoutes = () => {
           }}
         >
           <div className="overflow-x-auto">
+            <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b bg-muted/50">
+                  <th className="w-10 p-3"><Checkbox checked={selection.allSelected(routes)} onCheckedChange={() => selection.toggleAll(routes)} aria-label="Select all" /></th>
                   <th className="text-left p-3 font-semibold">Route Code</th>
                   <th className="text-left p-3 font-semibold">Route Name</th>
                   {isSuperAdmin && <th className="text-left p-3 font-semibold">Branch</th>}
@@ -683,6 +699,7 @@ const TransportRoutes = () => {
               <tbody>
                 {routes.map((route: any) => (
                   <tr key={route._id} className="border-b hover:bg-muted/30">
+                    <td className="w-10 p-3" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(route)} onCheckedChange={() => selection.toggle(route)} aria-label="Select row" /></td>
                     <td className="p-3">
                       <span className="font-mono text-sm font-semibold">{route.routeCode}</span>
                     </td>

@@ -1,6 +1,25 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import { Inter, Playfair_Display } from "next/font/google";
 import "./globals.css";
+// Self-hosted catalog fonts (FONT_CATALOG) — @font-face is lazy, so browsers
+// only download the families the resolved org theme actually uses.
+import "@fontsource/poppins/400.css";
+import "@fontsource/poppins/600.css";
+import "@fontsource/poppins/700.css";
+import "@fontsource/montserrat/400.css";
+import "@fontsource/montserrat/600.css";
+import "@fontsource/montserrat/700.css";
+import "@fontsource/nunito/400.css";
+import "@fontsource/nunito/600.css";
+import "@fontsource/nunito/700.css";
+import "@fontsource/cinzel/500.css";
+import "@fontsource/cinzel/700.css";
+import "@fontsource/merriweather/400.css";
+import "@fontsource/merriweather/700.css";
+import "@fontsource/lora/400.css";
+import "@fontsource/lora/600.css";
+import "@fontsource/great-vibes/400.css";
 import {
   SITE_URL,
   SITE_NAME,
@@ -81,14 +100,23 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { themeVars } = await getOrgContext();
+  const { themeVars, branding } = await getOrgContext();
+
+  // Font overrides go inline on <body> so they beat the next/font variable
+  // classes on <html> regardless of stylesheet order.
+  const bodyStyle: Record<string, string> = {};
+  if (themeVars["--font-display"]) bodyStyle["--font-display"] = themeVars["--font-display"];
+  if (themeVars["--font-sans"]) bodyStyle["--font-sans"] = themeVars["--font-sans"];
+
   return (
     <html lang="en" className={`${inter.variable} ${playfair.variable}`}>
       <head>
         {/* Per-organization theme tokens (override the globals.css defaults). */}
         <style dangerouslySetInnerHTML={{ __html: themeVarsToCss(themeVars) }} />
       </head>
-      <body>{children}</body>
+      <body data-template={branding.siteTemplate || "classic"} style={bodyStyle as CSSProperties}>
+        {children}
+      </body>
     </html>
   );
 }

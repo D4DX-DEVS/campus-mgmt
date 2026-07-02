@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { PageSkeleton } from '@/components/ui/page-skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,6 +9,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirmation } from '@/hooks/useConfirmation';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { useOrganizations, useCreateOrganization, useUpdateOrganization, useDeleteOrganization } from '@/hooks/useOrganizations';
 import { Plus, Search, Edit, Trash2, Building, Phone, Mail, Globe, Loader2, Settings2, Save, RefreshCw, Star, CheckCircle, AlertCircle, Clock, GitBranch, MapPin, Calendar, Palette, Copy, Link, CreditCard } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -430,6 +434,16 @@ const OrganizationManagement = () => {
   const createOrgMutation = useCreateOrganization();
   const updateOrgMutation = useUpdateOrganization();
   const deleteOrgMutation = useDeleteOrganization();
+  const selection = useRowSelection<any>((o: any) => o.id || o._id);
+  const handleBulkDelete = () => {
+    confirm(
+      { title: 'Delete Selected', description: `Delete ${selection.count} selected organization(s)? This action cannot be undone.`, confirmText: 'Delete', variant: 'destructive' },
+      async () => {
+        for (const id of selection.selectedKeys) { await deleteOrgMutation.mutateAsync(id); }
+        selection.clear();
+      }
+    );
+  };
 
   const organizations = orgsResponse?.data || [];
 
@@ -597,9 +611,7 @@ const OrganizationManagement = () => {
   if (isLoading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        </div>
+        <PageSkeleton />
       </AppLayout>
     );
   }
@@ -909,9 +921,11 @@ const OrganizationManagement = () => {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
+                  <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
                   <table className="w-full border-collapse">
                     <thead>
                       <tr className="border-b bg-muted/50">
+                        <th className="w-10 p-4"><Checkbox checked={selection.allSelected(filteredOrgs)} onCheckedChange={() => selection.toggleAll(filteredOrgs)} aria-label="Select all" /></th>
                         <th className="text-left p-4 font-semibold">Organization</th>
                         <th className="text-left p-4 font-semibold">Code</th>
                         <th className="text-left p-4 font-semibold">Login URL</th>
@@ -926,6 +940,7 @@ const OrganizationManagement = () => {
                     <tbody>
                       {filteredOrgs.map((org: any) => (
                         <tr key={org.id || org._id} className="border-b hover:bg-muted/50 transition-colors">
+                          <td className="w-10 p-4" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(org)} onCheckedChange={() => selection.toggle(org)} aria-label="Select row" /></td>
                           <td className="p-4 font-medium">{org.name}</td>
                           <td className="p-4">
                             <Badge variant="outline" className="font-mono">{org.code}</Badge>

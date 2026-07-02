@@ -8,6 +8,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import {
   Dialog,
   DialogContent,
@@ -17,7 +20,7 @@ import {
   DialogFooter,
   DialogClose,
 } from '@/components/ui/dialog';
-import { Loader2, Plus, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { Loader2, Plus, CheckCircle, XCircle, Clock, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -152,6 +155,12 @@ const LeaveRequests = () => {
 
   const formatDate = (dateStr: string) => new Date(dateStr).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
+  const selection = useRowSelection<any>((x: any) => x._id);
+  const handleBulkDelete = async () => {
+    for (const id of selection.selectedKeys) { await deleteMutation.mutateAsync(id); }
+    selection.clear();
+  };
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -278,10 +287,11 @@ const LeaveRequests = () => {
               {leaveRequests.length === 0 ? (
                 <div className="py-12 text-center text-muted-foreground">No leave requests found.</div>
               ) : (
-                <Table>
+                <><BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
+              <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>#</TableHead>
+                      <TableHead className="w-10"><Checkbox checked={selection.allSelected(leaveRequests)} onCheckedChange={() => selection.toggleAll(leaveRequests)} aria-label="Select all" /></TableHead><TableHead>#</TableHead>
                       <TableHead>Student</TableHead>
                       <TableHead>Class</TableHead>
                       <TableHead>From</TableHead>
@@ -293,7 +303,7 @@ const LeaveRequests = () => {
                   </TableHeader>
                   <TableBody>
                     {leaveRequests.map((lr: any, idx: number) => (
-                      <TableRow key={lr._id}>
+                      <TableRow key={lr._id}><TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(lr)} onCheckedChange={() => selection.toggle(lr)} aria-label="Select row" /></TableCell>
                         <TableCell>{idx + 1}</TableCell>
                         <TableCell className="font-medium">{lr.studentName}</TableCell>
                         <TableCell>{lr.className} {lr.section}</TableCell>
@@ -332,7 +342,7 @@ const LeaveRequests = () => {
                       </TableRow>
                     ))}
                   </TableBody>
-                </Table>
+                </Table></>
               )}
             </CardContent>
           </Card>

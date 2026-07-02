@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { PageSkeleton } from '@/components/ui/page-skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
@@ -8,6 +9,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DataTable } from '@/components/ui/data-table';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useBranches } from '@/hooks/useBranches';
 import { useOrganizations } from '@/hooks/useOrganizations';
@@ -31,6 +34,7 @@ const UserAccess = () => {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [membershipUser, setMembershipUser] = useState<User | null>(null);
   const [showPin, setShowPin] = useState(false);
+  const [revealedPins, setRevealedPins] = useState<Record<string, boolean>>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [filterValues, setFilterValues] = useState<any>({});
@@ -68,6 +72,23 @@ const UserAccess = () => {
   const rejectUserMutation = useRejectUser();
 
   const users = usersResponse?.data || [];
+  const selection = useRowSelection<any>((u) => u._id || u.id);
+  const handleBulkDelete = () => {
+    confirm(
+      {
+        title: 'Delete Users',
+        description: `Delete ${selection.count} selected user(s)? This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive'
+      },
+      async () => {
+        for (const id of selection.selectedKeys) {
+          await deleteUserMutation.mutateAsync(id);
+        }
+        selection.clear();
+      }
+    );
+  };
   const pagination = usersResponse?.pagination;
   const branches = branchesResponse?.data || [];
 
@@ -511,12 +532,7 @@ const UserAccess = () => {
   if (branchesLoading && (currentUser?.role === 'platform_admin' || currentUser?.role === 'org_admin')) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <div className="flex items-center gap-2">
-            <Loader2 className="w-6 h-6 animate-spin" />
-            <span>Loading branches...</span>
-          </div>
-        </div>
+        <PageSkeleton />
       </AppLayout>
     );
   }
@@ -868,10 +884,32 @@ const UserAccess = () => {
           }}
         >
           <div className="grid gap-4">
+            {users.length > 0 && (
+              <div className="flex items-center gap-2 px-1">
+                <Checkbox
+                  checked={selection.allSelected(users)}
+                  onCheckedChange={() => selection.toggleAll(users)}
+                  aria-label="Select all users"
+                />
+                <span className="text-sm text-muted-foreground">Select all</span>
+              </div>
+            )}
+            <BulkActionBar count={selection.count} onClear={selection.clear}>
+              <Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}>
+                <Trash2 className="h-3.5 w-3.5" /> Delete
+              </Button>
+            </BulkActionBar>
             {users.map(user => (
               <Card key={user._id || user.id}>
                 <CardContent className="p-4 sm:p-5">
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <Checkbox
+                        className="mt-1"
+                        checked={selection.isSelected(user)}
+                        onCheckedChange={() => selection.toggle(user)}
+                        aria-label="Select user"
+                      />
                     <div className="min-w-0 flex-1 space-y-4">
                       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
                         <div className="min-w-0">
@@ -903,11 +941,31 @@ const UserAccess = () => {
                         </div>
                         <div className="rounded-md border bg-muted/30 px-3 py-2">
                           <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Mobile</div>
-                          <div className="mt-1 font-medium">{user.mobile || 'Not provided'}</div>
+                          <div className="mt-1 font-medium">{(user as any).staffId?.phone || user.mobile || 'Not provided'}</div>
                         </div>
                         <div className="rounded-md border bg-muted/30 px-3 py-2">
                           <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">PIN</div>
-                          <div className="mt-1 font-medium">••••</div>
+                          <div className="mt-1 flex items-center gap-2">
+                            <span className="font-medium tracking-widest">
+                              {revealedPins[user._id || user.id]
+                                ? ((user as any).pinPlain || 'Reset to view')
+                                : '••••'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRevealedPins((prev) => ({
+                                  ...prev,
+                                  [user._id || user.id]: !prev[user._id || user.id],
+                                }))
+                              }
+                              className="text-muted-foreground hover:text-foreground transition-colors"
+                              title={revealedPins[user._id || user.id] ? 'Hide PIN' : 'Show PIN'}
+                              aria-label={revealedPins[user._id || user.id] ? 'Hide PIN' : 'Show PIN'}
+                            >
+                              {revealedPins[user._id || user.id] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                            </button>
+                          </div>
                         </div>
                         <div className="rounded-md border bg-muted/30 px-3 py-2">
                           <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Last Login</div>
@@ -939,6 +997,7 @@ const UserAccess = () => {
                           </span>
                         </div>
                       </div>
+                    </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 lg:w-auto lg:flex-col lg:items-stretch">

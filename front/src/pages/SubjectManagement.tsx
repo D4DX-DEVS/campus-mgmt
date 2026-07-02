@@ -6,6 +6,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { DataTable } from '@/components/ui/data-table';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Plus, Pencil, Trash2, BookOpen } from 'lucide-react';
@@ -135,6 +137,18 @@ const SubjectManagement = () => {
     );
   };
 
+  const selection = useRowSelection<any>((x: any) => x._id);
+  const handleBulkDelete = () => {
+    confirm(
+      { title: 'Delete Selected', description: `Delete ${selection.count} selected subject(s)? This action cannot be undone.`, confirmText: 'Delete', variant: 'destructive' },
+      async () => {
+        for (const id of selection.selectedKeys) { await subjectApi.delete(id); }
+        loadSubjects();
+        selection.clear();
+      }
+    );
+  };
+
   const getClassNames = (classIds: string[]) => {
     if (!classIds?.length) return 'All';
     return classIds.map(id => classes.find(c => c._id === id)?.name).filter(Boolean).join(', ') || '-';
@@ -200,9 +214,11 @@ const SubjectManagement = () => {
           }}
         >
           <div className="overflow-x-auto">
+            <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b bg-muted/50">
+                  <th className="w-10 p-3"><Checkbox checked={selection.allSelected(paginatedSubjects)} onCheckedChange={() => selection.toggleAll(paginatedSubjects)} aria-label="Select all" /></th>
                   <th className="text-left p-3 font-semibold">#</th>
                   <th className="text-left p-3 font-semibold">Code</th>
                   <th className="text-left p-3 font-semibold">Name</th>
@@ -217,6 +233,7 @@ const SubjectManagement = () => {
               <tbody>
                 {paginatedSubjects.map((s, i) => (
                   <tr key={s._id} className="border-b hover:bg-muted/30">
+                    <td className="w-10 p-3" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(s)} onCheckedChange={() => selection.toggle(s)} aria-label="Select row" /></td>
                     <td className="p-3">{(currentPage - 1) * itemsPerPage + i + 1}</td>
                     <td className="p-3 font-mono">{s.code}</td>
                     <td className="p-3 font-medium">{s.name}</td>

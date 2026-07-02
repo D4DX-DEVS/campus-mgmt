@@ -7,6 +7,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { Plus, Search, Edit, Trash2, GraduationCap, Loader2, AlertCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -72,6 +75,17 @@ const Classes = () => {
   const createClassMutation = useCreateClass();
   const updateClassMutation = useUpdateClass();
   const deleteClassMutation = useDeleteClass();
+  const selection = useRowSelection<any>((c: any) => c._id);
+  const handleBulkDelete = () => {
+    confirm(
+      { title: 'Delete Selected', description: `Delete ${selection.count} selected class(es)? This action cannot be undone.`, confirmText: 'Delete', variant: 'destructive' },
+      async () => {
+        for (const id of selection.selectedKeys) { await deleteClassMutation.mutateAsync(id); }
+        selection.clear();
+      }
+    );
+  };
+
 
 
   const resetForm = () => {
@@ -385,10 +399,12 @@ const Classes = () => {
                 ) : (
                   <>
                     <div className="overflow-x-auto">
+            <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
                       <table className="w-full border-collapse">
                         <thead>
                           <tr className="border-b bg-muted/50">
-                            <th className="text-left p-3 font-semibold">Class Name</th>
+                            <th className="w-10 p-3"><Checkbox checked={selection.allSelected(classes)} onCheckedChange={() => selection.toggleAll(classes)} aria-label="Select all" /></th>
+                  <th className="text-left p-3 font-semibold">Class Name</th>
                             <th className="text-left p-3 font-semibold">Academic Year</th>
                             <th className="text-left p-3 font-semibold">Branch</th>
                             <th className="text-left p-3 font-semibold">Status</th>
@@ -399,6 +415,7 @@ const Classes = () => {
                         <tbody>
                           {classes.map(classItem => (
                             <tr key={classItem._id} className="border-b hover:bg-muted/30">
+                    <td className="w-10 p-3" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(classItem)} onCheckedChange={() => selection.toggle(classItem)} aria-label="Select row" /></td>
                               <td className="p-3">
                                 <span className="font-semibold">{classItem.name}</span>
                               </td>

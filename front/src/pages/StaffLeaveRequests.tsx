@@ -8,6 +8,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import {
   Dialog,
   DialogContent,
@@ -170,6 +173,12 @@ const StaffLeaveRequests = () => {
     return Math.max(1, Math.ceil(diff / (1000 * 60 * 60 * 24)) + 1);
   };
 
+  const selection = useRowSelection<any>((x: any) => x._id);
+  const handleBulkDelete = async () => {
+    for (const id of selection.selectedKeys) { await deleteMutation.mutateAsync(id); }
+    selection.clear();
+  };
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -208,10 +217,11 @@ const StaffLeaveRequests = () => {
             ) : requests.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">No leave requests found</div>
             ) : (
+              <><BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    {isAdmin && <TableHead>Staff Name</TableHead>}
+                    <TableHead className="w-10"><Checkbox checked={selection.allSelected(requests)} onCheckedChange={() => selection.toggleAll(requests)} aria-label="Select all" /></TableHead>{isAdmin && <TableHead>Staff Name</TableHead>}
                     {isAdmin && <TableHead>Role</TableHead>}
                     <TableHead>Type</TableHead>
                     <TableHead>From</TableHead>
@@ -224,7 +234,7 @@ const StaffLeaveRequests = () => {
                 </TableHeader>
                 <TableBody>
                   {requests.map((req) => (
-                    <TableRow key={req._id}>
+                    <TableRow key={req._id}><TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(req)} onCheckedChange={() => selection.toggle(req)} aria-label="Select row" /></TableCell>
                       {isAdmin && <TableCell className="font-medium">{req.userName}</TableCell>}
                       {isAdmin && <TableCell><Badge variant="secondary">{req.role}</Badge></TableCell>}
                       <TableCell>{leaveTypeLabel[req.leaveType] || req.leaveType}</TableCell>
@@ -269,7 +279,7 @@ const StaffLeaveRequests = () => {
                     </TableRow>
                   ))}
                 </TableBody>
-              </Table>
+              </Table></>
             )}
           </CardContent>
         </Card>

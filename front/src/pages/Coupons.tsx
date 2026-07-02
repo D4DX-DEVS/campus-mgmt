@@ -11,6 +11,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useConfirmation } from '@/hooks/useConfirmation';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { useToast } from '@/hooks/use-toast';
 import { couponService, Coupon, CouponFormData } from '@/services/couponService';
 import { Plus, Edit, Trash2, Loader2, TicketPercent, BadgePercent, CheckCircle2, Ban } from 'lucide-react';
@@ -37,6 +40,16 @@ const Coupons = () => {
     queryFn: () => couponService.getAll(),
   });
   const coupons = response?.data || [];
+  const selection = useRowSelection<any>((c: any) => c._id);
+  const handleBulkDelete = () => {
+    confirm(
+      { title: 'Delete Selected', description: `Delete ${selection.count} selected coupon(s)? This action cannot be undone.`, confirmText: 'Delete', variant: 'destructive' },
+      async () => {
+        for (const id of selection.selectedKeys) { await deleteMutation.mutateAsync(id); }
+        selection.clear();
+      }
+    );
+  };
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['coupons'] });
 
@@ -363,10 +376,12 @@ const Coupons = () => {
               </div>
             ) : (
               <div className="overflow-x-auto">
+                  <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
                 <table className="w-full border-collapse">
                   <thead>
                     <tr className="border-b bg-muted/50">
-                      <th className="text-left p-4 text-sm font-medium text-muted-foreground">Code</th>
+                      <th className="w-10 p-4"><Checkbox checked={selection.allSelected(coupons)} onCheckedChange={() => selection.toggleAll(coupons)} aria-label="Select all" /></th>
+                        <th className="text-left p-4 text-sm font-medium text-muted-foreground">Code</th>
                       <th className="text-left p-4 text-sm font-medium text-muted-foreground">Discount</th>
                       <th className="text-left p-4 text-sm font-medium text-muted-foreground">Validity</th>
                       <th className="text-left p-4 text-sm font-medium text-muted-foreground">Usage</th>
@@ -377,6 +392,7 @@ const Coupons = () => {
                   <tbody>
                     {coupons.map((coupon) => (
                       <tr key={coupon._id} className="border-b hover:bg-muted/50 transition-colors">
+                          <td className="w-10 p-4" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(coupon)} onCheckedChange={() => selection.toggle(coupon)} aria-label="Select row" /></td>
                         <td className="p-4">
                           <div className="font-mono font-semibold">{coupon.code}</div>
                           {coupon.description && (

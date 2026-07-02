@@ -8,6 +8,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import {
   Dialog,
   DialogContent,
@@ -109,6 +112,12 @@ const HomeworkManagement = () => {
 
   const isOverdue = (dueDate: string) => new Date(dueDate) < new Date();
 
+  const selection = useRowSelection<any>((x: any) => x._id);
+  const handleBulkDelete = async () => {
+    for (const id of selection.selectedKeys) { await deleteMutation.mutateAsync(id); }
+    selection.clear();
+  };
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -141,10 +150,11 @@ const HomeworkManagement = () => {
             ) : items.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">No homework assigned yet</div>
             ) : (
+              <><BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Date</TableHead>
+                    <TableHead className="w-10"><Checkbox checked={selection.allSelected(items)} onCheckedChange={() => selection.toggleAll(items)} aria-label="Select all" /></TableHead><TableHead>Date</TableHead>
                     <TableHead>Class</TableHead>
                     <TableHead>Subject</TableHead>
                     <TableHead>Title</TableHead>
@@ -155,7 +165,7 @@ const HomeworkManagement = () => {
                 </TableHeader>
                 <TableBody>
                   {items.map((hw) => (
-                    <TableRow key={hw._id}>
+                    <TableRow key={hw._id}><TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(hw)} onCheckedChange={() => selection.toggle(hw)} aria-label="Select row" /></TableCell>
                       <TableCell>{formatDate(hw.date)}</TableCell>
                       <TableCell><Badge variant="secondary">{hw.className}</Badge></TableCell>
                       <TableCell>{hw.subjectName}</TableCell>
@@ -184,7 +194,7 @@ const HomeworkManagement = () => {
                     </TableRow>
                   ))}
                 </TableBody>
-              </Table>
+              </Table></>
             )}
           </CardContent>
         </Card>

@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { studentService, StudentQueryParams, CreateStudentData } from '@/services/studentService';
+import { studentService, StudentQueryParams, CreateStudentData, BulkImportStudentRow } from '@/services/studentService';
 import { useToast } from '@/hooks/use-toast';
 
 // Query keys
@@ -86,6 +86,29 @@ export const useUpdateStudent = () => {
       
       toast({
         title: 'Error',
+        description: errorMessage,
+        variant: 'destructive',
+      });
+    },
+  });
+};
+
+// Bulk import students mutation
+export const useBulkImportStudents = () => {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: (students: BulkImportStudentRow[]) => studentService.bulkImportStudents(students),
+    onSuccess: (response) => {
+      if (response.data && response.data.created > 0) {
+        queryClient.invalidateQueries({ queryKey: studentKeys.all });
+      }
+    },
+    onError: (error: any) => {
+      const errorMessage = error.response?.data?.message || 'Something went wrong during bulk import. Please try again.';
+      toast({
+        title: 'Import Failed',
         description: errorMessage,
         variant: 'destructive',
       });

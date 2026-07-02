@@ -2,7 +2,12 @@ export { connectToDatabase } from './db';
 export * from './types';
 
 export { Organization } from './models/Organization';
-export type { ISharedOrganization } from './models/Organization';
+export type {
+  ISharedOrganization,
+  ISharedBrandAsset,
+  ISharedBrandAssets,
+  ISharedCustomPreset,
+} from './models/Organization';
 
 export { WebsiteContent } from './models/WebsiteContent';
 export type { ISharedWebsiteContent } from './models/WebsiteContent';

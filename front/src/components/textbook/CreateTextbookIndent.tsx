@@ -46,6 +46,7 @@ interface SelectedTextbook {
 export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookIndentProps) => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'platform_admin' || user?.role === 'org_admin';
+  const { formatCurrency } = useCurrency();
 
   // Filters for student selection
   const [filterBranchId, setFilterBranchId] = useState('');

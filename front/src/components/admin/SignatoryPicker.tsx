@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { type StaffDTO, listStaffAction } from "@/lib/actions";
+import { useMemo } from "react";
+import { type StaffDTO } from "@/lib/actions";
+import { useSignatories } from "@/hooks/useMakerData";
 
 /**
- * Reusable "pick a saved signatory" dropdown. Loads the central staff list and
+ * Reusable "pick a saved signatory" dropdown. The signatory list is cached
+ * via react-query so navigating between maker tools doesn't refetch, and
  * calls onPick with the chosen entry (name + designation + signature) so the
  * host tool can fill its signature fields. Optionally filtered by category.
  */
@@ -15,20 +17,7 @@ export default function SignatoryPicker({
   category?: string;
   onPick: (staff: StaffDTO) => void;
 }) {
-  const [staff, setStaff] = useState<StaffDTO[]>([]);
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    let on = true;
-    listStaffAction().then((rows) => {
-      if (!on) return;
-      setStaff(rows);
-      setLoaded(true);
-    });
-    return () => {
-      on = false;
-    };
-  }, []);
+  const { data: staff = [], isSuccess: loaded } = useSignatories();
 
   const items = useMemo(
     () => (category ? staff.filter((s) => s.category === category) : staff),

@@ -2,17 +2,26 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { toPng } from "html-to-image";
 import * as XLSX from "xlsx";
-import {
-  listStaffAction,
-  saveStaffAction,
-  deleteStaffAction,
-  uploadMakerImage,
-  type StudentDTO,
-} from "@/lib/actions";
 import StudentPicker from "@/components/admin/StudentPicker";
-import { getMakerBranding, brandSlug } from "@/lib/makerBranding";
+import SignatoryPicker from "@/components/admin/SignatoryPicker";
+import type { StudentDTO, StaffDTO } from "@/lib/actions";
+import { brandSlug } from "@/lib/makerBranding";
+import { useMakerBranding } from "@/hooks/useBrandAssets";
+import { useToast } from "@/hooks/use-toast";
+import { useSubjects, useAcademicClasses } from "@/hooks/useAcademics";
+import {
+  resolveMakerTheme,
+  makerThemeCssVars,
+  type MakerThemeParams,
+  type ResolvedMakerTheme,
+} from "@/lib/makerTheme";
+import { MakerShell, MakerSection, MakerPrimaryButton, makerInputCls } from "./shared/MakerShell";
+import { MakerCanvas, useMakerExport } from "./shared/MakerCanvas";
+import { DesignPicker } from "./shared/DesignPicker";
+import { ThemeControls } from "./shared/ThemeControls";
+import { BrandAssetPanel, type BrandOverrides } from "./shared/BrandAssetPanel";
+import { exportZip, type BulkProgress } from "./shared/bulkExport";
 
 /**
  * Progress Report card maker (admin only).
@@ -20,11 +29,14 @@ import { getMakerBranding, brandSlug } from "@/lib/makerBranding";
  * Pick a grade (A+ … D) for each subject and the card shows the grade +
  * an automatic remark. Only the subjects that have a grade appear on the
  * card. Pick the exam (Monthly / First–Third Term / Annual), add the
- * student's details and an optional photo, then download a high-res PNG.
- * A class-teacher signature is rendered in a handwriting font.
+ * student's details and an optional photo, choose a design, tune the theme
+ * (colours, fonts, logo), then download a high-res PNG. A class-teacher /
+ * principal signature is rendered in a handwriting font when no signature
+ * image is supplied.
  *
  * Bulk mode: upload an Excel sheet (Name, Class, Roll + one grade column
- * per subject) and a card is generated and downloaded for every student.
+ * per subject) and every row is rendered and delivered as a single ZIP
+ * download.
  */
 
 /* ------------------------------- Grades -------------------------------- */
@@ -70,21 +82,17 @@ const EXAM_TYPES: { id: ExamId; label: string; ml: string }[] = [
 
 /* ------------------------------ Designs -------------------------------- */
 
-type DesignId = 1 | 2;
+type DesignId = 1 | 2 | 3;
 
 const DESIGNS: { id: DesignId; name: string; hint: string }[] = [
   { id: 1, name: "Classic Maroon", hint: "Maroon header, ruled table" },
   { id: 2, name: "Elegant Gold", hint: "Framed cream, gold accents" },
+  { id: 3, name: "Modern Minimal", hint: "Clean white, left-aligned header" },
 ];
 
-const REPORT_BG: Record<DesignId, string> = { 1: "#FFFFFF", 2: "#F4EEE3" };
+const REPORT_BG: Record<DesignId, string> = { 1: "#FFFFFF", 2: "#F4EEE3", 3: "#FFFFFF" };
 
-const WHITE_LOGO = getMakerBranding().whiteLogo;
-const DARK_LOGO = getMakerBranding().logo;
-const SCHOOL = getMakerBranding().schoolName;
-const TAGLINE = getMakerBranding().tagline;
-const DOMAIN = getMakerBranding().website;
-
+// Used only when the organization has no subjects configured yet.
 const DEFAULT_SUBJECTS = [
   "English",
   "Malayalam",
@@ -100,13 +108,19 @@ const DEFAULT_SUBJECTS = [
   "Hifd",
 ];
 
-type StaffPreset = { id: string; name: string; signature: string | null };
-
+// Used only when the organization has no classes configured yet.
 const CLASS_OPTIONS = [
   "LKG", "UKG", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12",
 ];
 
 /* ------------------------------ Data types ----------------------------- */
+
+type ReportBranding = {
+  school: string;
+  website: string;
+  logo?: string;
+  whiteLogo?: string;
+};
 
 type Subject = { name: string; grade: string };
 
@@ -124,6 +138,7 @@ type ReportData = {
   principal: string;
   principalSig: string | null;
   date: string;
+  branding: ReportBranding;
 };
 
 type GradedRow = { name: string; grade: string; remark: string; tier: number };
@@ -165,7 +180,8 @@ function ExamLabel({ exam }: { exam: ExamId }) {
 function ReportCard({ data }: { data: ReportData }) {
   const rows = gradedRows(data.subjects);
   const overall = overallGrade(data.subjects);
-  const logo = data.design === 1 ? WHITE_LOGO : DARK_LOGO;
+  const b = data.branding;
+  const logo = data.design === 1 ? b.whiteLogo || b.logo : b.logo || b.whiteLogo;
 
   return (
     <div className={`zreport zr${data.design}`}>
@@ -173,8 +189,7 @@ function ReportCard({ data }: { data: ReportData }) {
       <div className="frame2" />
 
       <div className="head">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo} alt={SCHOOL} />
+        {logo && <img src={logo} alt={b.school} />}
         <div className="rtitle">PROGRESS REPORT CARD</div>
         <div className="rsub">
           <ExamLabel exam={data.exam} />
@@ -187,7 +202,6 @@ function ReportCard({ data }: { data: ReportData }) {
         <div className="student">
           <div className="photo">
             {data.photo ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <img src={data.photo} alt={data.studentName || "Student"} />
             ) : (
               <span className="ph">PHOTO</span>
@@ -259,7 +273,6 @@ function ReportCard({ data }: { data: ReportData }) {
           <div className="sign">
             <div className="sline">
               {data.teacherSig ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img src={data.teacherSig} alt="Signature" className="simg" />
               ) : data.teacher ? (
                 <span className="hand">{data.teacher}</span>
@@ -271,7 +284,6 @@ function ReportCard({ data }: { data: ReportData }) {
           <div className="sign">
             <div className="sline">
               {data.principalSig ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img src={data.principalSig} alt="Signature" className="simg" />
               ) : data.principal ? (
                 <span className="hand">{data.principal}</span>
@@ -285,7 +297,7 @@ function ReportCard({ data }: { data: ReportData }) {
 
       <div className="foot">
         <span>{data.date ? `Date: ${data.date}` : ""}</span>
-        <span className="dom">{DOMAIN}</span>
+        <span className="dom">{b.website}</span>
       </div>
     </div>
   );
@@ -293,23 +305,35 @@ function ReportCard({ data }: { data: ReportData }) {
 
 /* --------------------------------- CSS --------------------------------- */
 
-const REPORT_CSS = `
+/**
+ * Design stylesheet, parameterized by the resolved theme. The base rule set
+ * already exposes local CSS custom properties (--maroon, --gold, --ink…), so
+ * migrating to the shared theme is just feeding the resolved brand colours
+ * into those properties instead of the old fixed Zenithia hex values.
+ */
+function progressCss(t: ResolvedMakerTheme): string {
+  const BRAND = t.brand;
+  const BRAND700 = t.brand700;
+  const ACCENT = t.accent;
+  const INK = t.ink;
+
+  return `
 .zreport, .zreport *{ margin:0; padding:0; box-sizing:border-box; }
 .zreport{
-  --maroon:#7A1F35; --maroon-deep:#3f0f1d; --maroon-glow:#9c3550;
-  --gold:#E7CFA1; --gold-deep:#B9924E; --gold-lite:#FBEFD2;
-  --ink:#181819; --white:#F7F5F2; --cream:#F4EEE3;
+  --maroon:${BRAND}; --maroon-deep:${BRAND700}; --maroon-glow:${BRAND700};
+  --gold:${ACCENT}; --gold-deep:${ACCENT}; --gold-lite:${ACCENT};
+  --ink:${INK}; --white:#F7F5F2; --cream:#F4EEE3;
   --t5:#1f7a4d; --t4:#2f6f9e; --t3:#b07d1e; --t2:#b5532a; --t1:#9a2330;
   width:800px; height:1120px; position:relative; overflow:hidden;
-  font-family:var(--font-noto-sans-ml),'Noto Sans Malayalam',var(--font-inter),'Inter',sans-serif;
+  font-family:var(--font-noto-sans-ml),'Noto Sans Malayalam',var(--mk-body-font, var(--font-inter)),'Inter',sans-serif;
   color:var(--ink);
 }
 .zreport img{ display:block; }
-.zreport .hand{ font-family:var(--font-signature),'Great Vibes',cursive; font-size:38px; line-height:1; color:var(--maroon); }
+.zreport .hand{ font-family:var(--mk-script-font, var(--font-signature)),'Great Vibes',cursive; font-size:38px; line-height:1; color:var(--maroon); }
 
 /* header */
 .zreport .head{ display:flex; flex-direction:column; align-items:center; gap:8px; }
-.zreport .rtitle{ font-family:var(--font-cinzel),'Cinzel',serif; letter-spacing:.18em; font-weight:800; }
+.zreport .rtitle{ font-family:var(--mk-heading-font, var(--font-cinzel)),'Cinzel',serif; letter-spacing:.18em; font-weight:800; }
 .zreport .rsub{ font-size:16px; }
 
 /* student strip */
@@ -356,14 +380,14 @@ const REPORT_CSS = `
 
 /* footer */
 .zreport .foot{ display:flex; align-items:center; justify-content:space-between; font-size:13px; }
-.zreport .foot .dom{ font-family:var(--font-inter),'Inter',sans-serif; letter-spacing:.06em; }
+.zreport .foot .dom{ font-family:var(--mk-body-font, var(--font-inter)),'Inter',sans-serif; letter-spacing:.06em; }
 
 /* ===== Design 1 — Classic Maroon ===== */
-.zr1{ background:#fff; }
+.zr1{ background:var(--mk-bg, #ffffff); }
 .zr1 .frame1, .zr1 .frame2{ display:none; }
 .zr1 .head{ background:linear-gradient(135deg,var(--maroon),var(--maroon-deep));
   padding:34px 40px 26px; color:var(--gold-lite); position:relative; }
-.zr1 .head img{ height:70px; }
+.zr1 .head img{ height:var(--mk-logo-size, 70px); }
 .zr1 .head::after{ content:''; position:absolute; left:0; right:0; bottom:0; height:5px;
   background:linear-gradient(90deg,var(--gold-deep),var(--gold-lite),var(--gold-deep)); }
 .zr1 .head .rtitle{ font-size:30px; color:#fff; }
@@ -378,11 +402,11 @@ const REPORT_CSS = `
 .zr1 .foot{ color:var(--ink); opacity:.65; padding-top:4px; }
 
 /* ===== Design 2 — Elegant Gold ===== */
-.zr2{ background:var(--cream); }
+.zr2{ background:var(--mk-bg, #F4EEE3); }
 .zr2 .frame1{ position:absolute; inset:22px; border:3px solid var(--maroon); }
 .zr2 .frame2{ position:absolute; inset:30px; border:1px solid var(--gold-deep); }
 .zr2 .head{ position:absolute; top:50px; left:60px; right:60px; gap:4px; }
-.zr2 .head img{ height:84px; width:auto; margin-bottom:6px; }
+.zr2 .head img{ height:var(--mk-logo-size, 84px); width:auto; margin-bottom:6px; }
 .zr2 .head .rtitle{ font-size:27px; color:var(--maroon); margin-top:8px; padding-bottom:10px; }
 .zr2 .head .rtitle{ position:relative; }
 .zr2 .head .rtitle::after{ content:''; position:absolute; left:50%; bottom:0; transform:translateX(-50%);
@@ -396,7 +420,26 @@ const REPORT_CSS = `
 .zr2 .rtable tbody td{ border-bottom:1px solid #e3d4b8; }
 .zr2 .overall{ border:1.5px solid var(--gold-deep); border-radius:8px; padding:14px 20px; background:#fff; }
 .zr2 .foot{ color:var(--maroon); opacity:.8; }
+
+/* ===== Design 3 — Modern Minimal ===== */
+.zr3{ background:var(--mk-bg, #ffffff); }
+.zr3 .frame1, .zr3 .frame2{ display:none; }
+.zr3 .head{ align-items:flex-start; text-align:left; padding:36px 44px 20px; position:relative; gap:6px; }
+.zr3 .head img{ height:var(--mk-logo-size, 56px); }
+.zr3 .head::after{ content:''; position:absolute; left:44px; right:44px; bottom:0; height:3px; background:var(--maroon); }
+.zr3 .head .rtitle{ font-size:26px; letter-spacing:.14em; color:var(--maroon); }
+.zr3 .head .rsub{ color:var(--ink); opacity:.6; }
+.zr3 .body{ position:absolute; top:190px; left:0; right:0; bottom:0; padding:26px 44px 26px;
+  display:flex; flex-direction:column; gap:22px; }
+.zr3 .photo{ border:1.5px solid var(--gold-deep); border-radius:6px; background:#fafafa; }
+.zr3 .sinfo .val.name{ color:var(--maroon); }
+.zr3 .rtable thead tr{ border-bottom:2px solid var(--maroon); }
+.zr3 .rtable tbody tr:nth-child(even){ background:#fafafa; }
+.zr3 .rtable tbody td{ border-bottom:1px solid #ececec; }
+.zr3 .overall{ border-left:4px solid var(--maroon); background:#fafafa; border-radius:6px; padding:12px 18px; }
+.zr3 .foot{ color:var(--ink); opacity:.55; }
 `;
+}
 
 /* ------------------------------ Component ------------------------------ */
 
@@ -419,29 +462,21 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
-function dataUrlToBlob(dataUrl: string): Blob {
-  const [head, b64] = dataUrl.split(",");
-  const mime = head.match(/:(.*?);/)?.[1] || "image/png";
-  const bin = atob(b64);
-  const arr = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return new Blob([arr], { type: mime });
-}
-
-// Make sure a signature is a persistent URL. Freshly uploaded signatures are
-// data URLs (from FileReader); upload them to /api/upload (server storage) and
-// return the resulting /media URL. Already-stored URLs are returned as-is.
-async function ensureSignatureUrl(sig: string | null): Promise<string | null> {
-  if (!sig) return null;
-  if (!sig.startsWith("data:")) return sig;
-  return uploadMakerImage(dataUrlToBlob(sig), "signature.png");
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Let React paint the flushSync'ed state before capturing. */
+const nextPaint = () =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
 type BulkStudent = { name: string; klass: string; roll: string; grades: Record<string, string> };
 
+const W = 800;
+const H = 1120;
+
 export default function ProgressReportMaker() {
+  const { toast } = useToast();
+  const branding = useMakerBranding();
+  const { data: apiSubjects } = useSubjects();
+  const { data: apiClasses } = useAcademicClasses();
+
   const [design, setDesign] = useState<DesignId>(1);
   const [exam, setExam] = useState<ExamId>("term1");
   const [year, setYear] = useState("2025-26");
@@ -461,53 +496,59 @@ export default function ProgressReportMaker() {
   const [principalSig, setPrincipalSig] = useState<string | null>(null);
   const [date, setDate] = useState("");
 
-  const [teacherPresets, setTeacherPresets] = useState<StaffPreset[]>([]);
-  const [principalPresets, setPrincipalPresets] = useState<StaffPreset[]>([]);
-  const [selectedTeacherId, setSelectedTeacherId] = useState("");
-  const [selectedPrincipalId, setSelectedPrincipalId] = useState("");
+  const [themeParams, setThemeParams] = useState<MakerThemeParams>({});
+  const [brandOverrides, setBrandOverrides] = useState<BrandOverrides>({});
 
   const [bulk, setBulk] = useState<BulkStudent[]>([]);
   const [bulkMsg, setBulkMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<string | null>(null);
+  const [progress, setProgress] = useState<BulkProgress | null>(null);
 
   const reportRef = useRef<HTMLDivElement>(null);
-  const scalerRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.5);
 
-  const W = 800;
-  const H = 1120;
-
+  // Adopt the org's own subjects (deduplicated) as the default subject rows,
+  // the first time they load. Falls back to DEFAULT_SUBJECTS (already the
+  // initial state) when the org has none configured. Guarded so a manual
+  // edit or an Excel upload is never overwritten by a late-arriving fetch.
+  const subjectsAppliedRef = useRef(false);
   useEffect(() => {
-    const el = scalerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      const w = el.clientWidth;
-      const s = Math.min(w / W, 1);
-      setScale(s);
-      el.style.height = `${H * s}px`;
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+    if (subjectsAppliedRef.current || !apiSubjects) return;
+    subjectsAppliedRef.current = true;
+    const names = Array.from(new Set(apiSubjects.map((s) => s.name.trim()).filter(Boolean)));
+    if (names.length) setSubjects(names.map((name) => ({ name, grade: "" })));
+  }, [apiSubjects]);
 
-  const refreshStaff = useCallback(async () => {
-    try {
-      const all = await listStaffAction();
-      setTeacherPresets(
-        all.filter((s) => s.category === "teacher").map((s) => ({ id: s.id, name: s.name, signature: s.signature })),
-      );
-      setPrincipalPresets(
-        all.filter((s) => s.category === "principal").map((s) => ({ id: s.id, name: s.name, signature: s.signature })),
-      );
-    } catch {
-      /* ignore */
-    }
-  }, []);
+  const classOptions = useMemo(() => {
+    const names = (apiClasses ?? []).map((c) => c.name).filter(Boolean);
+    return names.length ? names : CLASS_OPTIONS;
+  }, [apiClasses]);
 
-  useEffect(() => {
-    refreshStaff();
-  }, [refreshStaff]);
+  const theme = useMemo(
+    () => resolveMakerTheme(themeParams, branding.primaryColor),
+    [themeParams, branding.primaryColor],
+  );
+  const bg = theme.bg ?? REPORT_BG[design];
+  const css = useMemo(() => progressCss(theme), [theme]);
+  const themeVars = useMemo(() => makerThemeCssVars(theme), [theme]);
+
+  const cardBranding: ReportBranding = useMemo(
+    () => ({
+      school: branding.schoolName,
+      website: branding.website,
+      logo: brandOverrides.logo?.url ?? branding.logo.url,
+      whiteLogo: brandOverrides.whiteLogo?.url ?? branding.whiteLogo.url,
+    }),
+    [branding, brandOverrides],
+  );
+
+  // Logo size flows through a CSS var so the design CSS stays static.
+  const sizeVars = useMemo(() => {
+    const v: Record<string, string> = {};
+    const logoH = brandOverrides.logo?.height ?? branding.logo.height;
+    if (logoH) v["--mk-logo-size"] = `${logoH}px`;
+    return { ...themeVars, ...v };
+  }, [themeVars, branding, brandOverrides]);
+
+  const { capturePng, downloadPng, busy, setBusy } = useMakerExport(reportRef, { pixelRatio: 3 });
 
   const data: ReportData = useMemo(
     () => ({
@@ -524,8 +565,9 @@ export default function ProgressReportMaker() {
       principal,
       principalSig,
       date,
+      branding: cardBranding,
     }),
-    [design, exam, year, studentName, klass, roll, photo, subjects, teacher, teacherSig, principal, principalSig, date],
+    [design, exam, year, studentName, klass, roll, photo, subjects, teacher, teacherSig, principal, principalSig, date, cardBranding],
   );
 
   /* subject helpers */
@@ -560,107 +602,29 @@ export default function ProgressReportMaker() {
     setPhoto(s.photoUrl);
   };
 
-  /* Teacher / principal presets (saved with their signature) */
-  const applyStaff = (role: "teacher" | "principal", id: string) => {
-    if (role === "teacher") setSelectedTeacherId(id);
-    else setSelectedPrincipalId(id);
-    if (!id) return;
-    const list = role === "teacher" ? teacherPresets : principalPresets;
-    const p = list.find((x) => x.id === id);
-    if (!p) return;
-    if (role === "teacher") {
-      setTeacher(p.name);
-      setTeacherSig(p.signature);
-    } else {
-      setPrincipal(p.name);
-      setPrincipalSig(p.signature);
-    }
-  };
+  const fillFromTeacher = useCallback((s: StaffDTO) => {
+    setTeacher(s.name);
+    setTeacherSig(s.signature);
+  }, []);
 
-  const saveStaff = async (role: "teacher" | "principal") => {
-    const name = (role === "teacher" ? teacher : principal).trim();
-    if (!name) {
-      alert("Enter a name first.");
-      return;
-    }
-    const sig = role === "teacher" ? teacherSig : principalSig;
-    try {
-      const url = await ensureSignatureUrl(sig);
-      const res = await saveStaffAction({
-        name,
-        designation: role === "teacher" ? "Class Teacher" : "Principal",
-        category: role,
-        signatureUrl: url,
-      });
-      if (!res.ok) {
-        alert(res.error || "Could not save.");
-        return;
-      }
-      // Use the persisted URL locally so the card and future saves reuse it.
-      if (role === "teacher") {
-        setTeacherSig(url);
-        setSelectedTeacherId(res.id ?? "");
-      } else {
-        setPrincipalSig(url);
-        setSelectedPrincipalId(res.id ?? "");
-      }
-      await refreshStaff();
-    } catch {
-      alert("Could not save the signature. Please try again.");
-    }
-  };
-
-  const deleteStaff = async (role: "teacher" | "principal") => {
-    const id = role === "teacher" ? selectedTeacherId : selectedPrincipalId;
-    if (!id) return;
-    const res = await deleteStaffAction(id);
-    if (!res.ok) {
-      alert(res.error || "Could not delete.");
-      return;
-    }
-    if (role === "teacher") setSelectedTeacherId("");
-    else setSelectedPrincipalId("");
-    await refreshStaff();
-  };
+  const fillFromPrincipal = useCallback((s: StaffDTO) => {
+    setPrincipal(s.name);
+    setPrincipalSig(s.signature);
+  }, []);
 
   /* single download */
-  const capturePng = useCallback(async () => {
-    const node = reportRef.current;
-    if (!node) throw new Error("Nothing to render.");
-    if (document.fonts?.ready) await document.fonts.ready;
-    // Make sure every image (logo, photo, signatures) is fully decoded before
-    // capturing — otherwise html-to-image can drop a not-yet-loaded image
-    // (notably the larger dark logo on the Elegant Gold design).
-    const imgs = Array.from(node.querySelectorAll("img"));
-    await Promise.all(
-      imgs.map((img) =>
-        img.complete && img.naturalWidth > 0
-          ? Promise.resolve()
-          : img.decode().catch(() => undefined),
-      ),
-    );
-    // Two passes: the first toPng warms html-to-image's internal image cache so
-    // the second pass embeds every asset reliably.
-    const opts = { pixelRatio: 3, backgroundColor: REPORT_BG[design] };
-    await toPng(node, opts);
-    return toPng(node, opts);
-  }, [design]);
-
   const onDownload = useCallback(async () => {
-    setBusy(true);
     try {
-      const dataUrl = await capturePng();
-      const a = document.createElement("a");
-      a.download = `${brandSlug()}-report-${slugify(studentName)}.png`;
-      a.href = dataUrl;
-      a.click();
+      await downloadPng(`${brandSlug()}-report-${slugify(studentName)}.png`, bg);
     } catch (err) {
       console.error(err);
-      alert("Sorry, the report could not be generated. Please try again.");
-    } finally {
-      setBusy(false);
+      toast({
+        title: "Could not generate the report",
+        description: "Please try again. If a logo was just changed, wait a moment for it to load.",
+        variant: "destructive",
+      });
     }
-  }, [capturePng, studentName]);
+  }, [downloadPng, studentName, bg, toast]);
 
   /* ------------------------------- Bulk -------------------------------- */
 
@@ -763,403 +727,323 @@ export default function ProgressReportMaker() {
   const downloadAll = useCallback(async () => {
     if (!bulk.length) return;
     setBusy(true);
+    setProgress(null);
+    const names = subjectNames;
     try {
-      const names = subjectNames;
-      for (let i = 0; i < bulk.length; i++) {
-        const s = bulk[i];
-        setProgress(`Generating ${i + 1} / ${bulk.length} — ${s.name}`);
-        flushSync(() => {
-          setStudentName(s.name);
-          setKlass(s.klass);
-          setRoll(s.roll);
-          setSubjects(names.map((name) => ({ name, grade: s.grades[name] ?? "" })));
-        });
-        // Allow the browser to paint the freshly-flushed DOM.
-        await sleep(60);
-        const dataUrl = await capturePng();
-        const a = document.createElement("a");
-        a.download = `${brandSlug()}-report-${String(i + 1).padStart(2, "0")}-${slugify(s.name)}.png`;
-        a.href = dataUrl;
-        a.click();
-        await sleep(180);
-      }
-      setProgress(`Done — ${bulk.length} report cards downloaded.`);
+      await exportZip({
+        items: bulk,
+        zipName: `${brandSlug()}-progress-reports.zip`,
+        fileName: (s, i) => `${String(i + 1).padStart(2, "0")}-${slugify(s.name)}.png`,
+        label: (s) => s.name,
+        onProgress: setProgress,
+        render: async (s) => {
+          flushSync(() => {
+            setStudentName(s.name);
+            setKlass(s.klass);
+            setRoll(s.roll);
+            setSubjects(names.map((name) => ({ name, grade: s.grades[name] ?? "" })));
+          });
+          await nextPaint();
+          return capturePng(bg);
+        },
+      });
+      toast({ title: "Done", description: `${bulk.length} report cards downloaded as a ZIP.` });
     } catch (err) {
       console.error(err);
-      setProgress("Something went wrong while generating the cards.");
+      toast({
+        title: "Bulk export failed",
+        description: "Something went wrong while generating. Please try again.",
+        variant: "destructive",
+      });
     } finally {
+      setProgress(null);
       setBusy(false);
     }
-  }, [bulk, subjectNames, capturePng]);
+  }, [bulk, subjectNames, capturePng, bg, setBusy, toast]);
 
-  const inputCls =
-    "w-full rounded-lg border border-black/15 px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20";
+  const inputCls = makerInputCls;
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,420px)_1fr] lg:items-start">
-      {/* eslint-disable-next-line react/no-unknown-property */}
-      <style dangerouslySetInnerHTML={{ __html: REPORT_CSS }} />
-
-      {/* Controls */}
-      <div className="space-y-6">
-        {/* Exam + design */}
-        <div className="rounded-2xl border border-black/10 bg-white p-6 shadow-sm">
-          <h2 className="font-display text-xl text-brand">Exam & design</h2>
-
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-ink/70">Examination</span>
-              <select value={exam} onChange={(e) => setExam(e.target.value as ExamId)} className={inputCls}>
-                {EXAM_TYPES.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-ink/70">Academic year</span>
-              <input type="text" value={year} onChange={(e) => setYear(e.target.value)} placeholder="2025-26" className={inputCls} />
-            </label>
-          </div>
-
-          <div className="mt-4">
-            <span className="mb-2 block text-sm font-medium text-ink/70">Design</span>
-            <div className="grid grid-cols-2 gap-2">
-              {DESIGNS.map((d) => {
-                const active = d.id === design;
-                return (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => setDesign(d.id)}
-                    className={`rounded-lg border px-3 py-2 text-left transition ${
-                      active
-                        ? "border-brand bg-brand/5 ring-2 ring-brand/20"
-                        : "border-black/15 hover:border-brand/40 hover:bg-black/[0.02]"
-                    }`}
-                  >
-                    <span className={`block text-sm font-semibold ${active ? "text-brand" : "text-ink"}`}>
-                      {d.id}. {d.name}
-                    </span>
-                    <span className="block text-xs text-ink/50">{d.hint}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Student */}
-        <div className="rounded-2xl border border-black/10 bg-white p-6 shadow-sm">
-          <h2 className="font-display text-xl text-brand">Student</h2>
-          <div className="mt-4 space-y-4">
-            <StudentPicker onPick={fillFromStudent} />
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-ink/70">Student name</span>
-              <input type="text" value={studentName} onChange={(e) => setStudentName(e.target.value)} placeholder="e.g. Aaron Thomas" className={inputCls} />
-            </label>
-            <div className="grid grid-cols-2 gap-3">
+    <MakerShell
+      controls={
+        <>
+          {/* Exam + design */}
+          <MakerSection title="Exam & design">
+            <div className="mt-4 grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="mb-1 block text-sm font-medium text-ink/70">Class / Division</span>
-                <input
-                  type="text"
-                  list="zr-classes"
-                  value={klass}
-                  onChange={(e) => setKlass(e.target.value)}
-                  placeholder="Select or type, e.g. 5 A"
-                  className={inputCls}
-                />
-                <datalist id="zr-classes">
-                  {CLASS_OPTIONS.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
-                </datalist>
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium text-ink/70">Roll No</span>
-                <input type="text" value={roll} onChange={(e) => setRoll(e.target.value)} placeholder="e.g. 12" className={inputCls} />
-              </label>
-            </div>
-            <div className="flex items-center gap-3">
-              <label className="cursor-pointer rounded-full border border-brand/40 px-4 py-2 text-xs font-medium text-brand transition hover:bg-brand/5">
-                {photo ? "Change photo" : "Upload photo"}
-                <input type="file" accept="image/*" onChange={onPhoto} className="hidden" />
-              </label>
-              {photo ? (
-                <button type="button" onClick={() => setPhoto(null)} className="text-xs font-medium text-red-600 hover:underline">
-                  Remove photo
-                </button>
-              ) : (
-                <span className="text-xs text-ink/45">Optional student photo</span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Subjects */}
-        <div className="rounded-2xl border border-black/10 bg-white p-6 shadow-sm">
-          <h2 className="font-display text-xl text-brand">Subjects & grades</h2>
-          <p className="mt-1 text-xs text-ink/45">
-            Pick a <strong>grade</strong> for each subject — the remark fills in automatically. Subjects left blank are skipped.
-          </p>
-
-          <div className="mt-4 space-y-2">
-            <div className="grid grid-cols-[1fr_170px_28px] gap-2 px-1 text-xs font-medium text-ink/50">
-              <span>Subject</span>
-              <span>Grade</span>
-              <span />
-            </div>
-            {subjects.map((s, i) => (
-              <div key={i} className="grid grid-cols-[1fr_170px_28px] items-center gap-2">
-                <input
-                  type="text"
-                  value={s.name}
-                  onChange={(e) => setSubjectName(i, e.target.value)}
-                  placeholder="Subject"
-                  className="rounded-lg border border-black/15 px-3 py-1.5 text-sm outline-none focus:border-brand"
-                />
-                <select
-                  value={normalizeGrade(s.grade)}
-                  onChange={(e) => setSubjectGrade(i, e.target.value)}
-                  className="rounded-lg border border-black/15 px-2 py-1.5 text-sm outline-none focus:border-brand"
-                >
-                  <option value="">— Select grade —</option>
-                  {GRADE_LIST.map((g) => (
-                    <option key={g.grade} value={g.grade}>
-                      {g.grade} · {g.remark}
+                <span className="mb-1 block text-sm font-medium text-ink/70">Examination</span>
+                <select value={exam} onChange={(e) => setExam(e.target.value as ExamId)} className={inputCls}>
+                  {EXAM_TYPES.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
                     </option>
                   ))}
                 </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-sm font-medium text-ink/70">Academic year</span>
+                <input type="text" value={year} onChange={(e) => setYear(e.target.value)} placeholder="2025-26" className={inputCls} />
+              </label>
+            </div>
+
+            <div className="mt-4">
+              <span className="mb-2 block text-sm font-medium text-ink/70">Design</span>
+              <DesignPicker options={DESIGNS} value={design} onChange={setDesign} />
+            </div>
+          </MakerSection>
+
+          {/* Theme */}
+          <ThemeControls
+            maker="progress"
+            baseTemplate={String(design)}
+            value={themeParams}
+            onChange={setThemeParams}
+            orgBrand={branding.primaryColor}
+          />
+
+          {/* Logo */}
+          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} kinds={["logo", "whiteLogo"]} />
+
+          {/* Student */}
+          <MakerSection title="Student">
+            <div className="mt-4 space-y-4">
+              <StudentPicker onPick={fillFromStudent} />
+              <label className="block">
+                <span className="mb-1 block text-sm font-medium text-ink/70">Student name</span>
+                <input type="text" value={studentName} onChange={(e) => setStudentName(e.target.value)} placeholder="e.g. Aaron Thomas" className={inputCls} />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="mb-1 block text-sm font-medium text-ink/70">Class / Division</span>
+                  <input
+                    type="text"
+                    list="zr-classes"
+                    value={klass}
+                    onChange={(e) => setKlass(e.target.value)}
+                    placeholder="Select or type, e.g. 5 A"
+                    className={inputCls}
+                  />
+                  <datalist id="zr-classes">
+                    {classOptions.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-sm font-medium text-ink/70">Roll No</span>
+                  <input type="text" value={roll} onChange={(e) => setRoll(e.target.value)} placeholder="e.g. 12" className={inputCls} />
+                </label>
+              </div>
+              <div className="flex items-center gap-3">
+                <label className="cursor-pointer rounded-full border border-brand/40 px-4 py-2 text-xs font-medium text-brand transition hover:bg-brand/5">
+                  {photo ? "Change photo" : "Upload photo"}
+                  <input type="file" accept="image/*" onChange={onPhoto} className="hidden" />
+                </label>
+                {photo ? (
+                  <button type="button" onClick={() => setPhoto(null)} className="text-xs font-medium text-red-600 hover:underline">
+                    Remove photo
+                  </button>
+                ) : (
+                  <span className="text-xs text-ink/45">Optional student photo</span>
+                )}
+              </div>
+            </div>
+          </MakerSection>
+
+          {/* Subjects */}
+          <MakerSection title="Subjects & grades">
+            <p className="mt-1 text-xs text-ink/45">
+              Pick a <strong>grade</strong> for each subject — the remark fills in automatically. Subjects left blank are skipped.
+            </p>
+
+            <div className="mt-4 space-y-2">
+              <div className="grid grid-cols-[1fr_170px_28px] gap-2 px-1 text-xs font-medium text-ink/50">
+                <span>Subject</span>
+                <span>Grade</span>
+                <span />
+              </div>
+              {subjects.map((s, i) => (
+                <div key={i} className="grid grid-cols-[1fr_170px_28px] items-center gap-2">
+                  <input
+                    type="text"
+                    value={s.name}
+                    onChange={(e) => setSubjectName(i, e.target.value)}
+                    placeholder="Subject"
+                    className="rounded-lg border border-black/15 px-3 py-1.5 text-sm outline-none focus:border-brand"
+                  />
+                  <select
+                    value={normalizeGrade(s.grade)}
+                    onChange={(e) => setSubjectGrade(i, e.target.value)}
+                    className="rounded-lg border border-black/15 px-2 py-1.5 text-sm outline-none focus:border-brand"
+                  >
+                    <option value="">— Select grade —</option>
+                    {GRADE_LIST.map((g) => (
+                      <option key={g.grade} value={g.grade}>
+                        {g.grade} · {g.remark}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => removeSubject(i)}
+                    className="text-ink/30 transition hover:text-red-600"
+                    aria-label="Remove subject"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={addSubject}
+              className="mt-3 rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5"
+            >
+              + Add subject
+            </button>
+          </MakerSection>
+
+          {/* Signatures */}
+          <MakerSection title="Signatures" hint="Class teacher and principal signatures appear at the foot of the card.">
+            <div className="mt-4 rounded-xl border border-black/10 p-4">
+              <span className="block text-sm font-semibold text-ink">Class teacher</span>
+              <div className="mt-2">
+                <SignatoryPicker onPick={fillFromTeacher} />
+              </div>
+              <input
+                type="text"
+                value={teacher}
+                onChange={(e) => setTeacher(e.target.value)}
+                placeholder="Class teacher name"
+                className={`${inputCls} mt-2`}
+              />
+              <span className="mt-1 block text-xs text-ink/45">
+                Printed as a handwritten-style signature when no image is uploaded.
+              </span>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <label className="cursor-pointer rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5">
+                  {teacherSig ? "Change signature" : "Upload signature"}
+                  <input type="file" accept="image/*" onChange={onSignature} className="hidden" />
+                </label>
+                {teacherSig && (
+                  <button type="button" onClick={() => setTeacherSig(null)} className="text-xs font-medium text-red-600 hover:underline">
+                    Remove
+                  </button>
+                )}
+              </div>
+              {teacherSig && <img src={teacherSig} alt="Teacher signature" className="mt-2 h-10 object-contain" />}
+            </div>
+
+            <div className="mt-4 rounded-xl border border-black/10 p-4">
+              <span className="block text-sm font-semibold text-ink">Principal</span>
+              <div className="mt-2">
+                <SignatoryPicker onPick={fillFromPrincipal} />
+              </div>
+              <input
+                type="text"
+                value={principal}
+                onChange={(e) => setPrincipal(e.target.value)}
+                placeholder="Principal name"
+                className={`${inputCls} mt-2`}
+              />
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <label className="cursor-pointer rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5">
+                  {principalSig ? "Change signature" : "Upload signature"}
+                  <input type="file" accept="image/*" onChange={onPrincipalSig} className="hidden" />
+                </label>
+                {principalSig && (
+                  <button type="button" onClick={() => setPrincipalSig(null)} className="text-xs font-medium text-red-600 hover:underline">
+                    Remove
+                  </button>
+                )}
+              </div>
+              {principalSig && <img src={principalSig} alt="Principal signature" className="mt-2 h-10 object-contain" />}
+            </div>
+
+            <label className="mt-4 block">
+              <span className="mb-1 block text-sm font-medium text-ink/70">Date <span className="text-ink/40">(optional)</span></span>
+              <input type="text" value={date} onChange={(e) => setDate(e.target.value)} placeholder="e.g. 10 June 2026" className={inputCls} />
+            </label>
+          </MakerSection>
+
+          {/* Bulk Excel */}
+          <MakerSection
+            title="Bulk from Excel"
+            hint="Upload a sheet with Name, Class, Roll No and one grade column per subject (A+, A, B+, B, C+, C, D+, D). All rows download together as one ZIP."
+          >
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={downloadTemplate}
+                className="rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5"
+              >
+                Download Excel template
+              </button>
+              <button
+                type="button"
+                onClick={downloadSample}
+                className="rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5"
+              >
+                Download sample (filled)
+              </button>
+              <label className="cursor-pointer rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-white transition hover:bg-brand-700">
+                Upload Excel (.xlsx)
+                <input type="file" accept=".xlsx,.xls,.csv" onChange={onExcel} className="hidden" />
+              </label>
+            </div>
+            {bulkMsg && <p className="mt-3 text-xs text-ink/60">{bulkMsg}</p>}
+            {bulk.length > 0 && (
+              <>
+                <div className="mt-3 max-h-40 space-y-1 overflow-auto rounded-lg border border-black/10 p-2">
+                  {bulk.map((s, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => loadStudent(s)}
+                      className={`block w-full truncate rounded px-2 py-1 text-left text-xs transition hover:bg-brand/5 ${
+                        s.name === studentName ? "bg-brand/10 font-semibold text-brand" : "text-ink/70"
+                      }`}
+                    >
+                      {i + 1}. {s.name} {s.klass ? `· ${s.klass}` : ""}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
-                  onClick={() => removeSubject(i)}
-                  className="text-ink/30 transition hover:text-red-600"
-                  aria-label="Remove subject"
+                  onClick={downloadAll}
+                  disabled={busy}
+                  className="mt-3 w-full rounded-full bg-brand px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
                 >
-                  ✕
+                  {busy ? "Generating…" : `Download all ${bulk.length} cards (ZIP)`}
                 </button>
-              </div>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={addSubject}
-            className="mt-3 rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5"
-          >
-            + Add subject
-          </button>
-        </div>
-
-        {/* Signatures */}
-        <div className="rounded-2xl border border-black/10 bg-white p-6 shadow-sm">
-          <h2 className="font-display text-xl text-brand">Signatures</h2>
-          <p className="mt-1 text-xs text-ink/45">
-            Save a teacher or principal with their signature once — next time just select them. The selected signatures apply to every card (incl. bulk).
-          </p>
-
-          {/* Class teacher */}
-          <div className="mt-4 rounded-xl border border-black/10 p-4">
-            <span className="block text-sm font-semibold text-ink">Class teacher</span>
-            {teacherPresets.length > 0 && (
-              <select
-                value={selectedTeacherId}
-                onChange={(e) => applyStaff("teacher", e.target.value)}
-                className={`${inputCls} mt-2`}
-              >
-                <option value="">— Select saved teacher —</option>
-                {teacherPresets.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                    {p.signature ? " ✍" : ""}
-                  </option>
-                ))}
-              </select>
+                {progress && (
+                  <div className="mt-3">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/10">
+                      <div
+                        className="h-full rounded-full bg-brand transition-all"
+                        style={{ width: `${Math.round((progress.index / progress.total) * 100)}%` }}
+                      />
+                    </div>
+                    <p className="mt-1 text-center text-xs text-ink/60">
+                      {progress.index} of {progress.total} — {progress.label}
+                    </p>
+                  </div>
+                )}
+              </>
             )}
-            <input
-              type="text"
-              value={teacher}
-              onChange={(e) => setTeacher(e.target.value)}
-              placeholder="Class teacher name"
-              className={`${inputCls} mt-2`}
-            />
-            <span className="mt-1 block text-xs text-ink/45">
-              Printed as a handwritten-style signature when no image is uploaded.
-            </span>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <label className="cursor-pointer rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5">
-                {teacherSig ? "Change signature" : "Upload signature"}
-                <input type="file" accept="image/*" onChange={onSignature} className="hidden" />
-              </label>
-              {teacherSig && (
-                <button type="button" onClick={() => setTeacherSig(null)} className="text-xs font-medium text-red-600 hover:underline">
-                  Remove
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => saveStaff("teacher")}
-                className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-white transition hover:bg-brand-700"
-              >
-                Save teacher
-              </button>
-              {selectedTeacherId && (
-                <button type="button" onClick={() => deleteStaff("teacher")} className="text-xs font-medium text-red-600 hover:underline">
-                  Delete saved
-                </button>
-              )}
-            </div>
-            {teacherSig && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={teacherSig} alt="Teacher signature" className="mt-2 h-10 object-contain" />
-            )}
-          </div>
+          </MakerSection>
 
-          {/* Principal */}
-          <div className="mt-4 rounded-xl border border-black/10 p-4">
-            <span className="block text-sm font-semibold text-ink">Principal</span>
-            {principalPresets.length > 0 && (
-              <select
-                value={selectedPrincipalId}
-                onChange={(e) => applyStaff("principal", e.target.value)}
-                className={`${inputCls} mt-2`}
-              >
-                <option value="">— Select saved principal —</option>
-                {principalPresets.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                    {p.signature ? " ✍" : ""}
-                  </option>
-                ))}
-              </select>
-            )}
-            <input
-              type="text"
-              value={principal}
-              onChange={(e) => setPrincipal(e.target.value)}
-              placeholder="Principal name"
-              className={`${inputCls} mt-2`}
-            />
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <label className="cursor-pointer rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5">
-                {principalSig ? "Change signature" : "Upload signature"}
-                <input type="file" accept="image/*" onChange={onPrincipalSig} className="hidden" />
-              </label>
-              {principalSig && (
-                <button type="button" onClick={() => setPrincipalSig(null)} className="text-xs font-medium text-red-600 hover:underline">
-                  Remove
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => saveStaff("principal")}
-                className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-white transition hover:bg-brand-700"
-              >
-                Save principal
-              </button>
-              {selectedPrincipalId && (
-                <button type="button" onClick={() => deleteStaff("principal")} className="text-xs font-medium text-red-600 hover:underline">
-                  Delete saved
-                </button>
-              )}
-            </div>
-            {principalSig && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={principalSig} alt="Principal signature" className="mt-2 h-10 object-contain" />
-            )}
-          </div>
-
-          <label className="mt-4 block">
-            <span className="mb-1 block text-sm font-medium text-ink/70">Date <span className="text-ink/40">(optional)</span></span>
-            <input type="text" value={date} onChange={(e) => setDate(e.target.value)} placeholder="e.g. 10 June 2026" className={inputCls} />
-          </label>
-        </div>
-
-        {/* Bulk Excel */}
-        <div className="rounded-2xl border border-black/10 bg-white p-6 shadow-sm">
-          <h2 className="font-display text-xl text-brand">Bulk from Excel</h2>
-          <p className="mt-1 text-xs text-ink/45">
-            Upload a sheet with <strong>Name, Class, Roll No</strong> and one <strong>grade</strong> column per subject (A+, A, B+, B, C+, C, D+, D). A card is generated for every student.
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={downloadTemplate}
-              className="rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5"
-            >
-              Download Excel template
-            </button>
-            <button
-              type="button"
-              onClick={downloadSample}
-              className="rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5"
-            >
-              Download sample (filled)
-            </button>
-            <label className="cursor-pointer rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-white transition hover:bg-brand-700">
-              Upload Excel (.xlsx)
-              <input type="file" accept=".xlsx,.xls,.csv" onChange={onExcel} className="hidden" />
-            </label>
-          </div>
-          {bulkMsg && <p className="mt-3 text-xs text-ink/60">{bulkMsg}</p>}
-          {bulk.length > 0 && (
-            <>
-              <div className="mt-3 max-h-40 space-y-1 overflow-auto rounded-lg border border-black/10 p-2">
-                {bulk.map((s, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => loadStudent(s)}
-                    className={`block w-full truncate rounded px-2 py-1 text-left text-xs transition hover:bg-brand/5 ${
-                      s.name === studentName ? "bg-brand/10 font-semibold text-brand" : "text-ink/70"
-                    }`}
-                  >
-                    {i + 1}. {s.name} {s.klass ? `· ${s.klass}` : ""}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={downloadAll}
-                disabled={busy}
-                className="mt-3 w-full rounded-full bg-brand px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
-              >
-                {busy ? "Generating…" : `Download all ${bulk.length} cards (PNG)`}
-              </button>
-            </>
-          )}
-          {progress && <p className="mt-2 text-center text-xs text-ink/60">{progress}</p>}
-        </div>
-
-        {/* Single download */}
-        <button
-          type="button"
-          onClick={onDownload}
-          disabled={busy}
-          className="w-full rounded-full bg-brand px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
-        >
-          {busy ? "Generating…" : `Download report (PNG)`}
-        </button>
-      </div>
-
-      {/* Live preview */}
-      <div className="overflow-hidden rounded-2xl border border-black/10 bg-ink/5 p-4 lg:sticky lg:top-4">
-        <div ref={scalerRef} className="relative mx-auto w-full" style={{ maxWidth: W }}>
-          <div
-            style={{
-              transform: `scale(${scale})`,
-              transformOrigin: "top left",
-              position: "absolute",
-              top: 0,
-              left: 0,
-            }}
-          >
-            <div ref={reportRef}>
-              <ReportCard data={data} />
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+          {/* Single download */}
+          <MakerPrimaryButton onClick={onDownload} disabled={busy}>
+            {busy ? "Generating…" : "Download report (PNG)"}
+          </MakerPrimaryButton>
+        </>
+      }
+      preview={
+        <MakerCanvas ref={reportRef} width={W} height={H} css={css} themeVars={sizeVars}>
+          <ReportCard data={data} />
+        </MakerCanvas>
+      }
+    />
   );
 }

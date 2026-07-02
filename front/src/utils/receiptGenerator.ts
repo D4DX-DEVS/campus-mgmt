@@ -11,6 +11,12 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
   const currencyLabel = receiptData.config.currencySymbol || receiptData.config.currency || 'BHD';
   const isAdvance = receiptData.feeMonths && receiptData.feeMonths.length > 1;
   const monthCount = isAdvance ? receiptData.feeMonths!.length : 1;
+  const decimals = currencyDecimals(receiptData.config.currency || currencyLabel);
+  const money = (value: number) => `${currencyLabel} ${(value || 0).toFixed(decimals)}`;
+  const isIncomeReceipt = receiptData.receiptType === 'income';
+  const receiptTitle = isIncomeReceipt ? 'INCOME RECEIPT' : 'FEE RECEIPT';
+  const partyHeading = isIncomeReceipt ? 'Received From' : 'Student Details';
+  const itemColumnLabel = isIncomeReceipt ? 'Description' : 'Fee Item';
 
   // Create a temporary container for the receipt
   const container = document.createElement('div');

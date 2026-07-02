@@ -114,5 +114,39 @@ export const studentService = {
   revokeSuspension: async (id: string) => {
     const response = await apiClient.post(`/students/${id}/revoke-suspension`, {});
     return response.data;
+  },
+
+  // Bulk import students parsed from an uploaded Excel file
+  bulkImportStudents: async (students: BulkImportStudentRow[]) => {
+    const response = await apiClient.post<BulkImportResult>('/students/bulk-import', { students });
+    return response.data;
   }
 };
+
+export interface BulkImportStudentRow {
+  __row: number;
+  branch?: string;
+  name: string;
+  class: string;
+  division?: string;
+  dateOfBirth: string;
+  dateOfAdmission: string;
+  fatherName: string;
+  fatherPhone: string;
+  fatherJobCompany?: string;
+  fatherEmail?: string;
+  motherName?: string;
+  motherPhone?: string;
+  motherEmail?: string;
+  motherJobCompany?: string;
+  gender: string;
+  transport?: string;
+  address: string;
+}
+
+export interface BulkImportResult {
+  total: number;
+  created: number;
+  failed: number;
+  results: Array<{ row: number; success: boolean; admissionNo?: string; name?: string; message?: string }>;
+}

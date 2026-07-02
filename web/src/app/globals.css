@@ -62,6 +62,44 @@ body {
   }
 }
 
+/* ── Global site templates (Organization.siteTemplate) ─────────────────────
+   Applied via data-template on <body> (or a wrapper in preview routes).
+   'classic' is the unmodified default look. */
+
+/* Modern — sans headings, tighter sections, softer cards, squarer buttons */
+[data-template="modern"] .h-title {
+  @apply font-sans tracking-tight;
+}
+[data-template="modern"] .eyebrow {
+  @apply tracking-[0.12em];
+}
+[data-template="modern"] .section {
+  @apply py-14 md:py-20;
+}
+[data-template="modern"] .btn {
+  @apply rounded-xl;
+}
+[data-template="modern"] .card {
+  @apply rounded-3xl border-transparent bg-black/[0.025] shadow-none hover:bg-black/[0.045] hover:shadow-none;
+}
+
+/* Editorial — larger display type, flat cards, understated accents */
+[data-template="editorial"] .h-title {
+  @apply text-4xl leading-[1.1] md:text-5xl;
+}
+[data-template="editorial"] .eyebrow {
+  @apply text-ink/50 tracking-[0.3em];
+}
+[data-template="editorial"] .card {
+  @apply rounded-none border-x-0 border-t-0 border-b border-black/10 shadow-none hover:shadow-none;
+}
+[data-template="editorial"] .btn {
+  @apply rounded-none;
+}
+[data-template="editorial"] .section {
+  @apply py-20 md:py-28;
+}
+
 /* Simple fade-up animation for sections */
 @keyframes fadeUp {
   from {

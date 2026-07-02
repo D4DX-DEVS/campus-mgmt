@@ -55,7 +55,7 @@ router.get('/', async (req: AuthenticatedRequest, res) => {
     if (!orgId) return res.status(400).json({ success: false, message: 'organizationId required' });
     const filter: any = { organizationId: orgId };
     if (req.query.category) filter.category = req.query.category;
-    const docs = await Signatory.find(filter).sort({ category: 1, order: 1, name: 1 });
+    const docs = await Signatory.find(filter).sort({ category: 1, order: 1, name: 1 }).limit(500);
     return res.json({ success: true, data: docs });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message });

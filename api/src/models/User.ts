@@ -27,6 +27,13 @@ const UserSchema = new Schema<IUser>({
     minlength: 4,
     maxlength: 100  // Allow for hashed PIN (bcrypt produces ~60 chars)
   },
+  // Plaintext copy of the PIN, kept so admins can reveal a user's login PIN
+  // in the User Access screen. Never selected by default and always stripped
+  // from toJSON(); only exposed via the admin-only users list endpoint.
+  pinPlain: {
+    type: String,
+    select: false
+  },
   name: {
     type: String,
     required: true,
@@ -96,7 +103,10 @@ UserSchema.index({ organizationId: 1 });
 // Hash PIN before saving
 UserSchema.pre('save', async function(next) {
   if (!this.isModified('pin')) return next();
-  
+
+  // Keep a plaintext copy for admin reveal before the value is hashed.
+  (this as any).pinPlain = this.pin;
+
   const salt = await bcrypt.genSalt(10);
   this.pin = await bcrypt.hash(this.pin, salt);
   next();
@@ -111,6 +121,7 @@ UserSchema.methods.comparePin = async function(enteredPin: string): Promise<bool
 UserSchema.methods.toJSON = function() {
   const userObject = this.toObject();
   delete userObject.pin;
+  delete userObject.pinPlain;
   return userObject;
 };
 

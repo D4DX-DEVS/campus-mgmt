@@ -176,6 +176,66 @@ export const updateStudentSchema = Joi.object({
     })
 });
 
+// Row-level schema used by bulk import. Class/branch are resolved to IDs before
+// this runs, and admissionNo is auto-generated, so both are excluded here.
+export const bulkImportRowSchema = Joi.object({
+  name: Joi.string().min(2).max(100).required().trim()
+    .messages({
+      'string.min': 'Student name must be at least 2 characters.',
+      'string.empty': 'Student name is required.',
+      'any.required': 'Student name is required.'
+    }),
+  section: Joi.string().optional().allow('').trim(),
+  dateOfBirth: Joi.date().required()
+    .messages({
+      'any.required': 'Date of Birth is required.',
+      'date.base': 'Date of Birth is not a valid date.'
+    }),
+  dateOfAdmission: Joi.date().required()
+    .messages({
+      'any.required': 'Date of Admission is required.',
+      'date.base': 'Date of Admission is not a valid date.'
+    }),
+  fatherName: Joi.string().min(2).max(100).required().trim()
+    .messages({
+      'any.required': "Father's Name is required.",
+      'string.empty': "Father's Name is required."
+    }),
+  fatherPhone: Joi.string().pattern(/^\+\d{1,4}\d{6,14}$/).required()
+    .messages({
+      'string.pattern.base': "Father's Mobile must include country code (e.g., +919876543210).",
+      'any.required': "Father's Mobile is required.",
+      'string.empty': "Father's Mobile is required."
+    }),
+  fatherEmail: Joi.string().email().optional().allow('').messages({
+    'string.email': "Father's Email is not valid."
+  }),
+  fatherJobCompany: Joi.string().optional().allow('').trim(),
+  motherName: Joi.string().min(2).max(100).optional().allow('').trim(),
+  motherPhone: Joi.string().pattern(/^\+\d{1,4}\d{6,14}$/).optional().allow('')
+    .messages({ 'string.pattern.base': "Mother's Mobile must include country code (e.g., +919876543210)." }),
+  motherEmail: Joi.string().email().optional().allow('').messages({
+    'string.email': "Mother's Email is not valid."
+  }),
+  motherJobCompany: Joi.string().optional().allow('').trim(),
+  gender: Joi.string().valid('male', 'female').required()
+    .messages({
+      'any.only': 'Gender must be either Male or Female.',
+      'any.required': 'Gender is required.',
+      'string.empty': 'Gender is required.'
+    }),
+  address: Joi.string().min(10).max(500).required().trim()
+    .messages({
+      'string.min': 'Address must be at least 10 characters.',
+      'string.empty': 'Address is required.',
+      'any.required': 'Address is required.'
+    }),
+  transport: Joi.string().valid('school', 'own', 'none').default('none')
+    .messages({
+      'any.only': 'Transport must be one of: School, Own, or None.'
+    })
+});
+
 export const queryStudentsSchema = Joi.object({
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(0).default(10),

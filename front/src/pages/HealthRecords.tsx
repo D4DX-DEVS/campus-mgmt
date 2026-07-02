@@ -9,6 +9,9 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Loader2, Plus, Trash2, Pencil, HeartPulse, Stethoscope } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -76,6 +79,12 @@ export default function HealthRecords() {
     incSave.mutate({ ...inc, studentId: incStudent.id });
   };
 
+  const selection = useRowSelection<any>((x: any) => x._id);
+  const handleBulkDelete = async () => {
+    for (const id of selection.selectedKeys) { await recDel.mutateAsync(id); }
+    selection.clear();
+  };
+
   return (
     <AppLayout>
       <div className="font-inter space-y-6">
@@ -93,11 +102,12 @@ export default function HealthRecords() {
               {recordsQ.isLoading ? <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
                 : records.length === 0 ? <div className="text-center py-10 text-muted-foreground text-sm">No medical profiles yet.</div>
                 : (
-                  <Table>
-                    <TableHeader><TableRow><TableHead>Student</TableHead><TableHead>Blood</TableHead><TableHead>Allergies</TableHead><TableHead>Conditions</TableHead><TableHead>Emergency</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
+                  <><BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
+              <Table>
+                    <TableHeader><TableRow><TableHead className="w-10"><Checkbox checked={selection.allSelected(records)} onCheckedChange={() => selection.toggleAll(records)} aria-label="Select all" /></TableHead><TableHead>Student</TableHead><TableHead>Blood</TableHead><TableHead>Allergies</TableHead><TableHead>Conditions</TableHead><TableHead>Emergency</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
                     <TableBody>
                       {records.map((r) => (
-                        <TableRow key={r._id}>
+                        <TableRow key={r._id}><TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(r)} onCheckedChange={() => selection.toggle(r)} aria-label="Select row" /></TableCell>
                           <TableCell className="font-medium">{r.studentName}{r.className ? <span className="text-xs text-muted-foreground"> · {r.className}</span> : null}</TableCell>
                           <TableCell>{r.bloodGroup || '—'}</TableCell>
                           <TableCell className="text-sm max-w-[180px] truncate">{r.allergies || '—'}</TableCell>
@@ -110,7 +120,7 @@ export default function HealthRecords() {
                         </TableRow>
                       ))}
                     </TableBody>
-                  </Table>
+                  </Table></>
                 )}
             </CardContent></Card>
           </TabsContent>

@@ -1,32 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
-import { type StudentDTO, listStudentsAction } from "@/lib/actions";
+import { useMemo, useState } from "react";
+import { type StudentDTO } from "@/lib/actions";
+import { useStudents } from "@/hooks/useMakerData";
 
 /**
- * Reusable "pick a student from the directory" control. Loads the central
- * student list once, lets the user filter by class and choose a student, then
- * calls onPick with the full record so the host tool can autofill its fields.
+ * Reusable "pick a student from the directory" control. The student list is
+ * cached via react-query so navigating between maker tools doesn't refetch,
+ * lets the user filter by class and choose a student, then calls onPick with
+ * the full record so the host tool can autofill its fields.
  */
 export default function StudentPicker({
   onPick,
 }: {
   onPick: (student: StudentDTO) => void;
 }) {
-  const [students, setStudents] = useState<StudentDTO[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const { data: students = [], isSuccess: loaded, isLoading } = useStudents();
   const [klass, setKlass] = useState("");
   const [sid, setSid] = useState("");
-
-  useEffect(() => {
-    let on = true;
-    listStudentsAction().then((rows) => {
-      if (!on) return;
-      setStudents(rows);
-      setLoaded(true);
-    });
-    return () => {
-      on = false;
-    };
-  }, []);
 
   const classes = useMemo(() => {
     const set = new Set(students.map((s) => s.klass).filter((k) => k.trim()));
@@ -42,6 +31,14 @@ export default function StudentPicker({
 
   const selectCls =
     "w-full rounded-lg border border-black/15 bg-white px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20";
+
+  if (isLoading) {
+    return (
+      <div className="rounded-xl border border-brand/20 bg-brand/5 p-3 text-xs text-ink/45">
+        Loading student directory…
+      </div>
+    );
+  }
 
   if (loaded && students.length === 0) {
     return (

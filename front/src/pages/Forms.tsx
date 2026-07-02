@@ -10,6 +10,9 @@ import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import {
   Loader2, Plus, Trash2, Pencil, Inbox, Copy, ArrowUp, ArrowDown, ExternalLink, GripVertical,
@@ -174,6 +177,12 @@ export default function Forms() {
     toast({ title: 'Public link copied', description: url });
   };
 
+  const selection = useRowSelection<any>((x: any) => x._id);
+  const handleBulkDelete = async () => {
+    for (const id of selection.selectedKeys) { await del.mutateAsync(id); }
+    selection.clear();
+  };
+
   return (
     <AppLayout>
       <div className="font-inter space-y-6">
@@ -199,10 +208,11 @@ export default function Forms() {
             ) : rows.length === 0 ? (
               <div className="text-center py-10 text-muted-foreground text-sm">No forms yet. Create your first enquiry form.</div>
             ) : (
+              <><BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Form</TableHead>
+                    <TableHead className="w-10"><Checkbox checked={selection.allSelected(rows)} onCheckedChange={() => selection.toggleAll(rows)} aria-label="Select all" /></TableHead><TableHead>Form</TableHead>
                     <TableHead>Purpose</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-center">Fields</TableHead>
@@ -212,7 +222,7 @@ export default function Forms() {
                 </TableHeader>
                 <TableBody>
                   {rows.map((f) => (
-                    <TableRow key={f._id}>
+                    <TableRow key={f._id}><TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(f)} onCheckedChange={() => selection.toggle(f)} aria-label="Select row" /></TableCell>
                       <TableCell>
                         <div className="font-medium">{f.title}</div>
                         <div className="text-xs text-muted-foreground">/forms/{f.slug}</div>
@@ -237,7 +247,7 @@ export default function Forms() {
                     </TableRow>
                   ))}
                 </TableBody>
-              </Table>
+              </Table></>
             )}
           </CardContent>
         </Card>

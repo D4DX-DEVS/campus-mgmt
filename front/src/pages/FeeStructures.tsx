@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { PageSkeleton } from '@/components/ui/page-skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
@@ -37,6 +38,7 @@ const FeeStructures = () => {
   const [dialogBranchId, setDialogBranchId] = useState<string>('');
 
   const [classAmounts, setClassAmounts] = useState<Record<string, string>>({});
+  const [classStaffDiscounts, setClassStaffDiscounts] = useState<Record<string, string>>({});
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -50,6 +52,12 @@ const FeeStructures = () => {
 
   // Effective branch for data fetching inside dialog
   const effectiveBranchId = isSuperAdmin ? dialogBranchId : (user?.branchId || '');
+
+  // Currency for the branch selected inside the dialog (falls back to 'BHD' until a branch is picked)
+  const { currencyCode: dialogCurrencyCode } = useCurrency({
+    branchId: effectiveBranchId || null,
+    enabled: !!effectiveBranchId
+  });
 
   // Fee types — loaded only for the selected branch inside the dialog
   const { data: feeTypesResponse } = useQuery({
@@ -357,9 +365,7 @@ const FeeStructures = () => {
   if (isLoading && !fees.length) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center h-64">
-          <Loader2 className="w-8 h-8 animate-spin" />
-        </div>
+        <PageSkeleton />
       </AppLayout>
     );
   }
@@ -546,7 +552,9 @@ const FeeStructures = () => {
                           <table className="w-full border-collapse">
                             <thead>
                               <tr className="border-b bg-muted/50">
-                                <th className="text-left p-3 font-semibold">Amount (BHD) *</th>
+                                <th className="text-left p-3 font-semibold">Amount ({dialogCurrencyCode}) *</th>
+                                <th className="text-left p-3 font-semibold">Staff Discount (%)</th>
+                                <th className="text-left p-3 font-semibold">Amount After Discount</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -600,7 +608,7 @@ const FeeStructures = () => {
                                 <thead>
                                   <tr className="border-b bg-muted/50">
                                     <th className="text-left p-3 font-semibold">Class</th>
-                                    <th className="text-left p-3 font-semibold">Amount (BHD) *</th>
+                                    <th className="text-left p-3 font-semibold">Amount ({dialogCurrencyCode}) *</th>
                                   </tr>
                                 </thead>
                                 <tbody>

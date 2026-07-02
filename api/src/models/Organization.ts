@@ -1,5 +1,31 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
+/** A single brand asset (logo/whiteLogo/seal) with optional preferred render size. */
+export interface IBrandAsset {
+  url?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface IBrandAssets {
+  logo?: IBrandAsset;
+  whiteLogo?: IBrandAsset;
+  seal?: IBrandAsset;
+}
+
+/** Admin-saved website theme preset (colours + optional fonts). */
+export interface ICustomPreset {
+  id: string;
+  name: string;
+  brand: string;
+  brand700?: string;
+  accent?: string;
+  bg?: string;
+  text?: string;
+  headingFont?: string;
+  bodyFont?: string;
+}
+
 export interface IOrganization extends Document {
   name: string;
   code: string;
@@ -23,8 +49,14 @@ export interface IOrganization extends Document {
   accentColor?: string;      // e.g. gold accent
   bgColor?: string;          // page background
   textColor?: string;        // base text/ink colour
-  themePreset?: number;      // 1..4 — selects a prebuilt website skin
-  fontFamily?: string;       // optional website font
+  themePreset?: number;      // 1..12 — selects a prebuilt website skin
+  fontFamily?: string;       // optional website font (legacy single-font field)
+  headingFont?: string;      // curated FONT_CATALOG key for headings
+  bodyFont?: string;         // curated FONT_CATALOG key for body text
+  siteTemplate?: string;     // global public-site skin ('classic' | 'modern' | 'editorial' | ...)
+  customPresets?: ICustomPreset[]; // admin-saved theme presets
+  // Brand asset library (Design Studio + website). Falls back to legacy `logo` when unset.
+  brandAssets?: IBrandAssets;
   metaDescription?: string;  // SEO description
   ogImage?: string;          // social share image
   mapEmbed?: string;         // contact-page map embed
@@ -136,8 +168,45 @@ const OrganizationSchema = new Schema<IOrganization>(
     accentColor: { type: String, trim: true },
     bgColor: { type: String, trim: true },
     textColor: { type: String, trim: true },
-    themePreset: { type: Number, min: 1, max: 4, default: 1 },
+    themePreset: { type: Number, min: 1, max: 12, default: 1 },
     fontFamily: { type: String, trim: true },
+    headingFont: { type: String, trim: true },
+    bodyFont: { type: String, trim: true },
+    siteTemplate: { type: String, trim: true },
+    customPresets: {
+      type: [
+        {
+          _id: false,
+          id: { type: String, required: true, trim: true },
+          name: { type: String, required: true, trim: true },
+          brand: { type: String, required: true, trim: true },
+          brand700: { type: String, trim: true },
+          accent: { type: String, trim: true },
+          bg: { type: String, trim: true },
+          text: { type: String, trim: true },
+          headingFont: { type: String, trim: true },
+          bodyFont: { type: String, trim: true }
+        }
+      ],
+      default: undefined
+    },
+    brandAssets: {
+      logo: {
+        url: { type: String, trim: true },
+        width: { type: Number },
+        height: { type: Number }
+      },
+      whiteLogo: {
+        url: { type: String, trim: true },
+        width: { type: Number },
+        height: { type: Number }
+      },
+      seal: {
+        url: { type: String, trim: true },
+        width: { type: Number },
+        height: { type: Number }
+      }
+    },
     metaDescription: { type: String, trim: true },
     ogImage: { type: String, trim: true },
     mapEmbed: { type: String, trim: true },

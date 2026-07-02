@@ -1,11 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toPng } from "html-to-image";
+import { useCallback, useMemo, useRef, useState } from "react";
 import StudentPicker from "@/components/admin/StudentPicker";
 import SignatoryPicker from "@/components/admin/SignatoryPicker";
 import type { StudentDTO, StaffDTO } from "@/lib/actions";
-import { getMakerBranding, brandSlug } from "@/lib/makerBranding";
+import { brandSlug } from "@/lib/makerBranding";
+import { useMakerBranding } from "@/hooks/useBrandAssets";
+import { useToast } from "@/hooks/use-toast";
+import {
+  resolveMakerTheme,
+  makerThemeCssVars,
+  type MakerThemeParams,
+  type ResolvedMakerTheme,
+} from "@/lib/makerTheme";
+import { MakerShell, MakerSection, MakerPrimaryButton, makerInputCls } from "./shared/MakerShell";
+import { MakerCanvas, useMakerExport } from "./shared/MakerCanvas";
+import { DesignPicker } from "./shared/DesignPicker";
+import { ThemeControls } from "./shared/ThemeControls";
+import { BrandAssetPanel, type BrandOverrides } from "./shared/BrandAssetPanel";
 
 /**
  * Letter / certificate generator (admin only).
@@ -18,9 +30,6 @@ import { getMakerBranding, brandSlug } from "@/lib/makerBranding";
  * Nothing is stored — every document is generated on the fly.
  */
 
-const LOGO = getMakerBranding().logo;
-const SEAL = getMakerBranding().seal;
-
 type DocType = "bonafide" | "tc" | "conduct" | "custom";
 
 const DOC_TYPES: { id: DocType; name: string; title: string }[] = [
@@ -30,10 +39,25 @@ const DOC_TYPES: { id: DocType; name: string; title: string }[] = [
   { id: "custom", name: "Letter", title: "" },
 ];
 
+type DesignId = 1 | 2 | 3;
+
+const DESIGNS: { id: DesignId; name: string; hint: string }[] = [
+  { id: 1, name: "Classic", hint: "Clean, no border" },
+  { id: 2, name: "Bordered", hint: "Double frame border" },
+  { id: 3, name: "Modern Letterhead", hint: "Brand side rule accent" },
+];
+
+const LETTER_BG = "#ffffff";
+
 type Gender = "male" | "female";
 
+type LetterBranding = {
+  logo?: string;
+  seal?: string;
+};
+
 type LetterData = {
-  design: 1 | 2;
+  design: DesignId;
   docType: DocType;
   schoolName: string;
   address: string;
@@ -69,6 +93,7 @@ type LetterData = {
   signName: string;
   signRole: string;
   signImg: string | null;
+  branding: LetterBranding;
 };
 
 function pron(g: Gender) {
@@ -115,7 +140,6 @@ function conductBody(d: LetterData): string {
 /* ------------------------------ Document view --------------------------- */
 
 function tcFields(d: LetterData): { n: number; label: string; value: string }[] {
-  const p = pron(d.gender);
   return [
     { n: 1, label: "Admission Number", value: d.admissionNo.trim() || "—" },
     { n: 2, label: "Name of the Pupil", value: d.name.trim() || "—" },
@@ -137,6 +161,7 @@ function tcFields(d: LetterData): { n: number; label: string; value: string }[] 
 function LetterDoc({ data }: { data: LetterData }) {
   const d = data.design;
   const title = docTitle(data);
+  const b = data.branding;
 
   let body: React.ReactNode = null;
   if (data.docType === "custom") {
@@ -187,8 +212,7 @@ function LetterDoc({ data }: { data: LetterData }) {
 
       {/* Letterhead */}
       <div className="ldhead">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="ldlogo" src={LOGO} alt={data.schoolName} />
+        {b.logo && <img className="ldlogo" src={b.logo} alt={data.schoolName} />}
         <div className="ldschool">{data.schoolName}</div>
         <div className="ldcontact">
           {[data.address.trim(), data.phone.trim() ? `Ph: ${data.phone.trim()}` : "", data.email.trim()]
@@ -200,8 +224,8 @@ function LetterDoc({ data }: { data: LetterData }) {
 
       {/* Ref + date */}
       <div className="ldmeta">
-        <span>{data.refNo.trim() ? `Ref: ${data.refNo.trim()}` : "\u00A0"}</span>
-        <span>{data.date.trim() ? `Date: ${data.date.trim()}` : "\u00A0"}</span>
+        <span>{data.refNo.trim() ? `Ref: ${data.refNo.trim()}` : " "}</span>
+        <span>{data.date.trim() ? `Date: ${data.date.trim()}` : " "}</span>
       </div>
 
       {title && <div className="ldtitle">{title}</div>}
@@ -215,20 +239,18 @@ function LetterDoc({ data }: { data: LetterData }) {
           {data.date.trim() && <div>Date: {data.date.trim()}</div>}
         </div>
         <div className="ldsign">
-          {data.signImg && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className="ldsignimg" src={data.signImg} alt="" />
-          )}
+          {data.signImg && <img className="ldsignimg" src={data.signImg} alt="" />}
           <div className="ldsignline" />
           <div className="ldsignname">{data.signName.trim() || "Principal"}</div>
           <div className="ldsignrole">{data.signRole.trim() || "Principal"}</div>
         </div>
       </div>
 
-      <div className="ldseal">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={SEAL} alt="" />
-      </div>
+      {b.seal && (
+        <div className="ldseal">
+          <img src={b.seal} alt="" />
+        </div>
+      )}
     </div>
   );
 }
@@ -250,24 +272,33 @@ function fileToDataUrl(file: File): Promise<string> {
 
 /* ------------------------------ Component ------------------------------ */
 
+const W = 794;
+const H = 1123;
+
 export default function LetterGenerator({
-  schoolName: schoolNameDefault = getMakerBranding().schoolName,
-  address: addressDefault = getMakerBranding().address,
-  phone: phoneDefault = getMakerBranding().phone,
-  email: emailDefault = getMakerBranding().email,
+  schoolName: schoolNameDefault,
+  address: addressDefault,
+  phone: phoneDefault,
+  email: emailDefault,
 }: {
   schoolName?: string;
   address?: string;
   phone?: string;
   email?: string;
 }) {
-  const [design, setDesign] = useState<1 | 2>(1);
+  const { toast } = useToast();
+  const branding = useMakerBranding();
+
+  const [design, setDesign] = useState<DesignId>(1);
   const [docType, setDocType] = useState<DocType>("bonafide");
 
-  const [schoolName, setSchoolName] = useState(schoolNameDefault);
-  const [address, setAddress] = useState(addressDefault);
-  const [phone, setPhone] = useState(phoneDefault);
-  const [email, setEmail] = useState(emailDefault);
+  const [schoolName, setSchoolName] = useState(schoolNameDefault ?? "");
+  const [address, setAddress] = useState(addressDefault ?? "");
+  const [phone, setPhone] = useState(phoneDefault ?? "");
+  const [email, setEmail] = useState(emailDefault ?? "");
+  const [identityTouched, setIdentityTouched] = useState(
+    Boolean(schoolNameDefault || addressDefault || phoneDefault || emailDefault),
+  );
 
   const [refNo, setRefNo] = useState("");
   const [date, setDate] = useState("");
@@ -299,43 +330,59 @@ export default function LetterGenerator({
   const [signRole, setSignRole] = useState("Principal");
   const [signImg, setSignImg] = useState<string | null>(null);
 
-  const [busy, setBusy] = useState(false);
+  const [themeParams, setThemeParams] = useState<MakerThemeParams>({});
+  const [brandOverrides, setBrandOverrides] = useState<BrandOverrides>({});
 
   const docRef = useRef<HTMLDivElement>(null);
-  const scalerRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.6);
 
-  const W = 794;
-  const H = 1123;
+  const effectiveSchoolName = identityTouched ? schoolName : branding.schoolName;
+  const effectiveAddress = identityTouched ? address : branding.address;
+  const effectivePhone = identityTouched ? phone : branding.phone;
+  const effectiveEmail = identityTouched ? email : branding.email;
 
-  useEffect(() => {
-    const el = scalerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      const w = el.clientWidth;
-      const s = Math.min(w / W, 1);
-      setScale(s);
-      el.style.height = `${H * s}px`;
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  const theme = useMemo(
+    () => resolveMakerTheme(themeParams, branding.primaryColor),
+    [themeParams, branding.primaryColor],
+  );
+  const bg = theme.bg ?? LETTER_BG;
+  const css = useMemo(() => letterCss(theme), [theme]);
+  const themeVars = useMemo(() => makerThemeCssVars(theme), [theme]);
+
+  const docBranding: LetterBranding = useMemo(
+    () => ({
+      logo: brandOverrides.logo?.url ?? branding.logo.url,
+      seal: brandOverrides.seal?.url ?? branding.seal.url,
+    }),
+    [branding, brandOverrides],
+  );
+
+  const sizeVars = useMemo(() => {
+    const v: Record<string, string> = { ...themeVars };
+    const logoH = brandOverrides.logo?.height ?? branding.logo.height;
+    if (logoH) v["--mk-logo-size"] = `${logoH}px`;
+    return v;
+  }, [themeVars, branding, brandOverrides]);
+
+  const { downloadPng, busy } = useMakerExport(docRef, { pixelRatio: 3 });
 
   const data: LetterData = useMemo(
     () => ({
-      design, docType, schoolName, address, phone, email,
+      design, docType, schoolName: effectiveSchoolName, address: effectiveAddress,
+      phone: effectivePhone, email: effectiveEmail,
       refNo, date, place,
       name, gender, guardian, motherName, klass, admissionNo, dob, academicYear,
       nationality, religion, dateOfAdmission, dateOfLeaving, classStudying,
       reason, conduct, purpose, qualified, feesDue,
       customTitle, customBody, signName, signRole, signImg,
+      branding: docBranding,
     }),
     [
-      design, docType, schoolName, address, phone, email, refNo, date, place,
+      design, docType, effectiveSchoolName, effectiveAddress, effectivePhone, effectiveEmail,
+      refNo, date, place,
       name, gender, guardian, motherName, klass, admissionNo, dob, academicYear,
       nationality, religion, dateOfAdmission, dateOfLeaving, classStudying,
       reason, conduct, purpose, qualified, feesDue, customTitle, customBody,
-      signName, signRole, signImg,
+      signName, signRole, signImg, docBranding,
     ],
   );
 
@@ -361,347 +408,350 @@ export default function LetterGenerator({
     setSignImg(s.signature);
   }, []);
 
-  const capturePng = useCallback(async () => {
-    const node = docRef.current;
-    if (!node) throw new Error("Nothing to render.");
-    if (document.fonts?.ready) await document.fonts.ready;
-    const imgs = Array.from(node.querySelectorAll("img"));
-    await Promise.all(
-      imgs.map((img) =>
-        img.complete && img.naturalWidth > 0
-          ? Promise.resolve()
-          : img.decode().catch(() => undefined),
-      ),
-    );
-    const opts = { pixelRatio: 3, backgroundColor: "#ffffff" };
-    await toPng(node, opts);
-    return toPng(node, opts);
-  }, []);
-
   const onDownload = useCallback(async () => {
-    setBusy(true);
     try {
-      const dataUrl = await capturePng();
-      const a = document.createElement("a");
-      a.download = `${brandSlug()}-${docType}-${slugify(name)}.png`;
-      a.href = dataUrl;
-      a.click();
+      await downloadPng(`${brandSlug()}-${docType}-${slugify(name)}.png`, bg);
     } catch (err) {
       console.error(err);
-      alert("Sorry, the document could not be generated. Please try again.");
-    } finally {
-      setBusy(false);
+      toast({
+        title: "Could not generate the document",
+        description: "Please try again. If a logo was just changed, wait a moment for it to load.",
+        variant: "destructive",
+      });
     }
-  }, [capturePng, docType, name]);
+  }, [downloadPng, docType, name, bg, toast]);
 
-  const inputCls =
-    "w-full rounded-lg border border-black/15 px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20";
+  const inputCls = makerInputCls;
 
   const isTc = docType === "tc";
   const isCustom = docType === "custom";
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,440px)_1fr] lg:items-start">
-      {/* eslint-disable-next-line react/no-unknown-property */}
-      <style dangerouslySetInnerHTML={{ __html: LETTER_CSS }} />
-
-      {/* Controls */}
-      <div className="space-y-6">
-        {/* Document type & design */}
-        <div className="rounded-2xl border border-black/10 bg-white p-6 shadow-sm">
-          <h2 className="font-display text-xl text-brand">Document & design</h2>
-          <div className="mt-4">
-            <span className="mb-2 block text-sm font-medium text-ink/70">Document type</span>
-            <div className="grid grid-cols-2 gap-2">
-              {DOC_TYPES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setDocType(t.id)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
-                    docType === t.id ? "border-brand bg-brand/5 ring-2 ring-brand/20" : "border-black/15 hover:bg-black/5"
-                  }`}
-                >
-                  {t.name}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="mt-4">
-            <span className="mb-2 block text-sm font-medium text-ink/70">Letterhead style</span>
-            <div className="grid grid-cols-2 gap-2">
-              {([{ id: 1, n: "Classic" }, { id: 2, n: "Bordered" }] as const).map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setDesign(s.id)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
-                    design === s.id ? "border-brand bg-brand/5 ring-2 ring-brand/20" : "border-black/15 hover:bg-black/5"
-                  }`}
-                >
-                  {s.n}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Letterhead details */}
-        <div className="rounded-2xl border border-black/10 bg-white p-6 shadow-sm">
-          <h2 className="font-display text-xl text-brand">Letterhead</h2>
-          <label className="mt-4 block">
-            <span className="mb-1 block text-sm font-medium text-ink/70">School name</span>
-            <input type="text" value={schoolName} onChange={(e) => setSchoolName(e.target.value)} className={inputCls} />
-          </label>
-          <label className="mt-4 block">
-            <span className="mb-1 block text-sm font-medium text-ink/70">Address</span>
-            <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="City, District, PIN" className={inputCls} />
-          </label>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-ink/70">Phone</span>
-              <input type="text" value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-ink/70">Email</span>
-              <input type="text" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} />
-            </label>
-          </div>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-ink/70">Ref No.</span>
-              <input type="text" value={refNo} onChange={(e) => setRefNo(e.target.value)} placeholder="ZGS/2026/045" className={inputCls} />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-ink/70">Date</span>
-              <input type="text" value={date} onChange={(e) => setDate(e.target.value)} placeholder="08 June 2026" className={inputCls} />
-            </label>
-          </div>
-        </div>
-
-        {/* Custom letter body */}
-        {isCustom ? (
-          <div className="rounded-2xl border border-black/10 bg-white p-6 shadow-sm">
-            <h2 className="font-display text-xl text-brand">Letter content</h2>
-            <label className="mt-4 block">
-              <span className="mb-1 block text-sm font-medium text-ink/70">Title / subject</span>
-              <input type="text" value={customTitle} onChange={(e) => setCustomTitle(e.target.value)} placeholder="e.g. To Whomsoever It May Concern" className={inputCls} />
-            </label>
-            <label className="mt-4 block">
-              <span className="mb-1 block text-sm font-medium text-ink/70">Body (blank line = new paragraph)</span>
-              <textarea value={customBody} onChange={(e) => setCustomBody(e.target.value)} rows={8} placeholder="Write the letter here…" className={inputCls} />
-            </label>
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-black/10 bg-white p-6 shadow-sm">
-            <h2 className="font-display text-xl text-brand">Student details</h2>
+    <MakerShell
+      controls={
+        <>
+          {/* Document type & design */}
+          <MakerSection title="Document & design">
             <div className="mt-4">
-              <StudentPicker onPick={fillFromStudent} />
+              <span className="mb-2 block text-sm font-medium text-ink/70">Document type</span>
+              <div className="grid grid-cols-2 gap-2">
+                {DOC_TYPES.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setDocType(t.id)}
+                    className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
+                      docType === t.id ? "border-brand bg-brand/5 ring-2 ring-brand/20" : "border-black/15 hover:bg-black/5"
+                    }`}
+                  >
+                    {t.name}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="mt-4 grid grid-cols-[1fr_auto] gap-3">
+            <div className="mt-4">
+              <span className="mb-2 block text-sm font-medium text-ink/70">Letterhead style</span>
+              <DesignPicker options={DESIGNS} value={design} onChange={setDesign} />
+            </div>
+          </MakerSection>
+
+          {/* Theme */}
+          <ThemeControls
+            maker="letter"
+            baseTemplate={String(design)}
+            value={themeParams}
+            onChange={setThemeParams}
+            orgBrand={branding.primaryColor}
+          />
+
+          {/* Logo & seal */}
+          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} kinds={["logo", "seal"]} />
+
+          {/* Letterhead details */}
+          <MakerSection title="Letterhead">
+            <label className="mt-4 block">
+              <span className="mb-1 block text-sm font-medium text-ink/70">School name</span>
+              <input
+                type="text"
+                value={effectiveSchoolName}
+                onChange={(e) => {
+                  setIdentityTouched(true);
+                  setSchoolName(e.target.value);
+                  setAddress(effectiveAddress);
+                  setPhone(effectivePhone);
+                  setEmail(effectiveEmail);
+                }}
+                className={inputCls}
+              />
+            </label>
+            <label className="mt-4 block">
+              <span className="mb-1 block text-sm font-medium text-ink/70">Address</span>
+              <input
+                type="text"
+                value={effectiveAddress}
+                onChange={(e) => {
+                  setIdentityTouched(true);
+                  setSchoolName(effectiveSchoolName);
+                  setAddress(e.target.value);
+                  setPhone(effectivePhone);
+                  setEmail(effectiveEmail);
+                }}
+                placeholder="City, District, PIN"
+                className={inputCls}
+              />
+            </label>
+            <div className="mt-4 grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="mb-1 block text-sm font-medium text-ink/70">Student name</span>
-                <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" className={inputCls} />
+                <span className="mb-1 block text-sm font-medium text-ink/70">Phone</span>
+                <input
+                  type="text"
+                  value={effectivePhone}
+                  onChange={(e) => {
+                    setIdentityTouched(true);
+                    setSchoolName(effectiveSchoolName);
+                    setAddress(effectiveAddress);
+                    setPhone(e.target.value);
+                    setEmail(effectiveEmail);
+                  }}
+                  className={inputCls}
+                />
               </label>
               <label className="block">
-                <span className="mb-1 block text-sm font-medium text-ink/70">Gender</span>
-                <select value={gender} onChange={(e) => setGender(e.target.value as Gender)} className={`${inputCls} w-28`}>
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                </select>
+                <span className="mb-1 block text-sm font-medium text-ink/70">Email</span>
+                <input
+                  type="text"
+                  value={effectiveEmail}
+                  onChange={(e) => {
+                    setIdentityTouched(true);
+                    setSchoolName(effectiveSchoolName);
+                    setAddress(effectiveAddress);
+                    setPhone(effectivePhone);
+                    setEmail(e.target.value);
+                  }}
+                  className={inputCls}
+                />
               </label>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="mb-1 block text-sm font-medium text-ink/70">Father / Guardian</span>
-                <input type="text" value={guardian} onChange={(e) => setGuardian(e.target.value)} placeholder="Guardian name" className={inputCls} />
+                <span className="mb-1 block text-sm font-medium text-ink/70">Ref No.</span>
+                <input type="text" value={refNo} onChange={(e) => setRefNo(e.target.value)} placeholder="ZGS/2026/045" className={inputCls} />
               </label>
               <label className="block">
-                <span className="mb-1 block text-sm font-medium text-ink/70">Class</span>
-                <input type="text" value={klass} onChange={(e) => setKlass(e.target.value)} placeholder="6 B" className={inputCls} />
+                <span className="mb-1 block text-sm font-medium text-ink/70">Date</span>
+                <input type="text" value={date} onChange={(e) => setDate(e.target.value)} placeholder="08 June 2026" className={inputCls} />
               </label>
+            </div>
+          </MakerSection>
+
+          {/* Custom letter body */}
+          {isCustom ? (
+            <MakerSection title="Letter content">
+              <label className="mt-4 block">
+                <span className="mb-1 block text-sm font-medium text-ink/70">Title / subject</span>
+                <input type="text" value={customTitle} onChange={(e) => setCustomTitle(e.target.value)} placeholder="e.g. To Whomsoever It May Concern" className={inputCls} />
+              </label>
+              <label className="mt-4 block">
+                <span className="mb-1 block text-sm font-medium text-ink/70">Body (blank line = new paragraph)</span>
+                <textarea value={customBody} onChange={(e) => setCustomBody(e.target.value)} rows={8} placeholder="Write the letter here…" className={inputCls} />
+              </label>
+            </MakerSection>
+          ) : (
+            <MakerSection title="Student details">
+              <div className="mt-4">
+                <StudentPicker onPick={fillFromStudent} />
+              </div>
+              <div className="mt-4 grid grid-cols-[1fr_auto] gap-3">
+                <label className="block">
+                  <span className="mb-1 block text-sm font-medium text-ink/70">Student name</span>
+                  <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" className={inputCls} />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-sm font-medium text-ink/70">Gender</span>
+                  <select value={gender} onChange={(e) => setGender(e.target.value as Gender)} className={`${inputCls} w-28`}>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                  </select>
+                </label>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="mb-1 block text-sm font-medium text-ink/70">Father / Guardian</span>
+                  <input type="text" value={guardian} onChange={(e) => setGuardian(e.target.value)} placeholder="Guardian name" className={inputCls} />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-sm font-medium text-ink/70">Class</span>
+                  <input type="text" value={klass} onChange={(e) => setKlass(e.target.value)} placeholder="6 B" className={inputCls} />
+                </label>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="mb-1 block text-sm font-medium text-ink/70">Admission No.</span>
+                  <input type="text" value={admissionNo} onChange={(e) => setAdmissionNo(e.target.value)} placeholder="ZGS-2026-118" className={inputCls} />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-sm font-medium text-ink/70">Date of Birth</span>
+                  <input type="text" value={dob} onChange={(e) => setDob(e.target.value)} placeholder="07-08-2014" className={inputCls} />
+                </label>
+              </div>
+              <label className="mt-4 block">
+                <span className="mb-1 block text-sm font-medium text-ink/70">Academic year</span>
+                <input type="text" value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} placeholder="2025-26" className={inputCls} />
+              </label>
+
+              {docType === "bonafide" && (
+                <label className="mt-4 block">
+                  <span className="mb-1 block text-sm font-medium text-ink/70">Purpose <span className="text-ink/40">(optional)</span></span>
+                  <input type="text" value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="bank account opening / scholarship …" className={inputCls} />
+                </label>
+              )}
+
+              {docType === "conduct" && (
+                <label className="mt-4 block">
+                  <span className="mb-1 block text-sm font-medium text-ink/70">Conduct</span>
+                  <input type="text" value={conduct} onChange={(e) => setConduct(e.target.value)} placeholder="excellent / good / satisfactory" className={inputCls} />
+                </label>
+              )}
+
+              {isTc && (
+                <>
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <label className="block">
+                      <span className="mb-1 block text-sm font-medium text-ink/70">Mother&apos;s name</span>
+                      <input type="text" value={motherName} onChange={(e) => setMotherName(e.target.value)} className={inputCls} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-sm font-medium text-ink/70">Religion</span>
+                      <input type="text" value={religion} onChange={(e) => setReligion(e.target.value)} className={inputCls} />
+                    </label>
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <label className="block">
+                      <span className="mb-1 block text-sm font-medium text-ink/70">Nationality</span>
+                      <input type="text" value={nationality} onChange={(e) => setNationality(e.target.value)} className={inputCls} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-sm font-medium text-ink/70">Class studying</span>
+                      <input type="text" value={classStudying} onChange={(e) => setClassStudying(e.target.value)} placeholder="6 B" className={inputCls} />
+                    </label>
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <label className="block">
+                      <span className="mb-1 block text-sm font-medium text-ink/70">Date of admission</span>
+                      <input type="text" value={dateOfAdmission} onChange={(e) => setDateOfAdmission(e.target.value)} placeholder="01-06-2022" className={inputCls} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-sm font-medium text-ink/70">Date of leaving</span>
+                      <input type="text" value={dateOfLeaving} onChange={(e) => setDateOfLeaving(e.target.value)} placeholder="31-03-2026" className={inputCls} />
+                    </label>
+                  </div>
+                  <label className="mt-4 block">
+                    <span className="mb-1 block text-sm font-medium text-ink/70">Reason for leaving</span>
+                    <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At parent's request / relocation" className={inputCls} />
+                  </label>
+                  <div className="mt-4 grid grid-cols-3 gap-3">
+                    <label className="block">
+                      <span className="mb-1 block text-sm font-medium text-ink/70">Conduct</span>
+                      <input type="text" value={conduct} onChange={(e) => setConduct(e.target.value)} className={inputCls} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-sm font-medium text-ink/70">Promotion</span>
+                      <input type="text" value={qualified} onChange={(e) => setQualified(e.target.value)} className={inputCls} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-sm font-medium text-ink/70">Fees due</span>
+                      <input type="text" value={feesDue} onChange={(e) => setFeesDue(e.target.value)} className={inputCls} />
+                    </label>
+                  </div>
+                </>
+              )}
+            </MakerSection>
+          )}
+
+          {/* Signatory */}
+          <MakerSection title="Signatory & place">
+            <div className="mt-4">
+              <SignatoryPicker onPick={fillFromSignatory} />
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="mb-1 block text-sm font-medium text-ink/70">Admission No.</span>
-                <input type="text" value={admissionNo} onChange={(e) => setAdmissionNo(e.target.value)} placeholder="ZGS-2026-118" className={inputCls} />
+                <span className="mb-1 block text-sm font-medium text-ink/70">Name <span className="text-ink/40">(optional)</span></span>
+                <input type="text" value={signName} onChange={(e) => setSignName(e.target.value)} placeholder="Dr. Shameer Babu" className={inputCls} />
               </label>
               <label className="block">
-                <span className="mb-1 block text-sm font-medium text-ink/70">Date of Birth</span>
-                <input type="text" value={dob} onChange={(e) => setDob(e.target.value)} placeholder="07-08-2014" className={inputCls} />
+                <span className="mb-1 block text-sm font-medium text-ink/70">Designation</span>
+                <input type="text" value={signRole} onChange={(e) => setSignRole(e.target.value)} placeholder="Principal" className={inputCls} />
               </label>
             </div>
             <label className="mt-4 block">
-              <span className="mb-1 block text-sm font-medium text-ink/70">Academic year</span>
-              <input type="text" value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} placeholder="2025-26" className={inputCls} />
+              <span className="mb-1 block text-sm font-medium text-ink/70">Place <span className="text-ink/40">(optional)</span></span>
+              <input type="text" value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Kozhikode" className={inputCls} />
             </label>
-
-            {docType === "bonafide" && (
-              <label className="mt-4 block">
-                <span className="mb-1 block text-sm font-medium text-ink/70">Purpose <span className="text-ink/40">(optional)</span></span>
-                <input type="text" value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="bank account opening / scholarship …" className={inputCls} />
+            <div className="mt-3 flex items-center gap-3">
+              <label className="cursor-pointer rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5">
+                {signImg ? "Change signature" : "Upload signature"}
+                <input type="file" accept="image/*" onChange={onSign} className="hidden" />
               </label>
-            )}
-
-            {docType === "conduct" && (
-              <label className="mt-4 block">
-                <span className="mb-1 block text-sm font-medium text-ink/70">Conduct</span>
-                <input type="text" value={conduct} onChange={(e) => setConduct(e.target.value)} placeholder="excellent / good / satisfactory" className={inputCls} />
-              </label>
-            )}
-
-            {isTc && (
-              <>
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <label className="block">
-                    <span className="mb-1 block text-sm font-medium text-ink/70">Mother&apos;s name</span>
-                    <input type="text" value={motherName} onChange={(e) => setMotherName(e.target.value)} className={inputCls} />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-sm font-medium text-ink/70">Religion</span>
-                    <input type="text" value={religion} onChange={(e) => setReligion(e.target.value)} className={inputCls} />
-                  </label>
-                </div>
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <label className="block">
-                    <span className="mb-1 block text-sm font-medium text-ink/70">Nationality</span>
-                    <input type="text" value={nationality} onChange={(e) => setNationality(e.target.value)} className={inputCls} />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-sm font-medium text-ink/70">Class studying</span>
-                    <input type="text" value={classStudying} onChange={(e) => setClassStudying(e.target.value)} placeholder="6 B" className={inputCls} />
-                  </label>
-                </div>
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <label className="block">
-                    <span className="mb-1 block text-sm font-medium text-ink/70">Date of admission</span>
-                    <input type="text" value={dateOfAdmission} onChange={(e) => setDateOfAdmission(e.target.value)} placeholder="01-06-2022" className={inputCls} />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-sm font-medium text-ink/70">Date of leaving</span>
-                    <input type="text" value={dateOfLeaving} onChange={(e) => setDateOfLeaving(e.target.value)} placeholder="31-03-2026" className={inputCls} />
-                  </label>
-                </div>
-                <label className="mt-4 block">
-                  <span className="mb-1 block text-sm font-medium text-ink/70">Reason for leaving</span>
-                  <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At parent's request / relocation" className={inputCls} />
-                </label>
-                <div className="mt-4 grid grid-cols-3 gap-3">
-                  <label className="block">
-                    <span className="mb-1 block text-sm font-medium text-ink/70">Conduct</span>
-                    <input type="text" value={conduct} onChange={(e) => setConduct(e.target.value)} className={inputCls} />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-sm font-medium text-ink/70">Promotion</span>
-                    <input type="text" value={qualified} onChange={(e) => setQualified(e.target.value)} className={inputCls} />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-sm font-medium text-ink/70">Fees due</span>
-                    <input type="text" value={feesDue} onChange={(e) => setFeesDue(e.target.value)} className={inputCls} />
-                  </label>
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* Signatory */}
-        <div className="rounded-2xl border border-black/10 bg-white p-6 shadow-sm">
-          <h2 className="font-display text-xl text-brand">Signatory & place</h2>
-          <div className="mt-4">
-            <SignatoryPicker onPick={fillFromSignatory} />
-          </div>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-ink/70">Name <span className="text-ink/40">(optional)</span></span>
-              <input type="text" value={signName} onChange={(e) => setSignName(e.target.value)} placeholder="Dr. Shameer Babu" className={inputCls} />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-ink/70">Designation</span>
-              <input type="text" value={signRole} onChange={(e) => setSignRole(e.target.value)} placeholder="Principal" className={inputCls} />
-            </label>
-          </div>
-          <label className="mt-4 block">
-            <span className="mb-1 block text-sm font-medium text-ink/70">Place <span className="text-ink/40">(optional)</span></span>
-            <input type="text" value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Kozhikode" className={inputCls} />
-          </label>
-          <div className="mt-3 flex items-center gap-3">
-            <label className="cursor-pointer rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5">
-              {signImg ? "Change signature" : "Upload signature"}
-              <input type="file" accept="image/*" onChange={onSign} className="hidden" />
-            </label>
-            {signImg && (
-              <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={signImg} alt="" className="h-8 object-contain" />
-                <button type="button" onClick={() => setSignImg(null)} className="text-xs font-medium text-red-600 hover:underline">
-                  Remove
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Download */}
-        <button
-          type="button"
-          onClick={onDownload}
-          disabled={busy}
-          className="w-full rounded-full bg-brand px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
-        >
-          {busy ? "Generating…" : "Download document (PNG)"}
-        </button>
-      </div>
-
-      {/* Live preview */}
-      <div className="overflow-hidden rounded-2xl border border-black/10 bg-ink/5 p-4 lg:sticky lg:top-4">
-        <div ref={scalerRef} className="relative mx-auto w-full" style={{ maxWidth: W }}>
-          <div
-            style={{
-              transform: `scale(${scale})`,
-              transformOrigin: "top left",
-              position: "absolute",
-              top: 0,
-              left: 0,
-            }}
-          >
-            <div ref={docRef}>
-              <LetterDoc data={data} />
+              {signImg && (
+                <>
+                  <img src={signImg} alt="" className="h-8 object-contain" />
+                  <button type="button" onClick={() => setSignImg(null)} className="text-xs font-medium text-red-600 hover:underline">
+                    Remove
+                  </button>
+                </>
+              )}
             </div>
-          </div>
-        </div>
-      </div>
-    </div>
+          </MakerSection>
+
+          {/* Download */}
+          <MakerPrimaryButton onClick={onDownload} disabled={busy}>
+            {busy ? "Generating…" : "Download document (PNG)"}
+          </MakerPrimaryButton>
+        </>
+      }
+      preview={
+        <MakerCanvas ref={docRef} width={W} height={H} css={css} themeVars={sizeVars}>
+          <LetterDoc data={data} />
+        </MakerCanvas>
+      }
+    />
   );
 }
 
 /* -------------------------------- Styles ------------------------------- */
 
-const LETTER_CSS = `
+/** Design stylesheet, parameterized by the resolved theme (memoized per theme). */
+function letterCss(t: ResolvedMakerTheme): string {
+  const BRAND = t.brand;
+  const BRAND700 = t.brand700;
+  const ACCENT = t.accent;
+  const INK = t.ink;
+
+  return `
 .zletter {
   position: relative;
   width: 794px;
   height: 1123px;
   box-sizing: border-box;
-  background: #ffffff;
-  font-family: var(--font-inter), system-ui, sans-serif;
-  color: #1c1117;
+  background: var(--mk-bg, #ffffff);
+  font-family: var(--mk-body-font, var(--font-inter)), system-ui, sans-serif;
+  color: ${INK};
   overflow: hidden;
 }
 .zletter * { box-sizing: border-box; }
 
 .ldhead { position: relative; z-index: 2; text-align: center; }
-.ldlogo { height: 78px; width: auto; object-fit: contain; margin: 0 auto 10px; display: block; }
-.ldschool { font-family: var(--font-cinzel), serif; font-weight: 700; font-size: 32px; color: #6E1E3C; letter-spacing: 0.5px; }
+.ldlogo { height: var(--mk-logo-size, 78px); width: auto; object-fit: contain; margin: 0 auto 10px; display: block; }
+.ldschool { font-family: var(--mk-heading-font, var(--font-cinzel)), serif; font-weight: 700; font-size: 32px; color: ${BRAND}; letter-spacing: 0.5px; }
 .ldcontact { font-size: 13.5px; color: #4a4047; margin-top: 7px; }
-.ldrule { position: relative; z-index: 2; height: 3px; background: linear-gradient(90deg, #6E1E3C, #C6A875, #6E1E3C); margin: 16px 0 0; border-radius: 2px; }
+.ldrule { position: relative; z-index: 2; height: 3px; background: linear-gradient(90deg, ${BRAND}, ${ACCENT}, ${BRAND}); margin: 16px 0 0; border-radius: 2px; }
 
 .ldmeta { position: relative; z-index: 2; display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; margin-top: 22px; }
 
 .ldtitle {
   position: relative; z-index: 2; text-align: center; font-weight: 800;
-  font-size: 23px; letter-spacing: 2px; color: #6E1E3C; margin-top: 26px;
-  text-decoration: underline; text-underline-offset: 6px; text-decoration-color: #C6A875;
+  font-size: 23px; letter-spacing: 2px; color: ${BRAND}; margin-top: 26px;
+  text-decoration: underline; text-underline-offset: 6px; text-decoration-color: ${ACCENT};
 }
 
 .ldbody { position: relative; z-index: 2; margin-top: 30px; font-size: 18px; line-height: 2.05; text-align: justify; }
@@ -711,7 +761,7 @@ const LETTER_CSS = `
 .ldtc { position: relative; z-index: 2; margin-top: 26px; }
 .ldtctable { width: 100%; border-collapse: collapse; font-size: 16.5px; }
 .ldtctable td { padding: 7px 4px; vertical-align: top; }
-.ldtcn { width: 30px; color: #6E1E3C; font-weight: 700; }
+.ldtcn { width: 30px; color: ${BRAND}; font-weight: 700; }
 .ldtclabel { width: 290px; font-weight: 600; color: #3a3137; }
 .ldtcsep { width: 18px; }
 .ldtcval { font-weight: 600; border-bottom: 1px dotted #b9aea5; }
@@ -721,7 +771,7 @@ const LETTER_CSS = `
 .ldplace { font-size: 15px; font-weight: 600; line-height: 1.7; }
 .ldsign { text-align: center; }
 .ldsignimg { height: 52px; object-fit: contain; display: block; margin: 0 auto -4px; }
-.ldsignline { width: 210px; border-top: 1.5px solid #1c1117; margin-bottom: 6px; }
+.ldsignline { width: 210px; border-top: 1.5px solid ${INK}; margin-bottom: 6px; }
 .ldsignname { font-size: 16px; font-weight: 700; }
 .ldsignrole { font-size: 14px; color: #4a4047; }
 
@@ -734,6 +784,15 @@ const LETTER_CSS = `
 
 /* ---- Bordered ---- */
 .zl2 { padding: 64px 72px; }
-.zl2 .frameA { position: absolute; inset: 24px; border: 2px solid #6E1E3C; border-radius: 4px; z-index: 0; }
-.zl2 .frameA::after { content: ""; position: absolute; inset: 6px; border: 1px solid #C6A875; border-radius: 2px; }
+.zl2 .frameA { position: absolute; inset: 24px; border: 2px solid ${BRAND}; border-radius: 4px; z-index: 0; }
+.zl2 .frameA::after { content: ""; position: absolute; inset: 6px; border: 1px solid ${ACCENT}; border-radius: 2px; }
+
+/* ---- Modern Letterhead ---- */
+.zl3 { padding: 56px 64px 56px 90px; }
+.zl3 .frameA { position: absolute; left: 0; top: 0; bottom: 0; width: 14px; z-index: 0; background: linear-gradient(180deg, ${BRAND}, ${BRAND700}); }
+.zl3 .ldhead { text-align: left; }
+.zl3 .ldlogo { margin: 0 0 10px; }
+.zl3 .ldschool, .zl3 .ldcontact, .zl3 .ldtitle { text-align: left; }
+.zl3 .ldrule { background: linear-gradient(90deg, ${BRAND}, ${ACCENT}); }
 `;
+}

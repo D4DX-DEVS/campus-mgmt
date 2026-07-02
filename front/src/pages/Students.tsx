@@ -13,9 +13,10 @@ import { DataTable } from '@/components/ui/data-table';
 import { Checkbox } from '@/components/ui/checkbox';
 import { PromoteStudentsDialog } from '@/components/students/PromoteStudentsDialog';
 import { TransferCertificateDialog } from '@/components/students/TransferCertificateDialog';
+import { ImportStudentsDialog } from '@/components/students/ImportStudentsDialog';
 import { StudentHostelSection } from '@/components/students/StudentHostelSection';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Search, Edit, Trash2, UserCircle, Loader2, ArrowUpCircle, FileText, MoreHorizontal, Ban, CheckCircle, Users } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, UserCircle, Loader2, ArrowUpCircle, FileText, MoreHorizontal, Ban, CheckCircle, Users, Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useStudents, useCreateStudent, useUpdateStudent, useDeleteStudent } from '@/hooks/useStudents';
@@ -40,6 +41,7 @@ const Students = () => {
   const [filterValues, setFilterValues] = useState({});
   const [selectedStudents, setSelectedStudents] = useState<any[]>([]);
   const [isPromoteDialogOpen, setIsPromoteDialogOpen] = useState(false);
+  const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
   const [isTransferDialogOpen, setIsTransferDialogOpen] = useState(false);
   const [transferStudent, setTransferStudent] = useState<any>(null);
   const [viewingStudent, setViewingStudent] = useState<any>(null);
@@ -583,6 +585,14 @@ const Students = () => {
                 Promote ({selectedStudents.length})
               </Button>
             )}
+            <Button
+              variant="outline"
+              className="gap-2"
+              onClick={() => setIsImportDialogOpen(true)}
+            >
+              <Upload className="w-4 h-4" />
+              Import
+            </Button>
             <Dialog open={isDialogOpen} onOpenChange={(open) => {
               setIsDialogOpen(open);
               if (!open) resetForm();
@@ -1056,6 +1066,15 @@ const Students = () => {
         classes={classes}
         branches={branches}
         divisions={divisions}
+      />
+
+      {/* Import Students Dialog */}
+      <ImportStudentsDialog
+        open={isImportDialogOpen}
+        onOpenChange={setIsImportDialogOpen}
+        classes={classes}
+        branches={branches}
+        onSuccess={refreshStudents}
       />
 
       {/* Transfer Certificate Dialog */}

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { PageSkeleton } from '@/components/ui/page-skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -7,6 +8,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { DataTable } from '@/components/ui/data-table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useDesignations, useCreateDesignation, useUpdateDesignation, useDeleteDesignation } from '@/hooks/useDesignations';
 import { Plus, Search, Edit, Trash2, Briefcase, Loader2 } from 'lucide-react';
@@ -38,6 +42,7 @@ const Designations = () => {
   const createDesignationMutation = useCreateDesignation();
   const updateDesignationMutation = useUpdateDesignation();
   const deleteDesignationMutation = useDeleteDesignation();
+  const selection = useRowSelection<any>((d) => d._id);
 
   // Get data from API (server-side filtered and paginated)
   const designations = designationsResponse?.data || [];
@@ -146,18 +151,30 @@ const Designations = () => {
     );
   };
 
+  const handleBulkDelete = () => {
+    confirm(
+      {
+        title: 'Delete Designations',
+        description: `Delete ${selection.count} selected designation(s)? This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive'
+      },
+      async () => {
+        for (const id of selection.selectedKeys) {
+          await deleteDesignationMutation.mutateAsync(id);
+        }
+        selection.clear();
+      }
+    );
+  };
+
 
 
   // Show loading state
   if (isLoading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <div className="flex items-center gap-2">
-            <Loader2 className="w-6 h-6 animate-spin" />
-            <span>Loading designations...</span>
-          </div>
-        </div>
+        <PageSkeleton />
       </AppLayout>
     );
   }
@@ -307,9 +324,21 @@ const Designations = () => {
           }}
         >
           <div className="overflow-x-auto">
+            <BulkActionBar count={selection.count} onClear={selection.clear}>
+              <Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}>
+                <Trash2 className="h-3.5 w-3.5" /> Delete
+              </Button>
+            </BulkActionBar>
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b bg-muted/50">
+                  <th className="w-10 p-4">
+                    <Checkbox
+                      checked={selection.allSelected(designations)}
+                      onCheckedChange={() => selection.toggleAll(designations)}
+                      aria-label="Select all"
+                    />
+                  </th>
                   <th className="text-left p-4 font-semibold">Name</th>
                   <th className="text-left p-4 font-semibold">Description</th>
                   <th className="text-left p-4 font-semibold">Status</th>
@@ -320,6 +349,13 @@ const Designations = () => {
               <tbody>
                 {designations.map(designation => (
                   <tr key={designation._id} className="border-b hover:bg-muted/50 transition-colors">
+                    <td className="w-10 p-4" onClick={e => e.stopPropagation()}>
+                      <Checkbox
+                        checked={selection.isSelected(designation)}
+                        onCheckedChange={() => selection.toggle(designation)}
+                        aria-label="Select row"
+                      />
+                    </td>
                     <td className="p-4 font-medium">{designation.name}</td>
                     <td className="p-4 text-sm text-muted-foreground">{designation.description || 'N/A'}</td>
                     <td className="p-4">

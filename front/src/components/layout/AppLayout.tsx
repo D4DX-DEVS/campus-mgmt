@@ -42,12 +42,12 @@ import {
   Settings,
   ChevronDown,
   ChevronRight,
+  Check,
   Building2,
   Activity,
   Briefcase,
   Search,
   Wallet,
-  BarChart3,
   Book,
   BarChart,
   MapPin,
@@ -277,31 +277,31 @@ const studentSelfServiceItems: MenuItem[] = [
 // ── FINANCE & ACCOUNTING ─────────────────────────────────────────────
 
 const financeItems: MenuItem[] = [
-  { icon: DollarSign, label: 'Fee Management', path: '/fees', permission: { module: 'fees' } },
-  { icon: Settings, label: 'Fee Structures', path: '/fee-structures', permission: { module: 'fees' } },
-  { icon: Tags, label: 'Fee Types', path: '/fee-type-configs', permission: { module: 'fees' } },
-  { icon: Tags, label: 'Coupons', path: '/coupons', permission: { module: 'fees' } },
-  { icon: Receipt, label: 'Payroll', path: '/payroll', permission: { module: 'payroll' } },
-  { icon: FileText, label: 'Expenses', path: '/expenses', permission: { module: 'expenses' } },
-  { icon: Receipt, label: 'Expense Categories', path: '/expense-categories', permission: { module: 'expenses' } },
-  { icon: TrendingUp, label: 'Income', path: '/income', permission: { module: 'income' } },
-  { icon: TrendingUp, label: 'Income Categories', path: '/income-categories', permission: { module: 'income' } },
+  { icon: DollarSign, label: 'Fee Management', path: '/fees', group: 'Billing', permission: { module: 'fees' } },
+  { icon: Settings, label: 'Fee Structures', path: '/fee-structures', group: 'Billing', permission: { module: 'fees' } },
+  { icon: Tags, label: 'Fee Types', path: '/fee-type-configs', group: 'Billing', permission: { module: 'fees' } },
+  { icon: Tags, label: 'Coupons', path: '/coupons', group: 'Billing', permission: { module: 'fees' } },
+  { icon: Receipt, label: 'Payroll', path: '/payroll', group: 'Payroll', permission: { module: 'payroll' } },
+  { icon: FileText, label: 'Expenses', path: '/expenses', group: 'Expenses', permission: { module: 'expenses' } },
+  { icon: Receipt, label: 'Expense Categories', path: '/expense-categories', group: 'Expenses', permission: { module: 'expenses' } },
+  { icon: TrendingUp, label: 'Income', path: '/income', group: 'Income', permission: { module: 'income' } },
+  { icon: TrendingUp, label: 'Income Categories', path: '/income-categories', group: 'Income', permission: { module: 'income' } },
 ];
 
 const accountingItems: MenuItem[] = [
-  { icon: Book, label: 'Day Book', path: '/accounting/daybook', permission: { module: 'accounting' } },
-  { icon: FileText, label: 'Ledger', path: '/accounting/ledger', permission: { module: 'accounting' } },
-  { icon: Receipt, label: 'Fee Details', path: '/accounting/fee-details', permission: { module: 'accounting' } },
-  { icon: BarChart, label: 'Balance Sheet', path: '/accounting/balance-sheet', permission: { module: 'accounting' } },
-  { icon: TrendingUp, label: 'Annual Report', path: '/accounting/annual-report', permission: { module: 'accounting' } },
-  { icon: Tag, label: 'Discount Report', path: '/accounting/discount-report', permission: { module: 'accounting' } },
+  { icon: Book, label: 'Day Book', path: '/accounting/daybook', group: 'Accounting', permission: { module: 'accounting' } },
+  { icon: FileText, label: 'Ledger', path: '/accounting/ledger', group: 'Accounting', permission: { module: 'accounting' } },
+  { icon: Receipt, label: 'Fee Details', path: '/accounting/fee-details', group: 'Accounting', permission: { module: 'accounting' } },
+  { icon: BarChart, label: 'Balance Sheet', path: '/accounting/balance-sheet', group: 'Accounting', permission: { module: 'accounting' } },
+  { icon: TrendingUp, label: 'Annual Report', path: '/accounting/annual-report', group: 'Accounting', permission: { module: 'accounting' } },
+  { icon: Tag, label: 'Discount Report', path: '/accounting/discount-report', group: 'Accounting', permission: { module: 'accounting' } },
 ];
 
 // ── SYSTEM ───────────────────────────────────────────────────────────
 
 const reportsItems: MenuItem[] = [
-  { icon: TrendingUp, label: 'Reports', path: '/reports', permission: { module: 'reports' } },
-  { icon: Activity, label: 'Activity Log', path: '/activity-log', permission: { module: 'activity_logs' } },
+  { icon: TrendingUp, label: 'Reports', path: '/reports', group: 'Reports', permission: { module: 'reports' } },
+  { icon: Activity, label: 'Activity Log', path: '/activity-log', group: 'Reports', permission: { module: 'activity_logs' } },
 ];
 
 const adminItems: MenuItem[] = [
@@ -343,18 +343,11 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   const { isModuleEnabled } = useFeatureAccess();
   const { confirm, ConfirmationComponent } = useConfirmation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => getStoredBoolean('sidebar:isOpen', false));
-  const [isPeopleOpen, setIsPeopleOpen] = useState(() => getStoredBoolean('sidebar:people', false));
-  const [isAcademicSetupOpen, setIsAcademicSetupOpen] = useState(() => getStoredBoolean('sidebar:academicSetup', false));
-  const [isExamOpen, setIsExamOpen] = useState(() => getStoredBoolean('sidebar:exam', false));
-  const [isAttendanceOpen, setIsAttendanceOpen] = useState(() => getStoredBoolean('sidebar:attendance', false));
-  const [isFinanceOpen, setIsFinanceOpen] = useState(() => getStoredBoolean('sidebar:finance', false));
-  const [isAccountingOpen, setIsAccountingOpen] = useState(() => getStoredBoolean('sidebar:accounting', false));
-  const [isReportsOpen, setIsReportsOpen] = useState(() => getStoredBoolean('sidebar:reports', false));
-  const [isAdminOpen, setIsAdminOpen] = useState(() => getStoredBoolean('sidebar:admin', false));
-  const [isOperationsOpen, setIsOperationsOpen] = useState(() => getStoredBoolean('sidebar:operations', false));
-  const [isDesignStudioOpen, setIsDesignStudioOpen] = useState(() => getStoredBoolean('sidebar:designStudio', false));
-  const [isWebsiteOpen, setIsWebsiteOpen] = useState(() => getStoredBoolean('sidebar:website', false));  const [isLmsOpen, setIsLmsOpen] = useState(() => getStoredBoolean('sidebar:lms', false));
-  const [isStudentSelfOpen, setIsStudentSelfOpen] = useState(() => getStoredBoolean('sidebar:studentSelf', false));
+  // Collapsible sidebar sections; keyed by section key, persisted across sessions.
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => {
+    if (typeof window === 'undefined') return {};
+    try { return JSON.parse(window.localStorage.getItem('sidebar:expandedSections') || '{}'); } catch { return {}; }
+  });
   const [commandOpen, setCommandOpen] = useState(false);
   const sidebarScrollRef = useRef<HTMLDivElement>(null);
 
@@ -425,49 +418,7 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
     }
   }, [location.pathname]);
 
-  // Auto-expand the section that contains the current route
-  useEffect(() => {
-    const path = location.pathname;
-    if (peopleItems.some((i) => i.path === path) && !isPeopleOpen) {
-      setIsPeopleOpen(true); setStoredBoolean('sidebar:people', true);
-    }
-    if (academicSetupItems.some((i) => i.path === path) && !isAcademicSetupOpen) {
-      setIsAcademicSetupOpen(true); setStoredBoolean('sidebar:academicSetup', true);
-    }
-    if (examItems.some((i) => i.path === path) && !isExamOpen) {
-      setIsExamOpen(true); setStoredBoolean('sidebar:exam', true);
-    }
-    if (attendanceItems.some((i) => i.path === path) && !isAttendanceOpen) {
-      setIsAttendanceOpen(true); setStoredBoolean('sidebar:attendance', true);
-    }
-    if (financeItems.some((i) => i.path === path) && !isFinanceOpen) {
-      setIsFinanceOpen(true); setStoredBoolean('sidebar:finance', true);
-    }
-    if (accountingItems.some((i) => i.path === path) && !isAccountingOpen) {
-      setIsAccountingOpen(true); setStoredBoolean('sidebar:accounting', true);
-    }
-    if (reportsItems.some((i) => i.path === path) && !isReportsOpen) {
-      setIsReportsOpen(true); setStoredBoolean('sidebar:reports', true);
-    }
-    if (operationsItems.some((i) => i.path === path) && !isOperationsOpen) {
-      setIsOperationsOpen(true); setStoredBoolean('sidebar:operations', true);
-    }
-    if (adminItems.some((i) => i.path === path) && !isAdminOpen) {
-      setIsAdminOpen(true); setStoredBoolean('sidebar:admin', true);
-    }
-    if (designStudioItems.some((i) => i.path === path) && !isDesignStudioOpen) {
-      setIsDesignStudioOpen(true); setStoredBoolean('sidebar:designStudio', true);
-    }
-    if ((websiteItems.some((i) => i.path === path) || path.startsWith('/website')) && !isWebsiteOpen) {
-      setIsWebsiteOpen(true); setStoredBoolean('sidebar:website', true);
-    }
-    if ([...lmsTeacherItems, ...lmsStudentItems].some((i) => i.path === path) && !isLmsOpen) {
-      setIsLmsOpen(true); setStoredBoolean('sidebar:lms', true);
-    }
-    if (studentSelfServiceItems.some((i) => i.path === path) && !isStudentSelfOpen) {
-      setIsStudentSelfOpen(true); setStoredBoolean('sidebar:studentSelf', true);
-    }
-  }, [location.pathname]);
+  // (Section auto-selection lives after navSections is defined, below.)
 
   const isPlatformAdmin = user?.role === 'platform_admin';
   const isOrgAdmin = user?.role === 'org_admin';
@@ -505,6 +456,61 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   const filteredWebsiteItems = useMemo(() => filterMenuItems(websiteItems), [user, isModuleEnabled]);
   const filteredLmsItems = useMemo(() => filterMenuItems([...lmsTeacherItems, ...lmsStudentItems]), [user, isModuleEnabled]);
   const filteredStudentSelfItems = useMemo(() => filterMenuItems(studentSelfServiceItems), [user, isModuleEnabled]);
+
+  // ── Sidebar model ─────────────────────────────────────────────────────
+  // Flat, always-visible entries at the top of the sidebar (no sub-items).
+  const standaloneItems = useMemo(() => {
+    const arr: MenuItem[] = [{ icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' }];
+    if (showBranchMenus) {
+      arr.push({ icon: Megaphone, label: 'Announcements', path: '/announcements' });
+      arr.push(...filterMenuItems([{ icon: Sparkles, label: 'AI Studio', path: '/ai-studio', permission: { module: 'ai' } }]));
+    }
+    return arr;
+  }, [user, isModuleEnabled, showBranchMenus]);
+
+  // Collapsible sections; related pages are grouped together to keep the list short.
+  const navSections = useMemo(() => {
+    const s: { key: string; label: string; icon: LucideIcon; items: MenuItem[] }[] = [];
+    if (isPlatformAdmin && filteredPlatformAdminItems.length) s.push({ key: 'platform', label: 'Platform', icon: Building2, items: filteredPlatformAdminItems });
+    if (isOrgAdmin && !isInBranchContext && filteredOrgAdminItems.length) s.push({ key: 'org', label: 'Organization', icon: Building2, items: filteredOrgAdminItems });
+    if ((isPlatformAdmin || isOrgAdmin) && filteredDesignStudioItems.length) s.push({ key: 'design', label: 'Design Studio', icon: Palette, items: filteredDesignStudioItems });
+    if ((isPlatformAdmin || isOrgAdmin) && filteredWebsiteItems.length) s.push({ key: 'website', label: 'Website', icon: Globe2, items: filteredWebsiteItems });
+    if (showBranchMenus) {
+      if (filteredPeopleItems.length || filteredParentItems.length) s.push({ key: 'people', label: 'People', icon: Users, items: [...filteredPeopleItems, ...filteredParentItems] });
+      if (filteredAcademicSetupItems.length || filteredStudentSelfItems.length) s.push({ key: 'academics', label: 'Academics', icon: GraduationCap, items: [...filteredAcademicSetupItems, ...filteredStudentSelfItems] });
+      if (filteredExamItems.length) s.push({ key: 'exam', label: 'Exams', icon: ClipboardList, items: filteredExamItems });
+      if (filteredAttendanceItems.length) s.push({ key: 'attendance', label: 'Attendance', icon: CalendarCheck, items: filteredAttendanceItems });
+      if (filteredLmsItems.length) s.push({ key: 'lms', label: 'LMS', icon: BookOpenCheck, items: filteredLmsItems });
+      if (filteredFinanceItems.length || filteredAccountingItems.length) s.push({ key: 'finance', label: 'Finance', icon: Wallet, items: [...filteredFinanceItems, ...filteredAccountingItems] });
+      if (filteredOperationsItems.length) s.push({ key: 'operations', label: 'Operations', icon: Package, items: filteredOperationsItems });
+      if (filteredAdminItems.length || filteredReportsItems.length) s.push({ key: 'admin', label: 'Administration', icon: Settings, items: [...filteredAdminItems, ...filteredReportsItems] });
+    }
+    return s;
+  }, [isPlatformAdmin, isOrgAdmin, isInBranchContext, showBranchMenus, filteredPlatformAdminItems, filteredOrgAdminItems, filteredDesignStudioItems, filteredWebsiteItems, filteredPeopleItems, filteredAcademicSetupItems, filteredExamItems, filteredAttendanceItems, filteredLmsItems, filteredStudentSelfItems, filteredFinanceItems, filteredAccountingItems, filteredOperationsItems, filteredParentItems, filteredReportsItems, filteredAdminItems]);
+
+  // Auto-expand whichever section owns the current route, so the active page
+  // is never hidden inside a collapsed group.
+  useEffect(() => {
+    const path = location.pathname;
+    const match = navSections.find((sec) =>
+      sec.items.some((i) => i.path === path) || (sec.key === 'website' && path.startsWith('/website'))
+    );
+    if (match && !expandedSections[match.key]) {
+      setExpandedSections((prev) => {
+        const next = { ...prev, [match.key]: true };
+        try { window.localStorage.setItem('sidebar:expandedSections', JSON.stringify(next)); } catch { /* ignore */ }
+        return next;
+      });
+    }
+  }, [location.pathname, navSections]);
+
+  const toggleSection = useCallback((key: string) => {
+    setExpandedSections((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try { window.localStorage.setItem('sidebar:expandedSections', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
 
   // All accessible items for Command dialog
   const allCommandItems = useMemo(() => {
@@ -575,27 +581,25 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
   };
 
   const renderSection = (
+    key: string,
     label: string,
     icon: LucideIcon,
     items: MenuItem[],
-    isOpen: boolean,
-    setOpen: React.Dispatch<React.SetStateAction<boolean>>,
-    storageKey: string,
-    shouldExpand: boolean
+    isOpen: boolean
   ) => {
     if (items.length === 0) return null;
     const SectionIcon = icon;
     return (
-      <div className="pt-3">
+      <div key={key} className="pt-1">
         <button
-          onClick={() => setOpen((prev) => { const next = !prev; setStoredBoolean(storageKey, next); return next; })}
+          onClick={() => toggleSection(key)}
           className="w-full flex items-center justify-start gap-2.5 px-3 py-2 rounded-md text-[13px] font-semibold text-sidebar-foreground hover:bg-sidebar-accent/50 transition-colors text-left"
         >
           <SectionIcon className="w-[18px] h-[18px] flex-shrink-0" />
           <span className="flex-1 text-left">{label}</span>
-          {shouldExpand ? <ChevronDown className="w-4 h-4 flex-shrink-0" /> : <ChevronRight className="w-4 h-4 flex-shrink-0" />}
+          {isOpen ? <ChevronDown className="w-4 h-4 flex-shrink-0" /> : <ChevronRight className="w-4 h-4 flex-shrink-0" />}
         </button>
-        {shouldExpand && (
+        {isOpen && (
           <div className="ml-4 mt-1 space-y-0.5">
             {items.map((item, idx) => {
               const prevGroup = idx > 0 ? items[idx - 1].group : undefined;
@@ -656,173 +660,37 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
         {isSidebarOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
       </button>
 
-      {/* Sidebar */}
+      {/* Sidebar — single column: logo header + flat nav + collapsible sections */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-sidebar border-r border-sidebar-border transform transition-transform duration-200 ease-in-out ${
+        className={`fixed lg:static inset-y-0 left-0 z-40 flex w-64 flex-col bg-sidebar border-r border-sidebar-border transform transition-transform duration-200 ease-in-out ${
           isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
         } lg:translate-x-0`}
       >
-        <div className="flex flex-col h-full">
-          {/* Logo */}
-          <div className="border-b border-sidebar-border overflow-hidden h-32 flex items-center justify-center px-4 py-3">
-            {displayLogo ? (
-              <img src={displayLogo} alt={displayName} className="max-h-full max-w-full object-contain block" />
-            ) : hasMultipleOrgs ? (
-              <span className="text-lg font-bold text-sidebar-foreground text-center leading-tight">{displayName}</span>
-            ) : (
-              <img src="/logoo.png" alt={displayName} className="max-h-full max-w-full object-contain block" />
-            )}
+        <div className="flex h-20 flex-shrink-0 items-center justify-center px-4 overflow-hidden">
+          {displayLogo ? (
+            <img src={displayLogo} alt={displayName} className="max-h-16 max-w-full object-contain block" />
+          ) : (
+            <img src="/logoo.png" alt={displayName} className="max-h-16 max-w-full object-contain block" />
+          )}
+        </div>
+        {isInBranchContext && (
+          <div className="px-3 pb-2 flex-shrink-0">
+            <div className="px-3 py-1.5 rounded-md bg-blue-500/10 border border-blue-500/20">
+              <p className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 truncate">
+                Branch: {selectedBranch?.name}
+              </p>
+            </div>
           </div>
-
-          {/* Navigation */}
-          <ScrollArea className="flex-1 px-3 py-3" ref={sidebarScrollRef}>
-            <nav className="space-y-0.5">
-              {/* Dashboard */}
-              <button
-                onClick={() => navigatePreservingScroll('/dashboard')}
-                className={`w-full flex items-center justify-start gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium transition-colors text-left ${
-                  location.pathname === '/dashboard'
-                    ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                    : 'text-sidebar-foreground hover:bg-sidebar-accent/50'
-                }`}
-              >
-                <LayoutDashboard className="w-[18px] h-[18px] flex-shrink-0" />
-                <span className="flex-1 text-left">Dashboard</span>
-              </button>
-
-              {/* PLATFORM ADMIN */}
-              {isPlatformAdmin && (
-                <div className="pt-3 border-t border-sidebar-border/20">
-                  <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">PLATFORM MANAGEMENT</p>
-                  {filteredPlatformAdminItems.map(renderNavButton)}
-                </div>
-              )}
-
-              {/* ORG ADMIN (org-level) */}
-              {isOrgAdmin && !isInBranchContext && (
-                <div className="pt-3 border-t border-sidebar-border/20">
-                  <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">ORGANIZATION</p>
-                  {filteredOrgAdminItems.map(renderNavButton)}
-                </div>
-              )}
-
-              {/* DESIGN STUDIO (maker tools) */}
-              {(isPlatformAdmin || isOrgAdmin) && filteredDesignStudioItems.length > 0 && (
-                <div className="pt-3 border-t border-sidebar-border/20">
-                  <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">DESIGN STUDIO</p>
-                  {renderSection('Maker Tools', Palette, filteredDesignStudioItems, isDesignStudioOpen, setIsDesignStudioOpen, 'sidebar:designStudio', isDesignStudioOpen)}
-                </div>
-              )}
-
-              {/* WEBSITE (public marketing site) */}
-              {(isPlatformAdmin || isOrgAdmin) && filteredWebsiteItems.length > 0 && (
-                <div className="pt-3 border-t border-sidebar-border/20">
-                  <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">WEBSITE</p>
-                  {renderSection('Website', Globe2, filteredWebsiteItems, isWebsiteOpen, setIsWebsiteOpen, 'sidebar:website', isWebsiteOpen)}
-                </div>
-              )}
-
-              {/* BRANCH-LEVEL MENUS */}
-              {showBranchMenus && (
-                <>
-                  {isInBranchContext && (
-                    <div className="pt-2 pb-1">
-                      <div className="px-3 py-1.5 rounded-md bg-blue-500/10 border border-blue-500/20">
-                        <p className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                          Branch: {selectedBranch?.name}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* ── SCHOOL MANAGEMENT ── */}
-                  {(filteredPeopleItems.length > 0 || filteredAcademicSetupItems.length > 0 || filteredExamItems.length > 0) && (
-                    <div className="pt-3 border-t border-sidebar-border/20">
-                      <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">SCHOOL MANAGEMENT</p>
-                    </div>
-                  )}
-                  {renderSection('People', Users, filteredPeopleItems, isPeopleOpen, setIsPeopleOpen, 'sidebar:people', isPeopleOpen)}
-                  {renderSection('Academics', GraduationCap, filteredAcademicSetupItems, isAcademicSetupOpen, setIsAcademicSetupOpen, 'sidebar:academicSetup', isAcademicSetupOpen)}
-                  {renderSection('Exam & Assessment', ClipboardList, filteredExamItems, isExamOpen, setIsExamOpen, 'sidebar:exam', isExamOpen)}
-                  {renderSection('Attendance', CalendarCheck, filteredAttendanceItems, isAttendanceOpen, setIsAttendanceOpen, 'sidebar:attendance', isAttendanceOpen)}
-
-                  {/* Announcements - standalone link */}
-                  {renderNavButton({ icon: Megaphone, label: 'Announcements', path: '/announcements' })}
-
-                  {/* AI Studio - standalone link */}
-                  {filterMenuItems([{ icon: Sparkles, label: 'AI Studio', path: '/ai-studio', permission: { module: 'ai' } }]).map((item) => renderNavButton(item))}
-
-                  {/* Messages - standalone link, all roles */}
-                  <ChatNavButton />
-
-                  {/* ── LMS ── */}
-                  {filteredLmsItems.length > 0 && (
-                    <div className="pt-3 border-t border-sidebar-border/20">
-                      <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">LEARNING</p>
-                    </div>
-                  )}
-                  {renderSection('LMS', BookOpenCheck, filteredLmsItems, isLmsOpen, setIsLmsOpen, 'sidebar:lms', isLmsOpen)}
-
-                  {/* ── STUDENT SELF-SERVICE ── */}
-                  {filteredStudentSelfItems.length > 0 && (
-                    <div className="pt-3 border-t border-sidebar-border/20">
-                      <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">MY ACADEMIC</p>
-                    </div>
-                  )}
-                  {renderSection('My Academic', BookMarked, filteredStudentSelfItems, isStudentSelfOpen, setIsStudentSelfOpen, 'sidebar:studentSelf', isStudentSelfOpen)}
-
-                  {/* ── FINANCE & ACCOUNTING ── */}
-                  {(filteredFinanceItems.length > 0 || filteredAccountingItems.length > 0) && (
-                    <div className="pt-3 border-t border-sidebar-border/20">
-                      <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">FINANCE & ACCOUNTING</p>
-                    </div>
-                  )}
-                  {renderSection('Finance', Wallet, filteredFinanceItems, isFinanceOpen, setIsFinanceOpen, 'sidebar:finance', isFinanceOpen)}
-                  {renderSection('Accounting', BarChart3, filteredAccountingItems, isAccountingOpen, setIsAccountingOpen, 'sidebar:accounting', isAccountingOpen)}
-
-                  {/* ── OPERATIONS ── */}
-                  {filteredOperationsItems.length > 0 && (
-                    <div className="pt-3 border-t border-sidebar-border/20">
-                      <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">OPERATIONS</p>
-                    </div>
-                  )}
-                  {renderSection('Operations', Package, filteredOperationsItems, isOperationsOpen, setIsOperationsOpen, 'sidebar:operations', isOperationsOpen)}
-
-                  {/* ── PARENT ── */}
-                  {filteredParentItems.length > 0 && (
-                    <div className="pt-3 border-t border-sidebar-border/20">
-                      <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">PARENT</p>
-                    </div>
-                  )}
-                  {filteredParentItems.map((item) => renderNavButton(item))}
-
-                  {/* ── SYSTEM ── */}
-                  {(filteredReportsItems.length > 0 || filteredAdminItems.length > 0) && (
-                    <div className="pt-3 border-t border-sidebar-border/20">
-                      <p className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/50 mb-1">SYSTEM</p>
-                    </div>
-                  )}
-                  {renderSection('Reports & Analytics', BarChart3, filteredReportsItems, isReportsOpen, setIsReportsOpen, 'sidebar:reports', isReportsOpen)}
-                  {renderSection('Administration', Settings, filteredAdminItems, isAdminOpen, setIsAdminOpen, 'sidebar:admin', isAdminOpen)}
-                </>
-              )}
-            </nav>
-          </ScrollArea>
-
-          {/* Help Link */}
-          <div className="px-3 py-2 border-t border-sidebar-border/20">
-            <button
-              onClick={() => navigatePreservingScroll('/help')}
-              className={`w-full flex items-center justify-start gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium transition-colors text-left ${
-                location.pathname === '/help'
-                  ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                  : 'text-sidebar-foreground hover:bg-sidebar-accent/50'
-              }`}
-            >
-              <CircleHelp className="w-[18px] h-[18px] flex-shrink-0" />
-              <span className="flex-1 text-left">Help Center</span>
-            </button>
-          </div>
+        )}
+        <ScrollArea className="flex-1 min-h-0 px-3" hideScrollbar ref={sidebarScrollRef}>
+          <nav className="space-y-0.5 py-2">
+            {standaloneItems.map((item) => renderNavButton(item))}
+            {showBranchMenus && <ChatNavButton />}
+            {navSections.map((sec) => renderSection(sec.key, sec.label, sec.icon, sec.items, !!expandedSections[sec.key]))}
+          </nav>
+        </ScrollArea>
+        <div className="border-t border-sidebar-border p-2 flex-shrink-0">
+          {renderNavButton({ icon: CircleHelp, label: 'Help', path: '/help' })}
         </div>
       </aside>
 

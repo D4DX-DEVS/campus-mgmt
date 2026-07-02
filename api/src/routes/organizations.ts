@@ -1,8 +1,10 @@
 import express, { Response } from 'express';
 import crypto from 'crypto';
+import Joi from 'joi';
 import { Organization } from '../models/Organization';
+import { Branch } from '../models/Branch';
 import { authenticate, authorize } from '../middleware/auth';
-import { AuthenticatedRequest } from '../types';
+import { AuthenticatedRequest, IBrandAssets } from '../types';
 import { ActivityLog } from '../models/ActivityLog';
 import { revalidateWebsite } from '../utils/revalidateWebsite';
 import { encryptSecret } from '../utils/secretVault';
@@ -124,7 +126,7 @@ router.get('/my-organization', authenticate, async (req: AuthenticatedRequest, r
     return;
   }
   const organization = await Organization.findById(req.user!.organizationId).select(
-    'name code address phone email website logo status currency currencySymbol'
+    'name code address phone email website logo status currency currencySymbol tagline primaryColor brandAssets'
   );
   if (!organization) {
     res.status(404).json({ success: false, message: 'Organization was not found.' });
@@ -202,6 +204,150 @@ router.post('/', authenticate, authorize('platform_admin'), async (req: Authenti
   res.status(201).json({ success: true, data: organization, message: 'Organization created successfully' });
 });
 
+// ── Brand assets (Design Studio + website logo/whiteLogo/seal library) ──────
+
+const HEX_COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+const brandAssetSchema = Joi.object({
+  url: Joi.string().uri({ allowRelative: true }).allow('', null).max(1000),
+  width: Joi.number().integer().min(16).max(2000).allow(null),
+  height: Joi.number().integer().min(16).max(2000).allow(null),
+});
+
+const brandAssetsSchema = Joi.object({
+  logo: brandAssetSchema,
+  whiteLogo: brandAssetSchema,
+  seal: brandAssetSchema,
+});
+
+/**
+ * Branding/theme fields accepted on the organization update. Other org fields
+ * (name/contact/business settings) keep their existing handling; unknown keys
+ * are allowed so this schema only guards the theming surface.
+ */
+const orgBrandingSchema = Joi.object({
+  primaryColor: Joi.string().pattern(HEX_COLOR).allow('', null),
+  secondaryColor: Joi.string().pattern(HEX_COLOR).allow('', null),
+  accentColor: Joi.string().pattern(HEX_COLOR).allow('', null),
+  bgColor: Joi.string().pattern(HEX_COLOR).allow('', null),
+  textColor: Joi.string().pattern(HEX_COLOR).allow('', null),
+  themePreset: Joi.number().integer().min(1).max(12),
+  fontFamily: Joi.string().max(200).allow('', null),
+  headingFont: Joi.string().max(80).allow('', null),
+  bodyFont: Joi.string().max(80).allow('', null),
+  siteTemplate: Joi.string().max(40).allow('', null),
+  customPresets: Joi.array().max(20).items(
+    Joi.object({
+      id: Joi.string().min(1).max(60).required(),
+      name: Joi.string().min(1).max(80).required(),
+      brand: Joi.string().pattern(HEX_COLOR).required(),
+      brand700: Joi.string().pattern(HEX_COLOR).allow('', null),
+      accent: Joi.string().pattern(HEX_COLOR).allow('', null),
+      bg: Joi.string().pattern(HEX_COLOR).allow('', null),
+      text: Joi.string().pattern(HEX_COLOR).allow('', null),
+      headingFont: Joi.string().max(80).allow('', null),
+      bodyFont: Joi.string().max(80).allow('', null),
+    })
+  ),
+  brandAssets: brandAssetsSchema,
+  metaDescription: Joi.string().max(300).allow('', null),
+  ogImage: Joi.string().max(1000).allow('', null),
+  mapEmbed: Joi.string().max(4000).allow('', null),
+  websiteEnabled: Joi.boolean(),
+}).unknown(true);
+
+/** Merge branch brand-asset overrides over org defaults (legacy `logo` as base fallback). */
+function resolveBrandAssets(org: any, branch: any | null): IBrandAssets {
+  const orgAssets: IBrandAssets = org?.brandAssets || {};
+  const branchAssets: IBrandAssets = branch?.brandAssets || {};
+  const fallbackLogo = branch?.logo || org?.logo || undefined;
+  const pick = (key: keyof IBrandAssets) => {
+    const fromBranch = branchAssets[key];
+    const fromOrg = orgAssets[key];
+    const chosen = fromBranch?.url ? fromBranch : fromOrg;
+    if (key === 'logo' && !chosen?.url && fallbackLogo) return { url: fallbackLogo };
+    return chosen && chosen.url ? { url: chosen.url, width: chosen.width, height: chosen.height } : undefined;
+  };
+  return { logo: pick('logo'), whiteLogo: pick('whiteLogo'), seal: pick('seal') };
+}
+
+function canAccessOrg(req: AuthenticatedRequest, orgId: string): boolean {
+  if (req.user!.role === 'platform_admin') return true;
+  return req.user!.organizationId?.toString() === orgId;
+}
+
+/**
+ * Resolved brand assets for the current org (+ optional branch overrides via
+ * ?branchId=). Any authenticated member can read; makers use this.
+ */
+router.get('/:id/brand-assets', authenticate, async (req: AuthenticatedRequest, res: Response) => {
+  const organization = await Organization.findById(req.params.id).select('logo brandAssets');
+  if (!organization) {
+    res.status(404).json({ success: false, message: 'Organization was not found.' });
+    return;
+  }
+  if (!canAccessOrg(req, (organization._id as any).toString())) {
+    res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
+    return;
+  }
+
+  let branch: any = null;
+  const branchId = (req.query.branchId as string) || undefined;
+  if (branchId) {
+    branch = await Branch.findOne({ _id: branchId, organizationId: organization._id }).select('logo brandAssets');
+  }
+
+  res.json({
+    success: true,
+    data: {
+      resolved: resolveBrandAssets(organization, branch),
+      organization: (organization as any).brandAssets || {},
+      branch: branch ? branch.brandAssets || {} : null,
+    },
+  });
+});
+
+/** Update the org-level brand asset library. */
+router.put('/:id/brand-assets', authenticate, authorize('platform_admin', 'org_admin'), async (req: AuthenticatedRequest, res: Response) => {
+  const organization = await Organization.findById(req.params.id);
+  if (!organization) {
+    res.status(404).json({ success: false, message: 'Organization was not found.' });
+    return;
+  }
+  if (!canAccessOrg(req, (organization._id as any).toString())) {
+    res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
+    return;
+  }
+
+  const { error, value } = brandAssetsSchema.validate(req.body, { stripUnknown: true });
+  if (error) {
+    res.status(400).json({ success: false, message: error.details[0].message });
+    return;
+  }
+
+  const existingBrandAssets = organization.brandAssets ? (organization.brandAssets as any).toObject() : {};
+  organization.brandAssets = { ...existingBrandAssets, ...value };
+  organization.markModified('brandAssets');
+  // Keep the legacy logo in sync so older consumers keep working.
+  if (value.logo?.url) organization.logo = value.logo.url;
+  await organization.save();
+
+  await ActivityLog.create({
+    userId: req.user!._id,
+    userName: req.user!.name,
+    userRole: req.user!.role,
+    action: 'update',
+    module: 'organizations',
+    details: `Updated brand assets for: ${organization.name}`,
+    ipAddress: req.ip,
+    organizationId: organization._id
+  });
+
+  revalidateWebsite('org-resolve');
+
+  res.json({ success: true, data: organization.brandAssets, message: 'Brand assets updated successfully' });
+});
+
 // Update organization
 router.put('/:id', authenticate, authorize('platform_admin', 'org_admin'), async (req: AuthenticatedRequest, res: Response) => {
   const organization = await Organization.findById(req.params.id);
@@ -216,11 +362,19 @@ router.put('/:id', authenticate, authorize('platform_admin', 'org_admin'), async
     return;
   }
 
+  // Validate the branding/theme surface of the payload (unknown keys pass through).
+  const brandingCheck = orgBrandingSchema.validate(req.body);
+  if (brandingCheck.error) {
+    res.status(400).json({ success: false, message: brandingCheck.error.details[0].message });
+    return;
+  }
+
   const { name, code, address, phone, email, website, logo, status, subscriptionPlan, maxBranches,
     taxId, taxLabel, currency, currencySymbol, country, state, city, pincode,
     registrationNumber, footerText,
     favicon, pageTitle, tagline, sidebarLogo, receiptLogo, primaryColor,
     secondaryColor, accentColor, bgColor, textColor, themePreset, fontFamily,
+    headingFont, bodyFont, siteTemplate, customPresets, brandAssets,
     metaDescription, ogImage, mapEmbed, socialLinks, websiteEnabled } = req.body;
 
   // Check for duplicate code or email (exclude current)
@@ -250,6 +404,7 @@ router.put('/:id', authenticate, authorize('platform_admin', 'org_admin'), async
     registrationNumber, footerText,
     favicon, pageTitle, tagline, sidebarLogo, receiptLogo, primaryColor,
     secondaryColor, accentColor, bgColor, textColor, themePreset, fontFamily,
+    headingFont, bodyFont, siteTemplate, customPresets, brandAssets,
     metaDescription, ogImage, mapEmbed, socialLinks, websiteEnabled };
   if (req.user!.role === 'platform_admin') {
     updateData.status = status;

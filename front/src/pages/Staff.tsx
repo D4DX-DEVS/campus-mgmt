@@ -9,6 +9,9 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { DataTable } from '@/components/ui/data-table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { Plus, Search, Edit, Trash2, UserCog, Loader2, TrendingUp, UserX, Award, MoreHorizontal, UserCircle, FileText } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -355,6 +358,24 @@ const Staff = () => {
   // Get data from API (already filtered and paginated)
   const staff = staffResponse?.data || [];
   const pagination = staffResponse?.pagination;
+
+  const selection = useRowSelection<any>((s) => s._id);
+  const handleBulkDelete = () => {
+    confirm(
+      {
+        title: 'Delete Staff Members',
+        description: `Delete ${selection.count} selected staff member(s)? This action cannot be undone.`,
+        confirmText: 'Delete',
+        variant: 'destructive'
+      },
+      async () => {
+        for (const id of selection.selectedKeys) {
+          await deleteStaffMutation.mutateAsync(id);
+        }
+        selection.clear();
+      }
+    );
+  };
 
   // Filter handlers
   const handleFilterChange = (values: any) => {
@@ -865,9 +886,21 @@ const Staff = () => {
           }}
         >
           <div className="overflow-x-auto">
+            <BulkActionBar count={selection.count} onClear={selection.clear}>
+              <Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}>
+                <Trash2 className="h-3.5 w-3.5" /> Delete
+              </Button>
+            </BulkActionBar>
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b bg-muted/50">
+                  <th className="w-10 p-3">
+                    <Checkbox
+                      checked={selection.allSelected(staff)}
+                      onCheckedChange={() => selection.toggleAll(staff)}
+                      aria-label="Select all"
+                    />
+                  </th>
                   <th className="text-left p-3 font-semibold">Employee ID</th>
                   <th className="text-left p-3 font-semibold">Name</th>
                   <th className="text-left p-3 font-semibold">Category</th>
@@ -882,6 +915,13 @@ const Staff = () => {
               <tbody>
                 {staff.map((staffMember: any) => (
                   <tr key={staffMember._id} className="border-b hover:bg-muted/30">
+                    <td className="w-10 p-3" onClick={e => e.stopPropagation()}>
+                      <Checkbox
+                        checked={selection.isSelected(staffMember)}
+                        onCheckedChange={() => selection.toggle(staffMember)}
+                        aria-label="Select row"
+                      />
+                    </td>
                     <td className="p-3">
                       <span className="text-sm text-muted-foreground">{staffMember.employeeId}</span>
                     </td>

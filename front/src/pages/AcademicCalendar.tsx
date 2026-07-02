@@ -9,6 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Loader2, Plus, Trash2, Pencil, CalendarDays } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -73,6 +75,12 @@ export default function AcademicCalendar() {
     upsert.mutate(payload);
   };
 
+  const selection = useRowSelection<any>((x: any) => x._id);
+  const handleBulkDelete = async () => {
+    for (const id of selection.selectedKeys) { await del.mutateAsync(id); }
+    selection.clear();
+  };
+
   return (
     <AppLayout>
       <div className="font-inter space-y-6">
@@ -94,10 +102,11 @@ export default function AcademicCalendar() {
             ) : rows.length === 0 ? (
               <div className="text-center py-10 text-muted-foreground text-sm">No events yet.</div>
             ) : (
+              <><BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Title</TableHead>
+                    <TableHead className="w-10"><Checkbox checked={selection.allSelected(rows)} onCheckedChange={() => selection.toggleAll(rows)} aria-label="Select all" /></TableHead><TableHead>Title</TableHead>
                     <TableHead>Type</TableHead>
                     <TableHead>Start</TableHead>
                     <TableHead>End</TableHead>
@@ -107,7 +116,7 @@ export default function AcademicCalendar() {
                 </TableHeader>
                 <TableBody>
                   {rows.map((ev) => (
-                    <TableRow key={ev._id}>
+                    <TableRow key={ev._id}><TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(ev)} onCheckedChange={() => selection.toggle(ev)} aria-label="Select row" /></TableCell>
                       <TableCell className="font-medium">{ev.title}{ev.location ? <span className="text-xs text-muted-foreground"> · {ev.location}</span> : null}</TableCell>
                       <TableCell><Badge className={typeColors[ev.type]}>{ev.type}</Badge></TableCell>
                       <TableCell className="text-sm">{ev.startDate ? new Date(ev.startDate).toLocaleDateString() : '—'}</TableCell>
@@ -120,7 +129,7 @@ export default function AcademicCalendar() {
                     </TableRow>
                   ))}
                 </TableBody>
-              </Table>
+              </Table></>
             )}
           </CardContent>
         </Card>

@@ -8,6 +8,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Loader2, ArrowLeft, Trash2, Eye, GraduationCap, Inbox } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -72,6 +75,12 @@ export default function FormResponses() {
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['form-responses', id] }); toast({ title: 'Deleted' }); },
   });
 
+  const selection = useRowSelection<any>((x: any) => x._id);
+  const handleBulkDelete = async () => {
+    for (const id of selection.selectedKeys) { await del.mutateAsync(id); }
+    selection.clear();
+  };
+
   return (
     <AppLayout>
       <div className="font-inter space-y-6">
@@ -105,10 +114,11 @@ export default function FormResponses() {
             ) : rows.length === 0 ? (
               <div className="text-center py-10 text-muted-foreground text-sm">No responses yet.</div>
             ) : (
+              <><BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Submitted</TableHead>
+                    <TableHead className="w-10"><Checkbox checked={selection.allSelected(rows)} onCheckedChange={() => selection.toggleAll(rows)} aria-label="Select all" /></TableHead><TableHead>Submitted</TableHead>
                     <TableHead>Name</TableHead>
                     <TableHead>Email</TableHead>
                     <TableHead>Phone</TableHead>
@@ -118,7 +128,7 @@ export default function FormResponses() {
                 </TableHeader>
                 <TableBody>
                   {rows.map((r) => (
-                    <TableRow key={r._id}>
+                    <TableRow key={r._id}><TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(r)} onCheckedChange={() => selection.toggle(r)} aria-label="Select row" /></TableCell>
                       <TableCell className="text-sm whitespace-nowrap">{r.submittedAt ? new Date(r.submittedAt).toLocaleDateString() : '—'}</TableCell>
                       <TableCell className="font-medium">{r.name || '—'}</TableCell>
                       <TableCell className="text-sm">{r.email || '—'}</TableCell>
@@ -141,7 +151,7 @@ export default function FormResponses() {
                     </TableRow>
                   ))}
                 </TableBody>
-              </Table>
+              </Table></>
             )}
           </CardContent>
         </Card>

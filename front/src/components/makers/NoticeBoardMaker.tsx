@@ -1,9 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { toBlob, toPng } from "html-to-image";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addImageToGalleryAction, uploadMakerImage } from "@/lib/actions";
-import { getMakerBranding, brandSlug } from "@/lib/makerBranding";
+import { brandSlug } from "@/lib/makerBranding";
+import { useMakerBranding } from "@/hooks/useBrandAssets";
+import { useToast } from "@/hooks/use-toast";
+import { useNoticeTemplates, useSaveNoticeTemplate, useDeleteNoticeTemplate } from "@/hooks/useNoticeTemplates";
+import {
+  resolveMakerTheme,
+  makerThemeCssVars,
+  type MakerThemeParams,
+  type ResolvedMakerTheme,
+} from "@/lib/makerTheme";
+import { MakerShell, MakerSection, MakerPrimaryButton, makerInputCls } from "./shared/MakerShell";
+import { MakerCanvas, useMakerExport } from "./shared/MakerCanvas";
+import { DesignPicker } from "./shared/DesignPicker";
+import { ThemeControls } from "./shared/ThemeControls";
+import { BrandAssetPanel, type BrandOverrides } from "./shared/BrandAssetPanel";
 
 /**
  * School "Notice Board" maker (admin only).
@@ -27,13 +40,6 @@ const NOTICE_BG: Record<DesignId, string> = {
   3: "#FFFFFF",
   4: "#FFFFFF",
 };
-
-const WHITE_LOGO = getMakerBranding().whiteLogo;
-const DARK_LOGO = getMakerBranding().logo;
-
-const SCHOOL = getMakerBranding().schoolName;
-const TAGLINE = getMakerBranding().tagline;
-const DOMAIN = getMakerBranding().website;
 
 /* ----------------------------- Templates ------------------------------ */
 
@@ -122,6 +128,7 @@ const BUILTIN_TEMPLATES: Template[] = [
   },
 ];
 
+/** Legacy per-browser storage key — kept read-only for the one-time fallback. */
 const CUSTOM_KEY = "zenithia-notice-templates-v1";
 
 /* ------------------------------ Body parse ----------------------------- */
@@ -198,15 +205,22 @@ function NoticeBody({ body }: { body: string }) {
 
 /* ------------------------------- Designs ------------------------------- */
 
-type DesignProps = { title: string; date: string; body: string; footer: string };
+type NoticeBranding = {
+  whiteLogo?: string;
+  logo?: string;
+  schoolName: string;
+  tagline: string;
+  website: string;
+};
 
-function Design1({ title, date, body, footer }: DesignProps) {
+type DesignProps = { title: string; date: string; body: string; footer: string; branding: NoticeBranding };
+
+function Design1({ title, date, body, footer, branding }: DesignProps) {
   return (
     <>
       <div className="head">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={WHITE_LOGO} alt={SCHOOL} />
-        <div className="dom">{DOMAIN}</div>
+        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} />}
+        <div className="dom">{branding.website}</div>
       </div>
       <div className="body">
         <div className="kick">അറിയിപ്പ് · NOTICE</div>
@@ -221,15 +235,14 @@ function Design1({ title, date, body, footer }: DesignProps) {
   );
 }
 
-function Design2({ title, date, body, footer }: DesignProps) {
+function Design2({ title, date, body, footer, branding }: DesignProps) {
   return (
     <>
       <div className="border1" />
       <div className="border2" />
       <div className="inner">
         <div className="logo">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={DARK_LOGO} alt={SCHOOL} />
+          {branding.logo && <img src={branding.logo} alt={branding.schoolName} />}
         </div>
         <div className="kick">അറിയിപ്പ് · NOTICE</div>
         {title ? <div className="ntitle">{title}</div> : null}
@@ -238,22 +251,21 @@ function Design2({ title, date, body, footer }: DesignProps) {
         <NoticeBody body={body} />
         <div className="foot">
           {footer ? <div className="sig">{footer}</div> : null}
-          <div className="web">{DOMAIN}</div>
+          <div className="web">{branding.website}</div>
         </div>
       </div>
     </>
   );
 }
 
-function Design3({ title, date, body, footer }: DesignProps) {
+function Design3({ title, date, body, footer, branding }: DesignProps) {
   return (
     <>
       <div className="sidebar" />
       <div className="inner">
         <div className="top">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={DARK_LOGO} alt={SCHOOL} />
-          <div className="dom">{DOMAIN}</div>
+          {branding.logo && <img src={branding.logo} alt={branding.schoolName} />}
+          <div className="dom">{branding.website}</div>
         </div>
         <div className="kick">അറിയിപ്പ് · NOTICE</div>
         {title ? <div className="ntitle">{title}</div> : null}
@@ -267,15 +279,14 @@ function Design3({ title, date, body, footer }: DesignProps) {
   );
 }
 
-function Design4({ title, date, body, footer }: DesignProps) {
+function Design4({ title, date, body, footer, branding }: DesignProps) {
   return (
     <div className="inner">
       <div className="lhead">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={DARK_LOGO} alt={SCHOOL} />
+        {branding.logo && <img src={branding.logo} alt={branding.schoolName} />}
         <div className="meta">
-          <div className="dom">{DOMAIN}</div>
-          <div className="addr">{TAGLINE}</div>
+          <div className="dom">{branding.website}</div>
+          <div className="addr">{branding.tagline}</div>
         </div>
       </div>
       <div className="noticehd">
@@ -291,16 +302,366 @@ function Design4({ title, date, body, footer }: DesignProps) {
   );
 }
 
-/* --------------------------------- CSS --------------------------------- */
+/* ------------------------------ Component ------------------------------ */
 
-const NOTICE_CSS = `
+function slugify(s: string) {
+  return (
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 50) || "notice"
+  );
+}
+
+const W = 800;
+const H = 1120;
+
+export default function NoticeBoardMaker() {
+  const { toast } = useToast();
+  const branding = useMakerBranding();
+
+  const [design, setDesign] = useState<DesignId>(1);
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState("");
+  const [body, setBody] = useState("");
+  const [footer, setFooter] = useState("— Principal");
+
+  const [themeParams, setThemeParams] = useState<MakerThemeParams>({});
+  const [brandOverrides, setBrandOverrides] = useState<BrandOverrides>({});
+
+  // One-time fallback: templates saved locally before the backend migration.
+  // Read-only — never auto-uploaded, so nothing already saved is lost.
+  const [legacyTemplates, setLegacyTemplates] = useState<Template[]>([]);
+  const [selected, setSelected] = useState("");
+
+  const [saving, setSaving] = useState(false);
+
+  const { data: savedTemplates = [] } = useNoticeTemplates();
+  const saveTemplateMutation = useSaveNoticeTemplate();
+  const deleteTemplateMutation = useDeleteNoticeTemplate();
+
+  const noticeRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(CUSTOM_KEY);
+      if (raw) setLegacyTemplates(JSON.parse(raw));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const theme = useMemo(
+    () => resolveMakerTheme(themeParams, branding.primaryColor),
+    [themeParams, branding.primaryColor],
+  );
+  const bg = theme.bg ?? NOTICE_BG[design];
+  const css = useMemo(() => noticeCss(theme), [theme]);
+  const themeVars = useMemo(() => makerThemeCssVars(theme), [theme]);
+
+  const noticeBranding: NoticeBranding = useMemo(
+    () => ({
+      whiteLogo: brandOverrides.whiteLogo?.url ?? branding.whiteLogo.url,
+      logo: brandOverrides.logo?.url ?? branding.logo.url,
+      schoolName: branding.schoolName,
+      tagline: branding.tagline,
+      website: branding.website,
+    }),
+    [branding, brandOverrides],
+  );
+
+  const sizeVars = useMemo(() => {
+    const v: Record<string, string> = { ...themeVars };
+    const logoH = brandOverrides.logo?.height ?? branding.logo.height;
+    if (logoH) v["--mk-logo-size"] = `${logoH}px`;
+    return v;
+  }, [themeVars, branding, brandOverrides]);
+
+  const { captureBlob, downloadPng, busy } = useMakerExport(noticeRef, { pixelRatio: 3 });
+
+  const applyTemplate = useCallback(
+    (value: string) => {
+      setSelected(value);
+      if (!value) return;
+      const sep = value.indexOf(":");
+      const kind = value.slice(0, sep);
+      const id = value.slice(sep + 1);
+      if (kind === "b") {
+        const t = BUILTIN_TEMPLATES.find((x) => x.id === id);
+        if (t) {
+          setTitle(t.title);
+          setDate(t.date);
+          setBody(t.body);
+        }
+      } else if (kind === "s") {
+        const t = savedTemplates.find((x) => x._id === id);
+        if (t) {
+          setTitle(t.title);
+          setBody(t.body);
+        }
+      } else if (kind === "l") {
+        const t = legacyTemplates.find((x) => x.id === id);
+        if (t) {
+          setTitle(t.title);
+          setDate(t.date);
+          setBody(t.body);
+        }
+      }
+    },
+    [savedTemplates, legacyTemplates],
+  );
+
+  const saveTemplate = useCallback(async () => {
+    const name = window.prompt("Template name (ടെംപ്ലേറ്റിന്റെ പേര്):", title || "My notice");
+    if (!name) return;
+    try {
+      const t = await saveTemplateMutation.mutateAsync({ name: name.trim(), title, body });
+      setSelected(`s:${t._id}`);
+      toast({ title: "Template saved", description: `“${name.trim()}” is now available to your whole organization.` });
+    } catch (err: any) {
+      toast({
+        title: "Could not save template",
+        description: err?.response?.data?.message || "Please try again.",
+        variant: "destructive",
+      });
+    }
+  }, [title, body, saveTemplateMutation, toast]);
+
+  const deleteTemplate = useCallback(async () => {
+    if (!selected.startsWith("s:")) return;
+    const id = selected.slice(2);
+    try {
+      await deleteTemplateMutation.mutateAsync(id);
+      setSelected("");
+      toast({ title: "Template deleted" });
+    } catch {
+      toast({ title: "Could not delete template", variant: "destructive" });
+    }
+  }, [selected, deleteTemplateMutation, toast]);
+
+  const onDownload = useCallback(async () => {
+    try {
+      await downloadPng(`${brandSlug()}-notice-d${design}-${slugify(title)}.png`, bg);
+    } catch (err) {
+      console.error(err);
+      toast({
+        title: "Could not generate the notice",
+        description: "Please try again. If a logo was just changed, wait a moment for it to load.",
+        variant: "destructive",
+      });
+    }
+  }, [downloadPng, design, title, bg, toast]);
+
+  const onAddToGallery = useCallback(async () => {
+    setSaving(true);
+    try {
+      const blob = await captureBlob(bg);
+      if (!blob) throw new Error("Could not render the notice.");
+      const fileName = `notice-d${design}-${slugify(title)}.png`;
+      const url = await uploadMakerImage(blob, fileName);
+      const res = await addImageToGalleryAction(url, title.trim() || "Notice", "Notices");
+      if (!res.ok) throw new Error(res.error || "Could not add to gallery.");
+      toast({ title: "Added to Gallery", description: "Manage it from the Gallery page." });
+    } catch (err) {
+      console.error(err);
+      toast({
+        title: "Could not add to gallery",
+        description: err instanceof Error ? err.message : "Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }, [captureBlob, bg, design, title, toast]);
+
+  const props: DesignProps = { title, date, body, footer, branding: noticeBranding };
+
+  return (
+    <MakerShell
+      controls={
+        <>
+          <MakerSection title="Notice details" hint="Pick a design, optionally start from a template, then type the notice in Malayalam or English.">
+            <div className="mt-4">
+              <span className="mb-2 block text-sm font-medium text-ink/70">Start from a template</span>
+              <select
+                value={selected}
+                onChange={(e) => applyTemplate(e.target.value)}
+                className={makerInputCls}
+              >
+                <option value="">— Blank notice —</option>
+                <optgroup label="Common school notices">
+                  {BUILTIN_TEMPLATES.map((t) => (
+                    <option key={t.id} value={`b:${t.id}`}>
+                      {t.name}
+                    </option>
+                  ))}
+                </optgroup>
+                {savedTemplates.length > 0 && (
+                  <optgroup label="My templates">
+                    {savedTemplates.map((t) => (
+                      <option key={t._id} value={`s:${t._id}`}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {legacyTemplates.length > 0 && (
+                  <optgroup label="On this device">
+                    {legacyTemplates.map((t) => (
+                      <option key={t.id} value={`l:${t.id}`}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={saveTemplate}
+                  disabled={saveTemplateMutation.isPending}
+                  className="rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5 disabled:opacity-60"
+                >
+                  Save current as template
+                </button>
+                {selected.startsWith("s:") && (
+                  <button
+                    type="button"
+                    onClick={deleteTemplate}
+                    className="rounded-full border border-red-300 px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50"
+                  >
+                    Delete template
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <span className="mb-2 block text-sm font-medium text-ink/70">Design</span>
+              <DesignPicker options={DESIGNS} value={design} onChange={setDesign} />
+            </div>
+          </MakerSection>
+
+          {/* Theme */}
+          <ThemeControls
+            maker="notice"
+            baseTemplate={String(design)}
+            value={themeParams}
+            onChange={setThemeParams}
+            orgBrand={branding.primaryColor}
+          />
+
+          {/* Logos */}
+          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} kinds={["logo", "whiteLogo"]} />
+
+          {/* Content */}
+          <MakerSection title="Content">
+            <label className="mt-4 block">
+              <span className="mb-1 block text-sm font-medium text-ink/70">
+                Title <span className="text-ink/40">(optional)</span>
+              </span>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. രക്ഷിതാക്ക-അധ്യാപക യോഗം"
+                className={makerInputCls}
+              />
+            </label>
+
+            <label className="mt-4 block">
+              <span className="mb-1 block text-sm font-medium text-ink/70">
+                Date <span className="text-ink/40">(optional)</span>
+              </span>
+              <input
+                type="text"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                placeholder="e.g. 2026 ജൂൺ 21, ശനിയാഴ്ച · 10:00 AM"
+                className={makerInputCls}
+              />
+            </label>
+
+            <label className="mt-4 block">
+              <span className="mb-1 block text-sm font-medium text-ink/70">Notice content</span>
+              <textarea
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                rows={8}
+                placeholder={"ഓരോ വരിയും ഒരു പോയിന്റാകും.\n- ആദ്യത്തെ പോയിന്റ്\n- രണ്ടാമത്തെ പോയിന്റ്"}
+                className={`${makerInputCls} leading-relaxed`}
+              />
+              <p className="mt-1 text-xs text-ink/45">
+                ഓരോ വരിയും ഒരു പോയിന്റായി വരും. ബുള്ളറ്റിന് വരി{" "}
+                <code className="rounded bg-black/5 px-1">- </code> കൊണ്ടോ, നമ്പറിന്{" "}
+                <code className="rounded bg-black/5 px-1">1. </code> കൊണ്ടോ തുടങ്ങുക.
+              </p>
+            </label>
+
+            <label className="mt-4 block">
+              <span className="mb-1 block text-sm font-medium text-ink/70">
+                Signature / Footer <span className="text-ink/40">(optional)</span>
+              </span>
+              <input
+                type="text"
+                value={footer}
+                onChange={(e) => setFooter(e.target.value)}
+                placeholder="e.g. — Principal"
+                className={makerInputCls}
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={onAddToGallery}
+              disabled={saving || busy}
+              className="mt-4 w-full rounded-full border border-brand px-5 py-3 text-sm font-semibold text-brand transition hover:bg-brand/5 disabled:opacity-60"
+            >
+              {saving ? "Adding to Gallery…" : "Add to Gallery"}
+            </button>
+            <p className="mt-2 text-center text-xs text-ink/45">
+              “Add to Gallery” generates the notice and publishes it to the public gallery automatically.
+            </p>
+          </MakerSection>
+
+          {/* Download */}
+          <MakerPrimaryButton onClick={onDownload} disabled={busy}>
+            {busy ? "Generating…" : `Download Design ${design} (PNG)`}
+          </MakerPrimaryButton>
+        </>
+      }
+      preview={
+        <MakerCanvas ref={noticeRef} width={W} height={H} css={css} themeVars={sizeVars}>
+          <div className={`znotice nd${design}`}>
+            {design === 1 && <Design1 {...props} />}
+            {design === 2 && <Design2 {...props} />}
+            {design === 3 && <Design3 {...props} />}
+            {design === 4 && <Design4 {...props} />}
+          </div>
+        </MakerCanvas>
+      }
+    />
+  );
+}
+
+/* -------------------------------- Styles -------------------------------- */
+
+/** Design stylesheet, parameterized by the resolved theme (memoized per theme). */
+function noticeCss(t: ResolvedMakerTheme): string {
+  const BRAND = t.brand;
+  const BRAND700 = t.brand700;
+  const ACCENT = t.accent;
+  const INK = t.ink;
+
+  return `
 .znotice, .znotice *{ margin:0; padding:0; box-sizing:border-box; }
 .znotice{
-  --maroon:#7A1F35; --maroon-deep:#3f0f1d; --maroon-glow:#9c3550;
-  --gold:#E7CFA1; --gold-deep:#B9924E; --gold-lite:#FBEFD2;
-  --ink:#181819; --white:#F7F5F2; --cream:#F4EEE3;
+  --maroon:${BRAND}; --maroon-deep:${BRAND700}; --maroon-glow:#9c3550;
+  --gold:${ACCENT}; --gold-deep:#B9924E; --gold-lite:#FBEFD2;
+  --ink:${INK}; --white:#F7F5F2; --cream:#F4EEE3;
   width:800px; height:1120px; position:relative; overflow:hidden;
-  font-family:var(--font-noto-sans-ml),'Noto Sans Malayalam',var(--font-inter),'Inter',sans-serif;
+  font-family:var(--font-noto-sans-ml),'Noto Sans Malayalam',var(--mk-body-font, var(--font-inter)),'Inter',sans-serif;
   color:var(--ink);
 }
 .znotice img{ display:block; }
@@ -321,12 +682,12 @@ const NOTICE_CSS = `
 }
 
 /* ===== Design 1 — Royal Maroon ===== */
-.nd1{ background:var(--cream); }
+.nd1{ background: var(--mk-bg, var(--cream)); }
 .nd1 .head{ position:absolute; top:0; left:0; right:0; height:200px;
   background:linear-gradient(135deg,var(--maroon),var(--maroon-deep));
   display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; }
-.nd1 .head img{ height:76px; }
-.nd1 .head .dom{ font-family:var(--font-inter),'Inter',sans-serif; font-size:16px; letter-spacing:.14em; color:var(--gold); font-weight:600; }
+.nd1 .head img{ height:var(--mk-logo-size, 76px); }
+.nd1 .head .dom{ font-family:var(--mk-body-font, var(--font-inter)),'Inter',sans-serif; font-size:16px; letter-spacing:.14em; color:var(--gold); font-weight:600; }
 .nd1 .head::after{ content:''; position:absolute; left:0; right:0; bottom:0; height:5px;
   background:linear-gradient(90deg,var(--gold-deep),var(--gold-lite),var(--gold-deep)); }
 .nd1 .body{ position:absolute; top:200px; left:0; right:0; bottom:58px; padding:40px 60px; display:flex; flex-direction:column; }
@@ -338,12 +699,12 @@ const NOTICE_CSS = `
   display:flex; align-items:center; justify-content:center; padding:0 44px; font-size:16px; letter-spacing:.03em; }
 
 /* ===== Design 2 — Ivory Elegant ===== */
-.nd2{ background:var(--cream); }
+.nd2{ background: var(--mk-bg, var(--cream)); }
 .nd2 .border1{ position:absolute; inset:24px; border:3px solid var(--maroon); }
 .nd2 .border2{ position:absolute; inset:32px; border:1px solid var(--gold-deep); }
 .nd2 .inner{ position:absolute; inset:60px; display:flex; flex-direction:column; align-items:stretch; }
 .nd2 .logo{ text-align:center; }
-.nd2 .logo img{ height:80px; margin:0 auto; }
+.nd2 .logo img{ height:var(--mk-logo-size, 80px); margin:0 auto; }
 .nd2 .kick{ margin-top:20px; text-align:center; font-size:14px; letter-spacing:.4em; color:var(--gold-deep); text-transform:uppercase; font-weight:600; }
 .nd2 .ntitle{ margin-top:10px; text-align:center; font-family:var(--font-noto-serif-ml),'Noto Serif Malayalam',serif; font-weight:700; font-size:38px; color:var(--maroon); line-height:1.2; }
 .nd2 .divide{ position:relative; margin:20px auto; width:220px; height:2px; background:linear-gradient(90deg,transparent,var(--gold-deep),transparent); }
@@ -354,12 +715,12 @@ const NOTICE_CSS = `
 .nd2 .foot .web{ margin-top:6px; color:var(--gold-deep); font-weight:700; letter-spacing:.08em; font-size:15px; }
 
 /* ===== Design 3 — Modern Accent ===== */
-.nd3{ background:#fff; }
+.nd3{ background: var(--mk-bg, #fff); }
 .nd3 .sidebar{ position:absolute; left:0; top:0; bottom:0; width:22px; background:linear-gradient(180deg,var(--maroon),var(--maroon-deep)); }
 .nd3 .inner{ position:absolute; left:22px; right:0; top:0; bottom:0; padding:54px 56px; display:flex; flex-direction:column; }
 .nd3 .top{ display:flex; align-items:center; justify-content:space-between; gap:18px; }
-.nd3 .top img{ height:58px; }
-.nd3 .top .dom{ font-family:var(--font-inter),'Inter',sans-serif; font-size:15px; letter-spacing:.06em; color:var(--gold-deep); font-weight:700; }
+.nd3 .top img{ height:var(--mk-logo-size, 58px); }
+.nd3 .top .dom{ font-family:var(--mk-body-font, var(--font-inter)),'Inter',sans-serif; font-size:15px; letter-spacing:.06em; color:var(--gold-deep); font-weight:700; }
 .nd3 .kick{ margin-top:34px; font-size:14px; letter-spacing:.32em; color:var(--gold-deep); text-transform:uppercase; font-weight:700; }
 .nd3 .ntitle{ margin-top:10px; font-weight:800; font-size:44px; line-height:1.14; color:var(--maroon); }
 .nd3 .ndate{ margin-top:18px; align-self:flex-start; background:var(--maroon); color:#fff; font-size:17px; padding:8px 18px; border-radius:8px; font-weight:600; }
@@ -367,12 +728,12 @@ const NOTICE_CSS = `
 .nd3 .foot{ border-top:2px solid var(--maroon); padding-top:16px; font-size:15px; color:var(--maroon); font-weight:600; }
 
 /* ===== Design 4 — Formal Letterhead ===== */
-.nd4{ background:#fff; }
+.nd4{ background: var(--mk-bg, #fff); }
 .nd4 .inner{ position:absolute; inset:0; padding:50px 60px; display:flex; flex-direction:column; }
 .nd4 .lhead{ display:flex; align-items:center; gap:20px; padding-bottom:18px; border-bottom:3px solid var(--maroon); }
-.nd4 .lhead img{ height:72px; }
+.nd4 .lhead img{ height:var(--mk-logo-size, 72px); }
 .nd4 .lhead .meta{ flex:1; }
-.nd4 .lhead .dom{ font-family:var(--font-inter),'Inter',sans-serif; font-size:22px; color:var(--gold-deep); font-weight:800; letter-spacing:.04em; }
+.nd4 .lhead .dom{ font-family:var(--mk-body-font, var(--font-inter)),'Inter',sans-serif; font-size:22px; color:var(--gold-deep); font-weight:800; letter-spacing:.04em; }
 .nd4 .lhead .addr{ margin-top:5px; font-size:13px; color:var(--ink); opacity:.65; letter-spacing:.04em; }
 .nd4 .noticehd{ text-align:center; margin-top:30px; font-family:var(--font-noto-serif-ml),'Noto Serif Malayalam',serif; font-size:24px; font-weight:700; color:var(--maroon); letter-spacing:.08em; }
 .nd4 .noticehd span{ border-bottom:2px solid var(--gold-deep); padding-bottom:5px; }
@@ -381,344 +742,4 @@ const NOTICE_CSS = `
 .nd4 .nbody{ margin-top:22px; }
 .nd4 .foot{ display:flex; align-items:baseline; justify-content:flex-end; font-size:17px; color:var(--maroon); font-weight:700; }
 `;
-
-/* ------------------------------ Component ------------------------------ */
-
-function slugify(s: string) {
-  return (
-    s
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 50) || "notice"
-  );
-}
-
-export default function NoticeBoardMaker() {
-  const [design, setDesign] = useState<DesignId>(1);
-  const [title, setTitle] = useState("");
-  const [date, setDate] = useState("");
-  const [body, setBody] = useState("");
-  const [footer, setFooter] = useState("— Principal");
-
-  const [customTemplates, setCustomTemplates] = useState<Template[]>([]);
-  const [selected, setSelected] = useState("");
-
-  const [busy, setBusy] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
-
-  const noticeRef = useRef<HTMLDivElement>(null);
-  const scalerRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.5);
-
-  const W = 800;
-  const H = 1120;
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(CUSTOM_KEY);
-      if (raw) setCustomTemplates(JSON.parse(raw));
-    } catch {
-      /* ignore */
-    }
-  }, []);
-
-  useEffect(() => {
-    const el = scalerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      const w = el.clientWidth;
-      const s = Math.min(w / W, 1);
-      setScale(s);
-      el.style.height = `${H * s}px`;
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  const applyTemplate = useCallback(
-    (id: string) => {
-      setSelected(id);
-      if (!id) return;
-      const all = [...BUILTIN_TEMPLATES, ...customTemplates];
-      const t = all.find((x) => x.id === id);
-      if (!t) return;
-      setTitle(t.title);
-      setDate(t.date);
-      setBody(t.body);
-    },
-    [customTemplates],
-  );
-
-  const saveTemplate = useCallback(() => {
-    const name = window.prompt("Template name (ടെംപ്ലേറ്റിന്റെ പേര്):", title || "My notice");
-    if (!name) return;
-    const t: Template = { id: `c${Date.now()}`, name: name.trim(), title, date, body };
-    const next = [...customTemplates, t];
-    setCustomTemplates(next);
-    setSelected(t.id);
-    try {
-      localStorage.setItem(CUSTOM_KEY, JSON.stringify(next));
-    } catch {
-      /* ignore */
-    }
-  }, [title, date, body, customTemplates]);
-
-  const deleteTemplate = useCallback(() => {
-    if (!selected.startsWith("c")) return;
-    const next = customTemplates.filter((t) => t.id !== selected);
-    setCustomTemplates(next);
-    setSelected("");
-    try {
-      localStorage.setItem(CUSTOM_KEY, JSON.stringify(next));
-    } catch {
-      /* ignore */
-    }
-  }, [selected, customTemplates]);
-
-  const onDownload = useCallback(async () => {
-    const node = noticeRef.current;
-    if (!node) return;
-    setBusy(true);
-    try {
-      if (document.fonts?.ready) await document.fonts.ready;
-      const dataUrl = await toPng(node, {
-        pixelRatio: 3,
-        cacheBust: true,
-        backgroundColor: NOTICE_BG[design],
-      });
-      const a = document.createElement("a");
-      a.download = `${brandSlug()}-notice-d${design}-${slugify(title)}.png`;
-      a.href = dataUrl;
-      a.click();
-    } catch (err) {
-      console.error(err);
-      alert("Sorry, the notice could not be generated. Please try again.");
-    } finally {
-      setBusy(false);
-    }
-  }, [title, design]);
-
-  const onAddToGallery = useCallback(async () => {
-    const node = noticeRef.current;
-    if (!node) return;
-    setSaving(true);
-    setSavedMsg(null);
-    try {
-      if (document.fonts?.ready) await document.fonts.ready;
-      const blob = await toBlob(node, {
-        pixelRatio: 3,
-        cacheBust: true,
-        backgroundColor: NOTICE_BG[design],
-      });
-      if (!blob) throw new Error("Could not render the notice.");
-      const fileName = `notice-d${design}-${slugify(title)}.png`;
-      const url = await uploadMakerImage(blob, fileName);
-      const res = await addImageToGalleryAction(url, title.trim() || "Notice", "Notices");
-      if (!res.ok) throw new Error(res.error || "Could not add to gallery.");
-      setSavedMsg("Added to the gallery. Manage it from the Gallery page.");
-    } catch (err) {
-      console.error(err);
-      setSavedMsg(err instanceof Error ? err.message : "Could not add to gallery.");
-    } finally {
-      setSaving(false);
-    }
-  }, [title, design]);
-
-  const props: DesignProps = { title, date, body, footer };
-
-  return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,380px)_1fr] lg:items-start">
-      {/* eslint-disable-next-line react/no-unknown-property */}
-      <style dangerouslySetInnerHTML={{ __html: NOTICE_CSS }} />
-
-      {/* Controls */}
-      <div className="rounded-2xl border border-black/10 bg-white p-6 shadow-sm">
-        <h2 className="font-display text-xl text-brand">Notice details</h2>
-        <p className="mt-1 text-sm text-ink/55">
-          Pick a design, optionally start from a template, then type the notice in
-          Malayalam or English.
-        </p>
-
-        {/* Template dropdown */}
-        <div className="mt-5">
-          <span className="mb-2 block text-sm font-medium text-ink/70">Start from a template</span>
-          <select
-            value={selected}
-            onChange={(e) => applyTemplate(e.target.value)}
-            className="w-full rounded-lg border border-black/15 px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-          >
-            <option value="">— Blank notice —</option>
-            <optgroup label="Common school notices">
-              {BUILTIN_TEMPLATES.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </optgroup>
-            {customTemplates.length > 0 && (
-              <optgroup label="My templates">
-                {customTemplates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-          <div className="mt-2 flex gap-2">
-            <button
-              type="button"
-              onClick={saveTemplate}
-              className="rounded-full border border-brand/40 px-3 py-1.5 text-xs font-medium text-brand transition hover:bg-brand/5"
-            >
-              Save current as template
-            </button>
-            {selected.startsWith("c") && (
-              <button
-                type="button"
-                onClick={deleteTemplate}
-                className="rounded-full border border-red-300 px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50"
-              >
-                Delete template
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Design switcher */}
-        <div className="mt-5">
-          <span className="mb-2 block text-sm font-medium text-ink/70">Design</span>
-          <div className="grid grid-cols-2 gap-2">
-            {DESIGNS.map((d) => {
-              const active = d.id === design;
-              return (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => setDesign(d.id)}
-                  className={`rounded-lg border px-3 py-2 text-left transition ${
-                    active
-                      ? "border-brand bg-brand/5 ring-2 ring-brand/20"
-                      : "border-black/15 hover:border-brand/40 hover:bg-black/[0.02]"
-                  }`}
-                >
-                  <span className={`block text-sm font-semibold ${active ? "text-brand" : "text-ink"}`}>
-                    {d.id}. {d.name}
-                  </span>
-                  <span className="block text-xs text-ink/50">{d.hint}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="mt-5 space-y-4">
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-ink/70">
-              Title <span className="text-ink/40">(optional)</span>
-            </span>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. രക്ഷിതാക്ക-അധ്യാപക യോഗം"
-              className="w-full rounded-lg border border-black/15 px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-            />
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-ink/70">
-              Date <span className="text-ink/40">(optional)</span>
-            </span>
-            <input
-              type="text"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              placeholder="e.g. 2026 ജൂൺ 21, ശനിയാഴ്ച · 10:00 AM"
-              className="w-full rounded-lg border border-black/15 px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-            />
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-ink/70">Notice content</span>
-            <textarea
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              rows={8}
-              placeholder={"ഓരോ വരിയും ഒരു പോയിന്റാകും.\n- ആദ്യത്തെ പോയിന്റ്\n- രണ്ടാമത്തെ പോയിന്റ്"}
-              className="w-full rounded-lg border border-black/15 px-3 py-2 text-sm leading-relaxed outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-            />
-            <p className="mt-1 text-xs text-ink/45">
-              ഓരോ വരിയും ഒരു പോയിന്റായി വരും. ബുള്ളറ്റിന് വരി{" "}
-              <code className="rounded bg-black/5 px-1">- </code> കൊണ്ടോ, നമ്പറിന്{" "}
-              <code className="rounded bg-black/5 px-1">1. </code> കൊണ്ടോ തുടങ്ങുക.
-            </p>
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-ink/70">
-              Signature / Footer <span className="text-ink/40">(optional)</span>
-            </span>
-            <input
-              type="text"
-              value={footer}
-              onChange={(e) => setFooter(e.target.value)}
-              placeholder="e.g. — Principal"
-              className="w-full rounded-lg border border-black/15 px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-            />
-          </label>
-
-          <button
-            type="button"
-            onClick={onAddToGallery}
-            disabled={saving || busy}
-            className="w-full rounded-full border border-brand px-5 py-3 text-sm font-semibold text-brand transition hover:bg-brand/5 disabled:opacity-60"
-          >
-            {saving ? "Adding to Gallery…" : "Add to Gallery"}
-          </button>
-          {savedMsg ? (
-            <p className="text-center text-xs text-ink/60">{savedMsg}</p>
-          ) : (
-            <p className="text-center text-xs text-ink/45">
-              “Add to Gallery” generates the notice and publishes it to the public gallery automatically.
-            </p>
-          )}
-
-          <button
-            type="button"
-            onClick={onDownload}
-            disabled={busy}
-            className="w-full rounded-full bg-brand px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
-          >
-            {busy ? "Generating…" : `Download Design ${design} (PNG)`}
-          </button>
-        </div>
-      </div>
-
-      {/* Live preview */}
-      <div className="overflow-hidden rounded-2xl border border-black/10 bg-ink/5 p-4">
-        <div ref={scalerRef} className="relative mx-auto w-full" style={{ maxWidth: W }}>
-          <div
-            style={{
-              transform: `scale(${scale})`,
-              transformOrigin: "top left",
-              position: "absolute",
-              top: 0,
-              left: 0,
-            }}
-          >
-            {/* Captured node */}
-            <div ref={noticeRef} className={`znotice nd${design}`}>
-              {design === 1 && <Design1 {...props} />}
-              {design === 2 && <Design2 {...props} />}
-              {design === 3 && <Design3 {...props} />}
-              {design === 4 && <Design4 {...props} />}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
 }
