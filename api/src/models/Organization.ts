@@ -26,6 +26,56 @@ export interface ICustomPreset {
   bodyFont?: string;
 }
 
+/**
+ * Communication channel configuration (org defaults, optionally overridden per
+ * branch — see Branch.communication). Secrets are encrypted at rest via
+ * secretVault and excluded from queries by default (select: false).
+ */
+export interface ICommunicationConfig {
+  whatsapp?: {
+    provider?: 'msghex';
+    enabled?: boolean;
+    apiSecret?: string;        // MsgHex API secret — encrypted, never exposed
+    deviceSessionId?: string;  // MsgHex device session id (the `account` param)
+    deviceName?: string;
+    connectedPhone?: string;   // populated once QR pairing completes
+    connectionStatus?: 'disconnected' | 'pending' | 'connected';
+  };
+  email?: {
+    enabled?: boolean;
+    smtpHost?: string;
+    smtpPort?: number;
+    smtpSecure?: boolean;
+    smtpUser?: string;
+    smtpPass?: string;         // encrypted at rest — never exposed
+    fromName?: string;
+    fromAddress?: string;
+  };
+}
+
+/** Shared schema definition for the communication sub-doc (org + branch). */
+export const CommunicationConfigSchemaDefinition = {
+  whatsapp: {
+    provider: { type: String, enum: ['msghex'], default: 'msghex' },
+    enabled: { type: Boolean, default: false },
+    apiSecret: { type: String, trim: true, select: false },
+    deviceSessionId: { type: String, trim: true },
+    deviceName: { type: String, trim: true },
+    connectedPhone: { type: String, trim: true },
+    connectionStatus: { type: String, enum: ['disconnected', 'pending', 'connected'], default: 'disconnected' }
+  },
+  email: {
+    enabled: { type: Boolean, default: false },
+    smtpHost: { type: String, trim: true },
+    smtpPort: { type: Number },
+    smtpSecure: { type: Boolean, default: false },
+    smtpUser: { type: String, trim: true },
+    smtpPass: { type: String, trim: true, select: false },
+    fromName: { type: String, trim: true },
+    fromAddress: { type: String, trim: true }
+  }
+};
+
 export interface IOrganization extends Document {
   name: string;
   code: string;
@@ -83,6 +133,8 @@ export interface IOrganization extends Document {
     receiptNotifyEmail?: boolean;  // send fee receipt by email after online payment
     receiptNotifyWhatsApp?: boolean; // send fee receipt by WhatsApp after online payment
   };
+  // Communication channels (WhatsApp via MsgHex + SMTP email). Branch may override.
+  communication?: ICommunicationConfig;
   // Business settings (defaults for all branches)
   taxId?: string;          // GST / Tax Registration Number
   taxLabel?: string;       // Label for the tax field (e.g. "GST", "VAT", "TRN")
@@ -233,6 +285,8 @@ const OrganizationSchema = new Schema<IOrganization>(
       receiptNotifyEmail: { type: Boolean, default: true },
       receiptNotifyWhatsApp: { type: Boolean, default: true }
     },
+    // Communication channels (WhatsApp via MsgHex + SMTP email)
+    communication: CommunicationConfigSchemaDefinition,
     status: {
       type: String,
       enum: ['active', 'inactive'],

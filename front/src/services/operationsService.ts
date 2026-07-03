@@ -279,8 +279,63 @@ export interface MessageLog {
   body: string;
   status: 'queued' | 'sent' | 'failed';
   error?: string;
+  templateKey?: string;
+  studentId?: string;
   sentByName?: string;
   createdAt?: string;
+}
+
+export type TemplatePurpose = 'appreciation' | 'warning' | 'fee_reminder' | 'absence' | 'general' | 'custom';
+
+export interface CommunicationTemplate {
+  _id: string | null;
+  purpose: TemplatePurpose;
+  name: string;
+  subject: string;
+  bodyHtml: string;
+  bodyText: string;
+  isDefault: boolean;
+}
+
+export interface CommunicationSettings {
+  scope: 'org' | 'branch';
+  whatsapp: {
+    provider: string;
+    enabled: boolean;
+    hasApiSecret: boolean;
+    deviceSessionId: string;
+    deviceName: string;
+    connectedPhone: string;
+    connectionStatus: 'disconnected' | 'pending' | 'connected';
+  };
+  email: {
+    enabled: boolean;
+    smtpHost: string;
+    smtpPort: number;
+    smtpSecure: boolean;
+    smtpUser: string;
+    hasSmtpPass: boolean;
+    fromName: string;
+    fromAddress: string;
+  };
+  platformEmailAvailable: boolean;
+}
+
+export interface SendMessagePayload {
+  templateId?: string;
+  purpose?: TemplatePurpose;
+  subject?: string;
+  bodyHtml?: string;
+  bodyText?: string;
+  channels: { email: boolean; whatsapp: boolean };
+  recipients: {
+    scope: 'student' | 'class' | 'division' | 'branch';
+    studentIds?: string[];
+    classId?: string;
+    divisionId?: string;
+    branchId?: string;
+  };
+  variableOverrides?: Record<string, string>;
 }
 
 export const communicationService = {
@@ -290,4 +345,31 @@ export const communicationService = {
     api.post('/communication/email', data).then((r) => r.data),
   sendWhatsApp: (data: { to: string; recipientName?: string; body: string }) =>
     api.post('/communication/whatsapp', data).then((r) => r.data),
+  // Channel settings (org defaults / branch overrides)
+  getSettings: (params?: { scope?: 'org' | 'branch'; branchId?: string }) =>
+    api.get('/communication/settings', { params }).then((r) => r.data),
+  updateSettings: (data: { scope: 'org' | 'branch'; branchId?: string; whatsapp?: any; email?: any }) =>
+    api.put('/communication/settings', data).then((r) => r.data),
+  // WhatsApp device pairing (MsgHex proxied — the API secret never reaches the browser again)
+  createWhatsAppDevice: (data: { scope: 'org' | 'branch'; branchId?: string; deviceName?: string; apiSecret?: string }) =>
+    api.post('/communication/whatsapp/device/create', data).then((r) => r.data),
+  getDeviceStatus: (params: { scope: 'org' | 'branch'; branchId?: string }) =>
+    api.get('/communication/whatsapp/device/status', { params }).then((r) => r.data),
+  disconnectDevice: (data: { scope: 'org' | 'branch'; branchId?: string }) =>
+    api.post('/communication/whatsapp/device/disconnect', data).then((r) => r.data),
+  // Test sends
+  testEmail: (data: { to: string }) => api.post('/communication/test/email', data).then((r) => r.data),
+  testWhatsApp: (data: { to: string }) => api.post('/communication/test/whatsapp', data).then((r) => r.data),
+  // Templates
+  getTemplates: (params?: { purpose?: string }) =>
+    api.get('/communication/templates', { params }).then((r) => r.data),
+  createTemplate: (data: { purpose: TemplatePurpose; name: string; subject: string; bodyHtml: string; bodyText: string }) =>
+    api.post('/communication/templates', data).then((r) => r.data),
+  updateTemplate: (id: string, data: { purpose: TemplatePurpose; name: string; subject: string; bodyHtml: string; bodyText: string }) =>
+    api.put(`/communication/templates/${id}`, data).then((r) => r.data),
+  deleteTemplate: (id: string) => api.delete(`/communication/templates/${id}`).then((r) => r.data),
+  previewTemplate: (data: { templateId?: string; purpose?: string; subject?: string; bodyHtml?: string; bodyText?: string; sampleContext?: Record<string, string> }) =>
+    api.post('/communication/templates/preview', data).then((r) => r.data),
+  // Bulk template send
+  send: (data: SendMessagePayload) => api.post('/communication/send', data).then((r) => r.data),
 };

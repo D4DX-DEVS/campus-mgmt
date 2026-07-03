@@ -11,6 +11,7 @@ import { Plus, Edit, Trash2, Loader2, Upload, X, Check, Copy, ExternalLink } fro
 import { WebsiteContent } from '@/services/websiteService';
 import { domainService } from '@/services/domainService';
 import { useAuth } from '@/contexts/AuthContext';
+import { pingPreviewBase } from '@/lib/previewAvailability';
 
 /**
  * Shared building blocks for the Website admin tabs — moved verbatim from the
@@ -299,10 +300,21 @@ export function PreviewWebsiteButton() {
     if (!orgCode) return;
     let active = true;
     (async () => {
-      // On localhost: always use the built-in /org/:code/landing route — skip
-      // domain lookup so a connected production domain doesn't hijack local preview.
+      // On localhost: prefer the Next.js public site when it's running (it is
+      // the real site — templates/theme render correctly there); fall back to
+      // the built-in /org/:code/landing route. Skip domain lookup so a
+      // connected production domain doesn't hijack local preview.
       if (window.location.hostname === 'localhost') {
-        setFinalUrl(`${window.location.origin}/org/${orgCode.toLowerCase()}/landing`);
+        const nextBase =
+          (import.meta.env.VITE_WEB_PREVIEW_URL as string | undefined)?.replace(/\/$/, '') ||
+          'http://localhost:3000';
+        const reachable = await pingPreviewBase(nextBase);
+        if (!active) return;
+        setFinalUrl(
+          reachable
+            ? `${nextBase}/preview/site/${orgCode}`
+            : `${window.location.origin}/org/${orgCode.toLowerCase()}/landing`
+        );
         return;
       }
 

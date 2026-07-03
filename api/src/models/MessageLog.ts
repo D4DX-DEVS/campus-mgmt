@@ -15,6 +15,7 @@ export interface IMessageLog extends Document {
   error?: string;
   providerMessageId?: string;
   templateKey?: string;
+  studentId?: mongoose.Types.ObjectId;
   sentBy?: mongoose.Types.ObjectId;
   sentByName?: string;
   organizationId: mongoose.Types.ObjectId;
@@ -33,6 +34,7 @@ const MessageLogSchema = new Schema<IMessageLog>({
   error: { type: String, trim: true },
   providerMessageId: { type: String, trim: true },
   templateKey: { type: String, trim: true },
+  studentId: { type: Schema.Types.ObjectId as any, ref: 'Student' },
   sentBy: { type: Schema.Types.ObjectId as any, ref: 'User' },
   sentByName: { type: String, trim: true },
   organizationId: { type: Schema.Types.ObjectId as any, ref: 'Organization', required: true },

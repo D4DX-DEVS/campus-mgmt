@@ -10,6 +10,7 @@ import { uploadMakerImage } from '@/lib/actions';
 import { FONT_CATALOG } from '@/lib/fontCatalog';
 import { THEME_PRESETS, SITE_TEMPLATES, type CustomPreset } from '@/lib/themePresets';
 import { useOrgSettings, useUpdateOrgSettings } from '@/hooks/useWebsite';
+import { usePreviewAvailability } from '@/hooks/usePreviewAvailability';
 import { BrandAssetPanel } from '@/components/makers/shared/BrandAssetPanel';
 
 /**
@@ -88,6 +89,7 @@ function useDebounced<T>(value: T, ms: number): T {
 
 function ThemePreviewFrame({ orgCode, draft }: { orgCode: string | null; draft: DraftTheme }) {
   const base = useWebPreviewBase();
+  const { status, retry } = usePreviewAvailability(base);
   const ref = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.28);
   const BASE_W = 1280;
@@ -104,10 +106,36 @@ function ThemePreviewFrame({ orgCode, draft }: { orgCode: string | null; draft: 
     return () => ro.disconnect();
   }, []);
 
-  if (!base || !orgCode) {
+  if (!base || !orgCode || status === 'checking') {
     return (
       <div className="flex h-40 items-center justify-center rounded-md border bg-muted/30 text-xs text-muted-foreground">
         Preview loading…
+      </div>
+    );
+  }
+
+  if (status === 'unavailable') {
+    const isLocal = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed bg-muted/30 px-4 py-8 text-center">
+        <p className="text-sm font-medium">Live preview isn't reachable</p>
+        {isLocal ? (
+          <>
+            <p className="text-xs text-muted-foreground">
+              Start the public website locally to see your changes live:
+            </p>
+            <code className="rounded bg-muted px-2 py-1 text-xs">cd web &amp;&amp; npm run dev</code>
+            <p className="text-[11px] text-muted-foreground">It should be running on {base}.</p>
+          </>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Set <code>VITE_WEB_PREVIEW_URL</code> (or <code>VITE_WEB_URL</code>) to your deployed
+            public website URL to enable the live preview.
+          </p>
+        )}
+        <Button type="button" variant="outline" size="sm" className="mt-1" onClick={retry}>
+          Retry
+        </Button>
       </div>
     );
   }
@@ -151,6 +179,12 @@ export function SetupTab() {
   const [customPresets, setCustomPresets] = useState<CustomPreset[]>([]);
   const [presetName, setPresetName] = useState('');
   const [uploading, setUploading] = useState<'logo' | 'favicon' | null>(null);
+  // Palette snapshot taken when a preset card is clicked; a card only shows
+  // "selected" while the draft palette still matches it exactly.
+  const [appliedPresetSnapshot, setAppliedPresetSnapshot] = useState<Pick<
+    DraftTheme,
+    'primaryColor' | 'secondaryColor' | 'accentColor' | 'bgColor' | 'textColor'
+  > | null>(null);
   const hydrated = useRef(false);
 
   useEffect(() => {
@@ -171,6 +205,17 @@ export function SetupTab() {
       websiteEnabled: org.websiteEnabled !== false,
     });
     setCustomPresets(org.customPresets ?? []);
+    // Restore the selected ring when the saved palette still matches its preset.
+    const saved = THEME_PRESETS.find((p) => p.id === (org.themePreset || 1));
+    if (saved && (org.primaryColor || '') === saved.brand) {
+      setAppliedPresetSnapshot({
+        primaryColor: org.primaryColor || '',
+        secondaryColor: org.secondaryColor || '',
+        accentColor: org.accentColor || '',
+        bgColor: org.bgColor || '',
+        textColor: org.textColor || '',
+      });
+    }
   }, [org]);
 
   const orgId = org?._id || org?.id || null;
@@ -179,17 +224,25 @@ export function SetupTab() {
   const set = (patch: Partial<DraftTheme>) => setDraft((d) => ({ ...d, ...patch }));
 
   const applyPreset = (p: { id?: number; brand: string; brand700?: string; accent?: string; bg?: string; text?: string; headingFont?: string; bodyFont?: string }) => {
-    set({
-      themePreset: p.id ?? draft.themePreset,
+    const palette = {
       primaryColor: p.brand,
       secondaryColor: p.brand700 ?? '',
       accentColor: p.accent ?? '',
       bgColor: p.bg ?? '',
       textColor: p.text ?? '',
+    };
+    set({
+      themePreset: p.id ?? draft.themePreset,
+      ...palette,
       ...(p.headingFont !== undefined ? { headingFont: p.headingFont } : {}),
       ...(p.bodyFont !== undefined ? { bodyFont: p.bodyFont } : {}),
     });
+    setAppliedPresetSnapshot(palette);
   };
+
+  const paletteMatchesSnapshot =
+    appliedPresetSnapshot !== null &&
+    PALETTE_FIELDS.every((f) => (draft[f.key] as string) === appliedPresetSnapshot[f.key as keyof typeof appliedPresetSnapshot]);
 
   const save = async (extra?: Partial<Record<string, unknown>>) => {
     if (!orgId) return;
@@ -357,7 +410,10 @@ export function SetupTab() {
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               {THEME_PRESETS.map((p) => {
-                const selected = draft.themePreset === p.id && draft.primaryColor.toLowerCase() === p.brand.toLowerCase();
+                const selected =
+                  draft.themePreset === p.id &&
+                  paletteMatchesSnapshot &&
+                  appliedPresetSnapshot!.primaryColor.toLowerCase() === p.brand.toLowerCase();
                 return (
                   <button
                     key={p.id}

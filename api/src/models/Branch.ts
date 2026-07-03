@@ -1,5 +1,6 @@
 import mongoose, { Schema } from 'mongoose';
 import { IBranch } from '../types';
+import { CommunicationConfigSchemaDefinition } from './Organization';
 
 const BranchSchema = new Schema<IBranch>({
   name: {
@@ -117,6 +118,9 @@ const BranchSchema = new Schema<IBranch>({
     type: [String],
     default: undefined
   },
+  // Communication channel overrides (WhatsApp/email) — when set, take
+  // priority over the organization-level communication config.
+  communication: CommunicationConfigSchemaDefinition,
   createdBy: {
     type: Schema.Types.ObjectId as any,
     ref: 'User',

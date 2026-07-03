@@ -1752,7 +1752,7 @@ const Fees = () => {
 
         {/* Main content with tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid h-11 w-full max-w-3xl grid-cols-5 rounded-xl">
+          <TabsList className="h-auto w-full max-w-3xl flex-wrap justify-start gap-1 rounded-xl">
             <TabsTrigger value="quick" className="gap-2">
               <Zap className="h-4 w-4" />
               Quick Collect

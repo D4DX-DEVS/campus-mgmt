@@ -86,6 +86,7 @@ export interface IBranch {
   registrationNumber?: string;
   footerText?: string;
   enabledFeatures?: string[];
+  communication?: import('../models/Organization').ICommunicationConfig;
   createdAt: Date;
   createdBy: string;
 }
