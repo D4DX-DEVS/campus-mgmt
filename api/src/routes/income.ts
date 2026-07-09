@@ -9,6 +9,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { resolveSettings } from '../utils/resolveSettings';
 import { getNextNumber } from '../utils/sequence';
+import { getAuthorisedSignatureUrl } from '../utils/authorisedSignature';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 
@@ -390,6 +391,7 @@ router.get('/:id/receipt-data', checkPermission('income', 'read'), async (req: A
     const receiptBranch = income.branchId ? await Branch.findById(income.branchId).lean() : null;
     const receiptOrg = income.organizationId ? await Organization.findById(income.organizationId).lean() : null;
     const settings = resolveSettings(receiptOrg || {}, receiptBranch);
+    const authorisedSignature = await getAuthorisedSignatureUrl(income.organizationId);
 
     // Shape mirrors the fee receipt-data contract so the same PDF template can render it
     const receiptData = {
@@ -424,6 +426,7 @@ router.get('/:id/receipt-data', checkPermission('income', 'read'), async (req: A
         taxNumber: settings.taxId || '',
         registrationNumber: settings.registrationNumber || '',
         footerText: settings.footerText || '',
+        authorisedSignature,
       }
     };
 

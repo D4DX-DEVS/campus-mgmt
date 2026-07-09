@@ -281,8 +281,13 @@ const IncomeContent = () => {
     setCurrentPage(1);
   };
 
+  const fetchAllIncomesForExport = async (): Promise<any[]> => {
+    const res = await incomeService.getIncomes({ search: debouncedSearchTerm, page: 1, limit: 10000 });
+    return res?.data || [];
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader title="Income Management" subtitle="Track and manage institutional income" icon={TrendingUp}>
         <Dialog open={isDialogOpen} onOpenChange={(open) => {
           setIsDialogOpen(open);
@@ -483,6 +488,7 @@ const IncomeContent = () => {
         exportConfig={{
           filename: 'income',
           columns: exportColumns,
+          fetchAllData: fetchAllIncomesForExport,
         }}
         pagination={{
           currentPage,
@@ -491,6 +497,7 @@ const IncomeContent = () => {
           itemsPerPage,
           onPageChange: setCurrentPage,
           onItemsPerPageChange: handleItemsPerPageChange,
+          simple: true,
         }}
         data={incomes}
         isLoading={isLoading}
@@ -500,17 +507,17 @@ const IncomeContent = () => {
           message: 'No income entries recorded',
         }}
       >
-        <div className="grid gap-4">
+        <div className="grid gap-3">
           {incomes?.map(income => (
             <Card key={income._id}>
-              <CardContent className="p-4">
+              <CardContent className="p-3">
                 <div className="flex justify-between items-start">
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     <div className="flex items-center gap-3">
-                      <h3 className="font-semibold text-lg">{income.description}</h3>
-                      <span className="text-sm text-muted-foreground">{income.receiptNo}</span>
+                      <h3 className="font-semibold text-sm">{income.description}</h3>
+                      <span className="text-xs text-muted-foreground">{income.receiptNo}</span>
                     </div>
-                    <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
                       <div>
                         <span className="text-muted-foreground">Category:</span>
                         <span className="ml-2 font-medium capitalize">{income.category}</span>

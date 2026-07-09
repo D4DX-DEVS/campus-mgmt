@@ -18,7 +18,7 @@ export const BulkActionBar = ({
 }) => {
   if (count === 0) return null;
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
+    <div className="sticky top-14 z-10 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-background px-3 py-2 shadow-md">
       <span className="text-sm font-medium">{count} selected</span>
       <div className="flex items-center gap-2">
         {children}

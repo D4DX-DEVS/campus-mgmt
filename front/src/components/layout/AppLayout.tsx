@@ -294,7 +294,7 @@ const accountingItems: MenuItem[] = [
   { icon: Receipt, label: 'Fee Details', path: '/accounting/fee-details', group: 'Accounting', permission: { module: 'accounting' } },
   { icon: BarChart, label: 'Balance Sheet', path: '/accounting/balance-sheet', group: 'Accounting', permission: { module: 'accounting' } },
   { icon: TrendingUp, label: 'Annual Report', path: '/accounting/annual-report', group: 'Accounting', permission: { module: 'accounting' } },
-  { icon: Tag, label: 'Discount Report', path: '/accounting/discount-report', group: 'Accounting', permission: { module: 'accounting' } },
+  { icon: Tag, label: 'Concession Report', path: '/accounting/concession-report', group: 'Accounting', permission: { module: 'accounting' } },
 ];
 
 // ── SYSTEM ───────────────────────────────────────────────────────────

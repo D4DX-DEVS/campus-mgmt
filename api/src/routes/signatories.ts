@@ -43,7 +43,7 @@ const bodySchema = Joi.object({
   organizationId: Joi.string().optional(),
   name: Joi.string().min(1).max(200).required(),
   designation: Joi.string().allow('').max(200),
-  category: Joi.string().valid('teacher', 'principal', 'admin', 'manager', 'staff').default('staff'),
+  category: Joi.string().valid('teacher', 'principal', 'admin', 'manager', 'staff', 'authorised_signature').default('staff'),
   signatureUrl: Joi.string().allow('').max(1000),
   order: Joi.number().integer().default(0),
 });

@@ -7,13 +7,6 @@ import { Label } from '@/components/ui/label';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Badge } from '@/components/ui/badge';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
   Table,
   TableBody,
   TableCell,
@@ -28,6 +21,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
 import { openPrintWindow, escapeHtml } from '@/utils/print';
 import { format } from 'date-fns';
+import { accountingService } from '@/services/accountingService';
 
 export const FeeDetails = () => {
   const [startDate, setStartDate] = useState(() => {
@@ -37,7 +31,7 @@ export const FeeDetails = () => {
   const [endDate, setEndDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
+  const [limit] = useState(10);
   const { currencyCode, formatCurrency } = useCurrency();
 
   const { data: response, isLoading, error } = useFeeDetails({
@@ -63,7 +57,18 @@ export const FeeDetails = () => {
       .reduce((sum: number, item: any) => sum + (item.amount || 0), 0);
   };
 
-  const handleExportCSV = () => {
+  const fetchAllFeePaymentsForExport = async () => {
+    const all = await accountingService.getFeeDetails({
+      startDate,
+      endDate,
+      search,
+      page: 1,
+      limit: 10000,
+    });
+    return all?.data?.feePayments || [];
+  };
+
+  const handleExportCSV = async () => {
     const exportColumns = [
       { key: 'receiptNumber', label: 'Receipt No.' },
       { key: 'studentId.name', label: 'Student Name' },
@@ -77,8 +82,9 @@ export const FeeDetails = () => {
       { key: 'status', label: 'Status', formatter: formatters.capitalize },
     ];
 
+    const allPayments = await fetchAllFeePaymentsForExport();
     exportToCSV({
-      data: feePayments.map((payment: any) => ({
+      data: allPayments.map((payment: any) => ({
         ...payment,
         receiptNumber: payment.receiptNumber || payment.receiptNo,
         'studentId.name': payment.studentName || payment.studentId?.name,
@@ -92,7 +98,7 @@ export const FeeDetails = () => {
     });
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     const exportColumns = [
       { key: 'receiptNumber', label: 'Receipt No.' },
       { key: 'studentId.name', label: 'Student Name' },
@@ -110,8 +116,9 @@ export const FeeDetails = () => {
       { key: 'status', label: 'Status', formatter: formatters.capitalize },
     ];
 
+    const allPayments = await fetchAllFeePaymentsForExport();
     exportToExcel({
-      data: feePayments.map((payment: any) => ({
+      data: allPayments.map((payment: any) => ({
         ...payment,
         receiptNumber: payment.receiptNumber || payment.receiptNo,
         'studentId.name': payment.studentName || payment.studentId?.name,
@@ -196,7 +203,7 @@ export const FeeDetails = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Header */}
         <PageHeader title="Fee Details" subtitle="Comprehensive fee payment analysis" icon={CreditCard}>
           <Button variant="outline" size="sm" onClick={handlePrint}>
@@ -215,46 +222,46 @@ export const FeeDetails = () => {
 
         {/* Summary Cards */}
         {breakdown && (
-          <div className="grid gap-4 md:grid-cols-4">
+          <div className="grid gap-3 md:grid-cols-4">
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Total Collected</CardTitle>
-                <DollarSign className="h-4 w-4 text-green-600" />
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
+                <CardTitle className="text-xs font-medium">Total Collected</CardTitle>
+                <DollarSign className="h-3.5 w-3.5 text-green-600" />
               </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-green-600">
+              <CardContent className="p-3 pt-0">
+                <div className="text-lg font-bold text-green-600">
                   {formatCurrency(breakdown.totalPaid)}
                 </div>
               </CardContent>
             </Card>
 
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Paid Payments</CardTitle>
-                <Users className="h-4 w-4 text-blue-600" />
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
+                <CardTitle className="text-xs font-medium">Paid Payments</CardTitle>
+                <Users className="h-3.5 w-3.5 text-blue-600" />
               </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{breakdown.paidCount}</div>
+              <CardContent className="p-3 pt-0">
+                <div className="text-lg font-bold">{breakdown.paidCount}</div>
               </CardContent>
             </Card>
 
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Pending Payments</CardTitle>
-                <Users className="h-4 w-4 text-orange-600" />
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
+                <CardTitle className="text-xs font-medium">Pending Payments</CardTitle>
+                <Users className="h-3.5 w-3.5 text-orange-600" />
               </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-orange-600">{breakdown.pendingCount}</div>
+              <CardContent className="p-3 pt-0">
+                <div className="text-lg font-bold text-orange-600">{breakdown.pendingCount}</div>
               </CardContent>
             </Card>
 
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Partial Payments</CardTitle>
-                <CreditCard className="h-4 w-4 text-yellow-600" />
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
+                <CardTitle className="text-xs font-medium">Partial Payments</CardTitle>
+                <CreditCard className="h-3.5 w-3.5 text-yellow-600" />
               </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-yellow-600">{breakdown.partialCount}</div>
+              <CardContent className="p-3 pt-0">
+                <div className="text-lg font-bold text-yellow-600">{breakdown.partialCount}</div>
               </CardContent>
             </Card>
           </div>
@@ -263,34 +270,34 @@ export const FeeDetails = () => {
         {/* Fee Type Breakdown */}
         {breakdown && (
           <Card>
-            <CardHeader>
-              <CardTitle>Fee Type Breakdown</CardTitle>
+            <CardHeader className="p-3 pb-0">
+              <CardTitle className="text-sm">Fee Type Breakdown</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-3">
               <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-6">
-                <div className="space-y-1">
-                  <div className="text-sm text-muted-foreground">Tuition Fee</div>
-                  <div className="text-lg font-semibold">{formatCurrency(breakdown.totalTuitionFee)}</div>
+                <div className="space-y-0.5">
+                  <div className="text-xs text-muted-foreground">Tuition Fee</div>
+                  <div className="text-sm font-semibold">{formatCurrency(breakdown.totalTuitionFee)}</div>
                 </div>
-                <div className="space-y-1">
-                  <div className="text-sm text-muted-foreground">Transport Fee</div>
-                  <div className="text-lg font-semibold">{formatCurrency(breakdown.totalTransportFee)}</div>
+                <div className="space-y-0.5">
+                  <div className="text-xs text-muted-foreground">Transport Fee</div>
+                  <div className="text-sm font-semibold">{formatCurrency(breakdown.totalTransportFee)}</div>
                 </div>
-                <div className="space-y-1">
-                  <div className="text-sm text-muted-foreground">Co-curricular</div>
-                  <div className="text-lg font-semibold">{formatCurrency(breakdown.totalCocurricularFee)}</div>
+                <div className="space-y-0.5">
+                  <div className="text-xs text-muted-foreground">Co-curricular</div>
+                  <div className="text-sm font-semibold">{formatCurrency(breakdown.totalCocurricularFee)}</div>
                 </div>
-                <div className="space-y-1">
-                  <div className="text-sm text-muted-foreground">Maintenance</div>
-                  <div className="text-lg font-semibold">{formatCurrency(breakdown.totalMaintenanceFee)}</div>
+                <div className="space-y-0.5">
+                  <div className="text-xs text-muted-foreground">Maintenance</div>
+                  <div className="text-sm font-semibold">{formatCurrency(breakdown.totalMaintenanceFee)}</div>
                 </div>
-                <div className="space-y-1">
-                  <div className="text-sm text-muted-foreground">Exam Fee</div>
-                  <div className="text-lg font-semibold">{formatCurrency(breakdown.totalExamFee)}</div>
+                <div className="space-y-0.5">
+                  <div className="text-xs text-muted-foreground">Exam Fee</div>
+                  <div className="text-sm font-semibold">{formatCurrency(breakdown.totalExamFee)}</div>
                 </div>
-                <div className="space-y-1">
-                  <div className="text-sm text-muted-foreground">Textbook Fee</div>
-                  <div className="text-lg font-semibold">{formatCurrency(breakdown.totalTextbookFee)}</div>
+                <div className="space-y-0.5">
+                  <div className="text-xs text-muted-foreground">Textbook Fee</div>
+                  <div className="text-sm font-semibold">{formatCurrency(breakdown.totalTextbookFee)}</div>
                 </div>
               </div>
             </CardContent>
@@ -300,15 +307,15 @@ export const FeeDetails = () => {
         {/* Payment Method Breakdown */}
         {paymentMethodBreakdown.length > 0 && (
           <Card>
-            <CardHeader>
-              <CardTitle>Payment Method Breakdown</CardTitle>
+            <CardHeader className="p-3 pb-0">
+              <CardTitle className="text-sm">Payment Method Breakdown</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-3">
               <div className="grid gap-3 md:grid-cols-3">
                 {paymentMethodBreakdown.map((method: any) => (
-                  <div key={method._id} className="space-y-1">
-                    <div className="text-sm text-muted-foreground capitalize">{method._id}</div>
-                    <div className="text-lg font-semibold">{formatCurrency(method.totalAmount)}</div>
+                  <div key={method._id} className="space-y-0.5">
+                    <div className="text-xs text-muted-foreground capitalize">{method._id}</div>
+                    <div className="text-sm font-semibold">{formatCurrency(method.totalAmount)}</div>
                     <div className="text-xs text-muted-foreground">{method.count} payments</div>
                   </div>
                 ))}
@@ -319,60 +326,41 @@ export const FeeDetails = () => {
 
         {/* Filters */}
         <Card>
-          <CardHeader>
-            <CardTitle>Filters</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-4 md:grid-cols-4">
-              <div className="space-y-2">
-                <Label>Start Date</Label>
-                <DatePicker
-                  value={startDate}
-                  onChange={setStartDate}
-                  placeholder="Select start date"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>End Date</Label>
-                <DatePicker
-                  value={endDate}
-                  onChange={setEndDate}
-                  placeholder="Select end date"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="search">Search</Label>
-                <Input
-                  id="search"
-                  placeholder="Receipt or student..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="limit">Items per page</Label>
-                <Select value={limit.toString()} onValueChange={(value) => setLimit(Number(value))}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="10">10</SelectItem>
-                    <SelectItem value="25">25</SelectItem>
-                    <SelectItem value="50">50</SelectItem>
-                    <SelectItem value="100">100</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+          <CardContent className="grid gap-3 p-3 md:grid-cols-3">
+            <div className="space-y-1">
+              <Label className="text-xs">Start Date</Label>
+              <DatePicker
+                value={startDate}
+                onChange={setStartDate}
+                placeholder="Select start date"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">End Date</Label>
+              <DatePicker
+                value={endDate}
+                onChange={setEndDate}
+                placeholder="Select end date"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="search" className="text-xs">Search</Label>
+              <Input
+                id="search"
+                placeholder="Receipt or student..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
             </div>
           </CardContent>
         </Card>
 
         {/* Fee Payments Table */}
         <Card>
-          <CardHeader>
-            <CardTitle>Fee Payments</CardTitle>
+          <CardHeader className="p-3 pb-0">
+            <CardTitle className="text-sm">Fee Payments</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-3">
             {isLoading ? (
               <div className="text-center py-8">Loading...</div>
             ) : error ? (
@@ -385,34 +373,34 @@ export const FeeDetails = () => {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Receipt No.</TableHead>
-                        <TableHead>Student</TableHead>
-                        <TableHead>Class</TableHead>
-                        <TableHead>Payment Date</TableHead>
-                        <TableHead>Fee Items</TableHead>
-                        <TableHead>Total</TableHead>
-                        <TableHead>Method</TableHead>
-                        <TableHead>Status</TableHead>
+                        <TableHead className="h-8 text-xs">Receipt No.</TableHead>
+                        <TableHead className="h-8 text-xs">Student</TableHead>
+                        <TableHead className="h-8 text-xs">Class</TableHead>
+                        <TableHead className="h-8 text-xs">Payment Date</TableHead>
+                        <TableHead className="h-8 text-xs">Fee Items</TableHead>
+                        <TableHead className="h-8 text-xs">Total</TableHead>
+                        <TableHead className="h-8 text-xs">Method</TableHead>
+                        <TableHead className="h-8 text-xs">Status</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {feePayments.map((payment: any) => (
                         <TableRow key={payment._id}>
-                          <TableCell className="font-medium">
+                          <TableCell className="py-1.5 text-sm font-medium">
                             {payment.receiptNumber || payment.receiptNo}
                           </TableCell>
-                          <TableCell>
-                            <div className="space-y-1">
+                          <TableCell className="py-1.5 text-sm">
+                            <div>
                               <div>{payment.studentName || payment.studentId?.name || 'N/A'}</div>
                               <div className="text-xs text-muted-foreground">
                                 {payment.studentId?.rollNumber}
                               </div>
                             </div>
                           </TableCell>
-                          <TableCell>{payment.className || payment.classId?.name || 'N/A'}</TableCell>
-                          <TableCell>{format(new Date(payment.paymentDate), 'dd MMM yyyy')}</TableCell>
-                          <TableCell>
-                            <div className="space-y-1">
+                          <TableCell className="py-1.5 text-sm">{payment.className || payment.classId?.name || 'N/A'}</TableCell>
+                          <TableCell className="py-1.5 text-sm">{format(new Date(payment.paymentDate), 'dd MMM yyyy')}</TableCell>
+                          <TableCell className="py-1.5">
+                            <div className="space-y-0.5">
                               {(payment.feeItems || []).map((item: any, idx: number) => (
                                 <div key={idx} className="text-xs text-muted-foreground">
                                   {item.title}: {formatCurrency(item.amount || 0)}
@@ -420,11 +408,11 @@ export const FeeDetails = () => {
                               ))}
                             </div>
                           </TableCell>
-                          <TableCell className="font-semibold text-green-600">
+                          <TableCell className="py-1.5 text-sm font-semibold text-green-600">
                             {formatCurrency(payment.totalAmount || 0)}
                           </TableCell>
-                          <TableCell className="capitalize">{payment.paymentMethod}</TableCell>
-                          <TableCell>
+                          <TableCell className="py-1.5 text-sm capitalize">{payment.paymentMethod}</TableCell>
+                          <TableCell className="py-1.5">
                             <Badge
                               variant={
                                 payment.status === 'paid'
@@ -445,8 +433,8 @@ export const FeeDetails = () => {
 
                 {/* Pagination */}
                 {pagination && pagination.totalPages > 1 && (
-                  <div className="flex items-center justify-between mt-4">
-                    <div className="text-sm text-muted-foreground">
+                  <div className="flex items-center justify-between mt-3">
+                    <div className="text-xs text-muted-foreground">
                       Showing {(pagination.currentPage - 1) * pagination.itemsPerPage + 1} to{' '}
                       {Math.min(pagination.currentPage * pagination.itemsPerPage, pagination.totalItems)}{' '}
                       of {pagination.totalItems} payments

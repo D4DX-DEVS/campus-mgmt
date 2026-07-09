@@ -28,6 +28,14 @@ const FeeItemSchema = new Schema({
 }, { _id: false });
 
 const FeePaymentChangeSnapshotSchema = new Schema({
+  studentId: {
+    type: Schema.Types.ObjectId as any,
+    ref: 'Student'
+  },
+  studentName: {
+    type: String,
+    trim: true
+  },
   paymentMethod: {
     type: String,
     enum: ['cash', 'bank', 'online'],

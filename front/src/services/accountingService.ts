@@ -65,7 +65,7 @@ export interface DayBookResponse {
 
 export interface LedgerAccount {
   accountName: string;
-  accountType: 'income' | 'expense';
+  accountType: 'income' | 'expense' | 'concession';
   balance: number;
   transactionCount: number;
 }
@@ -198,7 +198,7 @@ export interface AnnualReportResponse {
   };
 }
 
-export interface DiscountReportQueryParams {
+export interface ConcessionReportQueryParams {
   academicYear?: string;
   feeMonth?: string;
   startDate?: string;
@@ -208,7 +208,7 @@ export interface DiscountReportQueryParams {
   limit?: number;
 }
 
-export interface DiscountReportRow {
+export interface ConcessionReportRow {
   _id: string;
   receiptNo: string;
   studentName: string;
@@ -222,8 +222,8 @@ export interface DiscountReportRow {
   totalAmount: number;
 }
 
-export interface DiscountReportResponse {
-  rows: DiscountReportRow[];
+export interface ConcessionReportResponse {
+  rows: ConcessionReportRow[];
   grandTotal: number;
   pagination: {
     currentPage: number;
@@ -244,7 +244,7 @@ export interface AccountTransactionsQueryParams {
 export interface AccountTransaction {
   _id: string;
   date: string;
-  type: 'income' | 'expense';
+  type: 'income' | 'expense' | 'concession';
   category: string;
   description: string;
   amount: number;
@@ -317,9 +317,9 @@ export const accountingService = {
     return response.data;
   },
 
-  // Get discount report
-  getDiscountReport: async (params?: DiscountReportQueryParams) => {
-    const response = await apiClient.get<DiscountReportResponse>('/accounting/discount-report', params);
+  // Get concession report
+  getConcessionReport: async (params?: ConcessionReportQueryParams) => {
+    const response = await apiClient.get<ConcessionReportResponse>('/accounting/concession-report', params);
     return response.data;
   },
 };

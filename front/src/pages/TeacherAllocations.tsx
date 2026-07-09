@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,12 +19,13 @@ import {
   DialogFooter,
   DialogClose,
 } from '@/components/ui/dialog';
-import { Loader2, Plus, Trash2, UserCog } from 'lucide-react';
+import { Loader2, Plus, Trash2, UserCog, Pencil, Eye } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import teacherAllocationService, { TeacherAllocationItem, CreateAllocationData } from '@/services/teacherAllocationService';
 import { classesApi, Class } from '@/services/classes';
+import { divisionsApi, Division } from '@/services/divisions';
 import { staffService } from '@/services/staffService';
 import { subjectApi, Subject } from '@/services/subjectService';
 import { academicYearApi, AcademicYear } from '@/services/academicYearService';
@@ -39,6 +40,8 @@ const TeacherAllocations = () => {
   const isOrgAdmin = user?.role === 'org_admin' || user?.role === 'platform_admin';
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [viewAllocation, setViewAllocation] = useState<TeacherAllocationItem | null>(null);
   const [filterClassId, setFilterClassId] = useState('');
   const [filterAY, setFilterAY] = useState('');
 
@@ -51,13 +54,16 @@ const TeacherAllocations = () => {
   const [dialogBranchId, setDialogBranchId] = useState('');
   const [teacherId, setTeacherId] = useState('');
   const [classId, setClassId] = useState('');
+  const [divisions, setDivisions] = useState<Division[]>([]);
+  const [divisionId, setDivisionId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [academicYear, setAcademicYear] = useState('');
   const [isClassTeacher, setIsClassTeacher] = useState(false);
+  const pendingDivisionId = useRef<string | undefined>(undefined);
 
-  // Initialize dialogBranchId when dialog opens
+  // Initialize dialogBranchId when dialog opens for a new allocation (edit sets its own branch)
   useEffect(() => {
-    if (createOpen) {
+    if (createOpen && !editingId) {
       const initBranch = isOrgAdmin ? (globalBranchId || '') : (user?.branchId || '');
       setDialogBranchId(initBranch);
     }
@@ -70,6 +76,24 @@ const TeacherAllocations = () => {
     staffService.getStaff({ limit: 0, status: 'active', ...branchParam }).then((r: any) => setTeachers(r?.data || [])).catch(() => {});
     subjectApi.getAll({ limit: 0 }).then((r) => setSubjects(r.data || [])).catch(() => {});
   }, [dialogBranchId]);
+
+  // Fetch divisions for the selected class
+  useEffect(() => {
+    if (!classId) {
+      setDivisions([]);
+      setDivisionId('');
+      return;
+    }
+    divisionsApi.getDivisionsByClass(classId)
+      .then((r) => {
+        const list = r.data || [];
+        setDivisions(list);
+        const pending = pendingDivisionId.current;
+        pendingDivisionId.current = undefined;
+        setDivisionId(pending && list.some((d) => d._id === pending) ? pending : '');
+      })
+      .catch(() => { setDivisions([]); setDivisionId(''); });
+  }, [classId]);
 
   // Fetch academic years for the selected dialog branch
   useEffect(() => {
@@ -104,6 +128,17 @@ const TeacherAllocations = () => {
     onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message || 'Failed', variant: 'destructive' }),
   });
 
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: CreateAllocationData }) => teacherAllocationService.update(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['teacher-allocations'] });
+      toast({ title: 'Allocation updated' });
+      setCreateOpen(false);
+      resetForm();
+    },
+    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message || 'Failed', variant: 'destructive' }),
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (id: string) => teacherAllocationService.delete(id),
     onSuccess: () => {
@@ -114,29 +149,60 @@ const TeacherAllocations = () => {
   });
 
   const resetForm = () => {
-    setTeacherId(''); setClassId(''); setSubjectId('');
+    setEditingId(null);
+    setTeacherId(''); setClassId(''); setDivisionId(''); setDivisions([]); setSubjectId('');
     setAcademicYear(''); setIsClassTeacher(false);
   };
 
-  const handleCreate = () => {
+  const openCreate = () => {
+    resetForm();
+    setCreateOpen(true);
+  };
+
+  const openEdit = (a: TeacherAllocationItem) => {
+    setEditingId(a._id);
+    setDialogBranchId(isOrgAdmin ? (a.branchId || globalBranchId || '') : (user?.branchId || ''));
+    setTeacherId(a.teacherId);
+    pendingDivisionId.current = a.divisionId;
+    setClassId(a.classId);
+    setSubjectId(a.subjectId || '');
+    setAcademicYear(a.academicYear);
+    setIsClassTeacher(a.isClassTeacher);
+    setCreateOpen(true);
+  };
+
+  const handleSubmit = () => {
     if (!teacherId || !classId || !academicYear) {
       toast({ title: 'Teacher, Class and Academic Year are required', variant: 'destructive' });
+      return;
+    }
+    if (divisions.length > 1 && !divisionId) {
+      toast({ title: 'Please select a division', variant: 'destructive' });
       return;
     }
     const selectedTeacher = teachers.find((t: any) => (t._id || t.id) === teacherId);
     const selectedClass = classes.find((c) => c._id === classId);
     const selectedSubject = subjects.find((s) => (s as any)._id === subjectId);
+    const selectedDivision = divisions.length === 1 ? divisions[0] : divisions.find((d) => d._id === divisionId);
 
-    createMutation.mutate({
+    const payload: CreateAllocationData = {
       teacherId,
       teacherName: selectedTeacher?.name || '',
       classId,
       className: selectedClass?.name || '',
+      divisionId: selectedDivision?._id || undefined,
+      divisionName: selectedDivision?.name || undefined,
       subjectId: subjectId || undefined,
       subjectName: selectedSubject?.name || undefined,
       isClassTeacher,
       academicYear,
-    });
+    };
+
+    if (editingId) {
+      updateMutation.mutate({ id: editingId, data: payload });
+    } else {
+      createMutation.mutate(payload);
+    }
   };
 
   // Get unique academic years from existing allocations (for filter bar)
@@ -152,7 +218,7 @@ const TeacherAllocations = () => {
     <AppLayout>
       <div className="space-y-6">
         <PageHeader title="Teacher Allocations" subtitle="Assign teachers to classes and subjects" icon={UserCog}>
-          <Button onClick={() => { resetForm(); setCreateOpen(true); }}>
+          <Button onClick={openCreate}>
             <Plus className="w-4 h-4 mr-2" />Assign Teacher
           </Button>
         </PageHeader>
@@ -213,6 +279,12 @@ const TeacherAllocations = () => {
                         {a.isClassTeacher && <StatusChip status="class teacher" tone="green" label="Class Teacher" />}
                       </TableCell>
                       <TableCell>
+                        <Button size="icon" variant="ghost" onClick={() => setViewAllocation(a)}>
+                          <Eye className="w-4 h-4" />
+                        </Button>
+                        <Button size="icon" variant="ghost" onClick={() => openEdit(a)}>
+                          <Pencil className="w-4 h-4" />
+                        </Button>
                         <Button size="icon" variant="ghost" className="text-destructive" onClick={() => deleteMutation.mutate(a._id)}>
                           <Trash2 className="w-4 h-4" />
                         </Button>
@@ -225,11 +297,11 @@ const TeacherAllocations = () => {
           </CardContent>
         </Card>
 
-        {/* Create Dialog */}
+        {/* Create / Edit Dialog */}
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Assign Teacher to Class</DialogTitle>
+              <DialogTitle>{editingId ? 'Edit Teacher Allocation' : 'Assign Teacher to Class'}</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
               {isOrgAdmin && (
@@ -275,6 +347,19 @@ const TeacherAllocations = () => {
                   </SelectContent>
                 </Select>
               </div>
+              {divisions.length > 1 && (
+                <div>
+                  <Label>Division *</Label>
+                  <Select value={divisionId} onValueChange={setDivisionId}>
+                    <SelectTrigger><SelectValue placeholder="Select division" /></SelectTrigger>
+                    <SelectContent>
+                      {divisions.map((d) => (
+                        <SelectItem key={d._id} value={d._id}>{d.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               <div>
                 <Label>Subject (optional)</Label>
                 <Select value={subjectId} onValueChange={setSubjectId}>
@@ -305,10 +390,33 @@ const TeacherAllocations = () => {
             </div>
             <DialogFooter>
               <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
-              <Button onClick={handleCreate} disabled={createMutation.isPending}>
-                {createMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                Assign
+              <Button onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
+                {(createMutation.isPending || updateMutation.isPending) && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                {editingId ? 'Save' : 'Assign'}
               </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Detail View Dialog */}
+        <Dialog open={!!viewAllocation} onOpenChange={(open) => !open && setViewAllocation(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Allocation Details</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3 text-sm">
+              <div className="flex justify-between"><span className="text-muted-foreground">Teacher</span><span className="font-medium">{viewAllocation?.teacherName}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Class</span><span className="font-medium">{viewAllocation?.className}</span></div>
+              {viewAllocation?.divisionName && (
+                <div className="flex justify-between"><span className="text-muted-foreground">Division</span><span className="font-medium">{viewAllocation.divisionName}</span></div>
+              )}
+              <div className="flex justify-between"><span className="text-muted-foreground">Subject</span><span className="font-medium">{viewAllocation?.subjectName || '—'}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Academic Year</span><span className="font-medium">{viewAllocation?.academicYear}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Class Teacher</span><span className="font-medium">{viewAllocation?.isClassTeacher ? 'Yes' : 'No'}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Created</span><span className="font-medium">{viewAllocation?.createdAt ? new Date(viewAllocation.createdAt).toLocaleDateString() : '—'}</span></div>
+            </div>
+            <DialogFooter>
+              <DialogClose asChild><Button variant="outline">Close</Button></DialogClose>
             </DialogFooter>
           </DialogContent>
         </Dialog>

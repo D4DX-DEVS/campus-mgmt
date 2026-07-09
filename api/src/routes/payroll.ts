@@ -22,6 +22,7 @@ const createPayrollSchema = Joi.object({
   paymentDate: Joi.date().iso().optional(),
   allowances: Joi.number().min(0).default(0),
   deductions: Joi.number().min(0).default(0),
+  deductionDescription: Joi.string().trim().allow('').optional(),
   paymentMethod: Joi.string().valid('cash', 'bank').required(),
   status: Joi.string().valid('paid', 'pending').default('paid')
 });
@@ -29,6 +30,7 @@ const createPayrollSchema = Joi.object({
 const updatePayrollSchema = Joi.object({
   allowances: Joi.number().min(0).optional(),
   deductions: Joi.number().min(0).optional(),
+  deductionDescription: Joi.string().trim().allow('').optional(),
   paymentMethod: Joi.string().valid('cash', 'bank').optional(),
   status: Joi.string().valid('paid', 'pending').optional()
 });
@@ -161,7 +163,7 @@ router.get('/:id', checkPermission('payroll', 'read'), async (req: Authenticated
 // @access  Private
 router.post('/', checkPermission('payroll', 'create'), validate(createPayrollSchema), async (req: AuthenticatedRequest, res) => {
   try {
-    const { staffId, month, year, paymentDate, allowances, deductions, paymentMethod, status } = req.body;
+    const { staffId, month, year, paymentDate, allowances, deductions, deductionDescription, paymentMethod, status } = req.body;
     const createFilter = getOrgBranchForCreate(req);
 
     // Verify staff exists and belongs to the same branch
@@ -209,6 +211,7 @@ router.post('/', checkPermission('payroll', 'create'), validate(createPayrollSch
       basicSalary,
       allowances: allowances || 0,
       deductions: deductions || 0,
+      deductionDescription: deductions ? (deductionDescription || '') : '',
       netSalary,
       paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
       paymentMethod,

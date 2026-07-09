@@ -14,6 +14,7 @@ const CATEGORIES: { id: string; label: string }[] = [
   { id: "admin", label: "Admin" },
   { id: "manager", label: "Manager" },
   { id: "staff", label: "Other Staff" },
+  { id: "authorised_signature", label: "Authorised Signature" },
 ];
 
 function catLabel(id: string) {

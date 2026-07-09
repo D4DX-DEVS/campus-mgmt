@@ -245,7 +245,7 @@ export const AnnualReport = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Header */}
         <PageHeader title="Annual Finance Report" subtitle="Yearly financial performance analysis" icon={PieChart}>
           <Button variant="outline" size="sm" onClick={handlePrint} disabled={!data}>
@@ -264,37 +264,32 @@ export const AnnualReport = () => {
 
         {/* Year Selector */}
         <Card>
-          <CardHeader>
-            <CardTitle>Select Fiscal Year</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="year">Fiscal Year (April to March)</Label>
-                <Select value={year.toString()} onValueChange={(value) => setYear(Number(value))}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {yearOptions.map((y) => (
-                      <SelectItem key={y} value={y.toString()}>
-                        {y}-{y + 1}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+          <CardContent className="flex flex-wrap items-end gap-3 p-3">
+            <div className="space-y-1">
+              <Label htmlFor="year" className="text-xs">Fiscal Year (April to March)</Label>
+              <Select value={year.toString()} onValueChange={(value) => setYear(Number(value))}>
+                <SelectTrigger className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {yearOptions.map((y) => (
+                    <SelectItem key={y} value={y.toString()}>
+                      {y}-{y + 1}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </CardContent>
         </Card>
 
         {/* Annual Opening Balance Section */}
         <Card className="border-primary/20">
-          <CardHeader>
+          <CardHeader className="p-3 pb-0">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Wallet className="w-5 h-5 text-primary" />
-                <CardTitle>Annual Opening Balance</CardTitle>
+                <Wallet className="w-4 h-4 text-primary" />
+                <CardTitle className="text-sm">Annual Opening Balance</CardTitle>
               </div>
               {!isEditingBalance && (
                 <Button variant="outline" size="sm" onClick={handleEditBalance}>
@@ -302,15 +297,15 @@ export const AnnualReport = () => {
                 </Button>
               )}
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Enter the starting balance for fiscal year {year}-{year + 1}. This is used to calculate the closing balance after all income and expenses.
             </p>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-3">
             {isEditingBalance ? (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="openingBalance">Opening Balance ({currencyCode})</Label>
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <Label htmlFor="openingBalance" className="text-xs">Opening Balance ({currencyCode})</Label>
                   <Input
                     id="openingBalance"
                     type="number"
@@ -319,8 +314,8 @@ export const AnnualReport = () => {
                     placeholder="Enter opening balance amount"
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="balanceNotes">Notes (optional)</Label>
+                <div className="space-y-1">
+                  <Label htmlFor="balanceNotes" className="text-xs">Notes (optional)</Label>
                   <Textarea
                     id="balanceNotes"
                     value={openingBalanceNotes}
@@ -345,23 +340,23 @@ export const AnnualReport = () => {
                 Loading balance...
               </div>
             ) : annualSummary ? (
-              <div className="grid gap-4 md:grid-cols-4">
-                <div className="p-4 rounded-lg bg-muted">
-                  <p className="text-sm text-muted-foreground">Opening Balance</p>
-                  <p className="text-2xl font-bold text-primary">{formatCurrency(annualSummary.openingBalance)}</p>
+              <div className="grid gap-3 md:grid-cols-4">
+                <div className="p-2.5 rounded-lg bg-muted">
+                  <p className="text-xs text-muted-foreground">Opening Balance</p>
+                  <p className="text-lg font-bold text-primary">{formatCurrency(annualSummary.openingBalance)}</p>
                 </div>
-                <div className="p-4 rounded-lg bg-green-50 dark:bg-green-950">
-                  <p className="text-sm text-muted-foreground">+ Total Income</p>
-                  <p className="text-2xl font-bold text-green-600">{formatCurrency(annualSummary.totalIncome)}</p>
+                <div className="p-2.5 rounded-lg bg-green-50 dark:bg-green-950">
+                  <p className="text-xs text-muted-foreground">+ Total Income</p>
+                  <p className="text-lg font-bold text-green-600">{formatCurrency(annualSummary.totalIncome)}</p>
                   <p className="text-xs text-muted-foreground mt-1">Fees: {formatCurrency(annualSummary.totalFeeIncome)} · Other: {formatCurrency(annualSummary.totalOtherIncome)}</p>
                 </div>
-                <div className="p-4 rounded-lg bg-red-50 dark:bg-red-950">
-                  <p className="text-sm text-muted-foreground">− Total Expenses</p>
-                  <p className="text-2xl font-bold text-red-600">{formatCurrency(annualSummary.totalExpenses)}</p>
+                <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-950">
+                  <p className="text-xs text-muted-foreground">− Total Expenses</p>
+                  <p className="text-lg font-bold text-red-600">{formatCurrency(annualSummary.totalExpenses)}</p>
                 </div>
-                <div className="p-4 rounded-lg bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800">
-                  <p className="text-sm text-muted-foreground">= Closing Balance</p>
-                  <p className={`text-2xl font-bold ${annualSummary.closingBalance >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                <div className="p-2.5 rounded-lg bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800">
+                  <p className="text-xs text-muted-foreground">= Closing Balance</p>
+                  <p className={`text-lg font-bold ${annualSummary.closingBalance >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
                     {formatCurrency(annualSummary.closingBalance)}
                   </p>
                 </div>
@@ -380,39 +375,39 @@ export const AnnualReport = () => {
           <>
             {/* Summary Cards */}
             {summary && (
-              <div className="grid gap-4 md:grid-cols-4">
+              <div className="grid gap-3 md:grid-cols-4">
                 <Card>
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">Total Income</CardTitle>
-                    <TrendingUp className="h-4 w-4 text-green-600" />
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
+                    <CardTitle className="text-xs font-medium">Total Income</CardTitle>
+                    <TrendingUp className="h-3.5 w-3.5 text-green-600" />
                   </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold text-green-600">
+                  <CardContent className="p-3 pt-0">
+                    <div className="text-lg font-bold text-green-600">
                       {formatCurrency(summary.totalIncome)}
                     </div>
                   </CardContent>
                 </Card>
 
                 <Card>
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">Total Expenses</CardTitle>
-                    <TrendingDown className="h-4 w-4 text-red-600" />
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
+                    <CardTitle className="text-xs font-medium">Total Expenses</CardTitle>
+                    <TrendingDown className="h-3.5 w-3.5 text-red-600" />
                   </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold text-red-600">
+                  <CardContent className="p-3 pt-0">
+                    <div className="text-lg font-bold text-red-600">
                       {formatCurrency(summary.totalExpenses)}
                     </div>
                   </CardContent>
                 </Card>
 
                 <Card>
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">Net Profit</CardTitle>
-                    <DollarSign className="h-4 w-4 text-blue-600" />
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
+                    <CardTitle className="text-xs font-medium">Net Profit</CardTitle>
+                    <DollarSign className="h-3.5 w-3.5 text-blue-600" />
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="p-3 pt-0">
                     <div
-                      className={`text-2xl font-bold ${
+                      className={`text-lg font-bold ${
                         summary.netProfit >= 0 ? 'text-blue-600' : 'text-red-600'
                       }`}
                     >
@@ -422,12 +417,12 @@ export const AnnualReport = () => {
                 </Card>
 
                 <Card>
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">Profit Margin</CardTitle>
-                    <PieChart className="h-4 w-4" />
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
+                    <CardTitle className="text-xs font-medium">Profit Margin</CardTitle>
+                    <PieChart className="h-3.5 w-3.5" />
                   </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold">{summary.profitMargin}%</div>
+                  <CardContent className="p-3 pt-0">
+                    <div className="text-lg font-bold">{summary.profitMargin}%</div>
                   </CardContent>
                 </Card>
               </div>
@@ -435,17 +430,17 @@ export const AnnualReport = () => {
 
             {/* Monthly Trend Chart */}
             <Card>
-              <CardHeader>
-                <CardTitle>Monthly Income vs Expenses</CardTitle>
+              <CardHeader className="p-3 pb-0">
+                <CardTitle className="text-sm">Monthly Income vs Expenses</CardTitle>
               </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={300}>
+              <CardContent className="p-3">
+                <ResponsiveContainer width="100%" height={200}>
                   <BarChart data={monthlySummary}>
                     <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="month" />
-                    <YAxis />
+                    <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
                     <Tooltip formatter={(value: number) => formatCurrency(value)} />
-                    <Legend />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
                     <Bar dataKey="income" fill="#16a34a" name="Income" />
                     <Bar dataKey="expenses" fill="#dc2626" name="Expenses" />
                   </BarChart>
@@ -455,17 +450,17 @@ export const AnnualReport = () => {
 
             {/* Net Profit Trend */}
             <Card>
-              <CardHeader>
-                <CardTitle>Monthly Net Profit Trend</CardTitle>
+              <CardHeader className="p-3 pb-0">
+                <CardTitle className="text-sm">Monthly Net Profit Trend</CardTitle>
               </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={250}>
+              <CardContent className="p-3">
+                <ResponsiveContainer width="100%" height={180}>
                   <LineChart data={monthlySummary}>
                     <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="month" />
-                    <YAxis />
+                    <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
                     <Tooltip formatter={(value: number) => formatCurrency(value)} />
-                    <Legend />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
                     <Line
                       type="monotone"
                       dataKey="netProfit"
@@ -478,15 +473,15 @@ export const AnnualReport = () => {
               </CardContent>
             </Card>
 
-            <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2">
               {/* Expense by Category Pie Chart */}
               {expenseByCategory.length > 0 && (
                 <Card>
-                  <CardHeader>
-                    <CardTitle>Expense Distribution by Category</CardTitle>
+                  <CardHeader className="p-3 pb-0">
+                    <CardTitle className="text-sm">Expense Distribution by Category</CardTitle>
                   </CardHeader>
-                  <CardContent>
-                    <ResponsiveContainer width="100%" height={300}>
+                  <CardContent className="p-3">
+                    <ResponsiveContainer width="100%" height={220}>
                       <RechartPieChart>
                         <Pie
                           data={expenseByCategory}
@@ -494,7 +489,7 @@ export const AnnualReport = () => {
                           nameKey="categoryName"
                           cx="50%"
                           cy="50%"
-                          outerRadius={100}
+                          outerRadius={75}
                           label={(entry) => entry.categoryName}
                         >
                           {expenseByCategory.map((entry, index) => (
@@ -510,29 +505,29 @@ export const AnnualReport = () => {
 
               {/* Expense Category Table */}
               <Card>
-                <CardHeader>
-                  <CardTitle>Expense by Category</CardTitle>
+                <CardHeader className="p-3 pb-0">
+                  <CardTitle className="text-sm">Expense by Category</CardTitle>
                 </CardHeader>
-                <CardContent>
-                  <div className="rounded-md border">
+                <CardContent className="p-3">
+                  <div className="rounded-md border max-h-[220px] overflow-y-auto">
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Category</TableHead>
-                          <TableHead>Amount</TableHead>
-                          <TableHead>Count</TableHead>
+                          <TableHead className="h-8 text-xs">Category</TableHead>
+                          <TableHead className="h-8 text-xs">Amount</TableHead>
+                          <TableHead className="h-8 text-xs">Count</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {expenseByCategory.map((category, index) => (
                           <TableRow key={index}>
-                            <TableCell className="font-medium">
+                            <TableCell className="py-1.5 text-sm font-medium">
                               {category.categoryName || 'Uncategorized'}
                             </TableCell>
-                            <TableCell className="font-semibold text-red-600">
+                            <TableCell className="py-1.5 text-sm font-semibold text-red-600">
                               {formatCurrency(category.totalAmount)}
                             </TableCell>
-                            <TableCell>{category.transactionCount}</TableCell>
+                            <TableCell className="py-1.5 text-sm">{category.transactionCount}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -544,32 +539,32 @@ export const AnnualReport = () => {
 
             {/* Monthly Details Table */}
             <Card>
-              <CardHeader>
-                <CardTitle>Monthly Summary</CardTitle>
+              <CardHeader className="p-3 pb-0">
+                <CardTitle className="text-sm">Monthly Summary</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="rounded-md border">
+              <CardContent className="p-3">
+                <div className="rounded-md border max-h-[280px] overflow-y-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Month</TableHead>
-                        <TableHead>Income</TableHead>
-                        <TableHead>Expenses</TableHead>
-                        <TableHead>Net Profit</TableHead>
+                        <TableHead className="h-8 text-xs">Month</TableHead>
+                        <TableHead className="h-8 text-xs">Income</TableHead>
+                        <TableHead className="h-8 text-xs">Expenses</TableHead>
+                        <TableHead className="h-8 text-xs">Net Profit</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {monthlySummary.map((month, index) => (
                         <TableRow key={index}>
-                          <TableCell className="font-medium">{month.month}</TableCell>
-                          <TableCell className="font-semibold text-green-600">
+                          <TableCell className="py-1.5 text-sm font-medium">{month.month}</TableCell>
+                          <TableCell className="py-1.5 text-sm font-semibold text-green-600">
                             {formatCurrency(month.income)}
                           </TableCell>
-                          <TableCell className="font-semibold text-red-600">
+                          <TableCell className="py-1.5 text-sm font-semibold text-red-600">
                             {formatCurrency(month.expenses)}
                           </TableCell>
                           <TableCell
-                            className={`font-semibold ${
+                            className={`py-1.5 text-sm font-semibold ${
                               month.netProfit >= 0 ? 'text-blue-600' : 'text-red-600'
                             }`}
                           >

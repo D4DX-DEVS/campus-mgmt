@@ -43,6 +43,7 @@ export interface CreatePayrollData {
   paymentDate?: string;
   allowances?: number;
   deductions?: number;
+  deductionDescription?: string;
   paymentMethod: 'cash' | 'bank';
   status?: 'paid' | 'pending';
 }

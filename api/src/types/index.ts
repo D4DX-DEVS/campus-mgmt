@@ -387,6 +387,7 @@ export interface IPayrollEntry {
   basicSalary: number;
   allowances: number;
   deductions: number;
+  deductionDescription?: string;
   netSalary: number;
   paymentDate: Date;
   paymentMethod: 'cash' | 'bank';

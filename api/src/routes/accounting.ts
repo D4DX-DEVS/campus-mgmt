@@ -264,6 +264,24 @@ router.get(
           balance: feeStats[0]?.totalAmount || 0,
           transactionCount: feeStats[0]?.transactionCount || 0,
         });
+
+        const concessionStats = await FeePayment.aggregate([
+          { $match: { ...feeQuery, discountAmount: { $gt: 0 } } },
+          {
+            $group: {
+              _id: null,
+              totalAmount: { $sum: '$discountAmount' },
+              transactionCount: { $sum: 1 },
+            },
+          },
+        ]);
+
+        ledgerAccounts.push({
+          accountName: 'Fee Concessions',
+          accountType: 'concession',
+          balance: concessionStats[0]?.totalAmount || 0,
+          transactionCount: concessionStats[0]?.transactionCount || 0,
+        });
       }
 
       // Other Income Accounts by Category (donations, rentals, etc.)
@@ -507,6 +525,36 @@ router.get(
             branchName: p.branchId?.name,
             status: p.status,
             remarks: p.remarks,
+          });
+        });
+      } else if (accountName === 'Fee Concessions') {
+        const query: any = { ...branchFilter, status: 'paid', discountAmount: { $gt: 0 } };
+        if (Object.keys(dateFilter).length > 0) query.paymentDate = dateFilter;
+
+        const payments = await FeePayment.find(query)
+          .populate('studentId', 'name admissionNo phoneNumber')
+          .populate('classId', 'name')
+          .populate('branchId', 'name')
+          .sort({ paymentDate: -1 })
+          .lean();
+
+        payments.forEach((p: any) => {
+          transactions.push({
+            _id: p._id,
+            date: p.paymentDate,
+            type: 'concession',
+            category: 'Fee Concession',
+            description: `Fee concession for ${p.studentId?.name || 'Unknown'} - Receipt #${p.receiptNo}${p.discountNote ? ` (${p.discountNote})` : ''}`,
+            amount: p.discountAmount || 0,
+            paymentMethod: p.paymentMethod,
+            referenceNumber: p.receiptNo,
+            studentName: p.studentId?.name,
+            admissionNo: p.studentId?.admissionNo,
+            phoneNumber: p.studentId?.phoneNumber,
+            className: p.classId?.name,
+            branchName: p.branchId?.name,
+            status: p.status,
+            remarks: p.discountNote,
           });
         });
       } else if (accountName === 'Payroll Expenses') {
@@ -1124,8 +1172,8 @@ router.get(
   }
 );
 
-// Validation schema for discount report query
-const discountReportSchema = Joi.object({
+// Validation schema for concession report query
+const concessionReportSchema = Joi.object({
   academicYear: Joi.string().optional().allow(''),
   feeMonth: Joi.string().optional().allow(''),
   startDate: Joi.date().optional(),
@@ -1135,11 +1183,11 @@ const discountReportSchema = Joi.object({
   limit: Joi.number().integer().min(0).default(50),
 });
 
-// GET /api/accounting/discount-report - Discounts given per student per period
+// GET /api/accounting/concession-report - Fee concessions given per student per period
 router.get(
-  '/discount-report',
+  '/concession-report',
   checkPermission('accounting', 'read'),
-  validateQuery(discountReportSchema),
+  validateQuery(concessionReportSchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const { academicYear, feeMonth, startDate, endDate, classId, page = 1, limit = 50 } = req.query;
@@ -1216,10 +1264,10 @@ router.get(
         },
       });
     } catch (error: any) {
-      console.error('Discount report error:', error);
+      console.error('Concession report error:', error);
       res.status(500).json({
         success: false,
-        message: 'Failed to fetch discount report',
+        message: 'Failed to fetch concession report',
         error: error.message,
       });
     }

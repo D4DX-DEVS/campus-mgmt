@@ -46,7 +46,7 @@ import { Ledger } from "./pages/accounting/Ledger";
 import { FeeDetails } from "./pages/accounting/FeeDetails";
 import { BalanceSheet } from "./pages/accounting/BalanceSheet";
 import { AnnualReport } from "./pages/accounting/AnnualReport";
-import { DiscountReport } from "./pages/accounting/DiscountReport";
+import { ConcessionReport } from "./pages/accounting/ConcessionReport";
 import ExamManagement from "./pages/ExamManagement";
 import SubjectManagement from "./pages/SubjectManagement";
 import AcademicYearManagement from "./pages/AcademicYearManagement";
@@ -473,10 +473,10 @@ const App = () => (
               }
             />
             <Route
-              path="/accounting/discount-report"
+              path="/accounting/concession-report"
               element={
                 <ProtectedRoute access={{ module: 'accounting' }}>
-                  <DiscountReport />
+                  <ConcessionReport />
                 </ProtectedRoute>
               }
             />

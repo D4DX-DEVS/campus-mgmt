@@ -89,6 +89,39 @@ const UserAccess = () => {
       }
     );
   };
+  const handleBulkApprove = () => {
+    confirm(
+      {
+        title: 'Approve Users',
+        description: `Approve access for ${selection.count} selected user(s)? Login PINs will be generated.`,
+        confirmText: 'Approve',
+      },
+      async () => {
+        for (const id of selection.selectedKeys) {
+          await approveUserMutation.mutateAsync(id);
+        }
+        selection.clear();
+        toast({ title: 'Selected users approved' });
+      }
+    );
+  };
+  const handleBulkReject = () => {
+    confirm(
+      {
+        title: 'Reject Users',
+        description: `Reject access for ${selection.count} selected user(s)?`,
+        confirmText: 'Reject',
+        variant: 'destructive'
+      },
+      async () => {
+        for (const id of selection.selectedKeys) {
+          await rejectUserMutation.mutateAsync(id);
+        }
+        selection.clear();
+        toast({ title: 'Selected users rejected' });
+      }
+    );
+  };
   const pagination = usersResponse?.pagination;
   const branches = branchesResponse?.data || [];
 
@@ -895,6 +928,12 @@ const UserAccess = () => {
               </div>
             )}
             <BulkActionBar count={selection.count} onClear={selection.clear}>
+              <Button size="sm" className="h-7 gap-1 bg-emerald-600 hover:bg-emerald-700" onClick={handleBulkApprove}>
+                <CheckCircle className="h-3.5 w-3.5" /> Approve
+              </Button>
+              <Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkReject}>
+                <XCircle className="h-3.5 w-3.5" /> Reject
+              </Button>
               <Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}>
                 <Trash2 className="h-3.5 w-3.5" /> Delete
               </Button>

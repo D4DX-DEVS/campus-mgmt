@@ -35,6 +35,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
 import { openPrintWindow, escapeHtml } from '@/utils/print';
 import { format } from 'date-fns';
+import { accountingService } from '@/services/accountingService';
 import type { LedgerAccount } from '@/services/accountingService';
 
 export const Ledger = () => {
@@ -43,7 +44,7 @@ export const Ledger = () => {
   const [accountType, setAccountType] = useState<'all' | 'fees' | 'expenses' | 'payroll'>('all');
   const [paymentMethod, setPaymentMethod] = useState<'all' | 'cash' | 'bank'>('all');
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const [limit] = useState(10);
   const [selectedAccount, setSelectedAccount] = useState<LedgerAccount | null>(null);
   const { currencyCode, formatCurrency } = useCurrency();
 
@@ -76,7 +77,18 @@ export const Ledger = () => {
 
   const filteredAccounts = accounts;
 
-  const handleExportCSV = () => {
+  const fetchAllAccountsForExport = async () => {
+    const all = await accountingService.getLedger({
+      accountType,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      page: 1,
+      limit: 10000,
+    });
+    return all?.data?.accounts || [];
+  };
+
+  const handleExportCSV = async () => {
     const exportColumns = [
       { key: 'accountName', label: 'Account Name' },
       { key: 'accountType', label: 'Type', formatter: formatters.capitalize },
@@ -85,13 +97,13 @@ export const Ledger = () => {
     ];
 
     exportToCSV({
-      data: accounts,
+      data: await fetchAllAccountsForExport(),
       columns: exportColumns,
       filename: `ledger_${format(new Date(), 'yyyy-MM-dd')}.csv`,
     });
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     const exportColumns = [
       { key: 'accountName', label: 'Account Name' },
       { key: 'accountType', label: 'Type', formatter: formatters.capitalize },
@@ -100,7 +112,7 @@ export const Ledger = () => {
     ];
 
     exportToExcel({
-      data: accounts,
+      data: await fetchAllAccountsForExport(),
       columns: exportColumns,
       filename: `ledger_${format(new Date(), 'yyyy-MM-dd')}.xlsx`,
       sheetName: 'Ledger',
@@ -176,7 +188,7 @@ export const Ledger = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Header */}
         <PageHeader title="Ledger" subtitle="Account-wise financial summary" icon={BookOpen}>
           <Button variant="outline" size="sm" onClick={handlePrint}>
@@ -190,39 +202,39 @@ export const Ledger = () => {
         </PageHeader>
 
         {/* Trial Balance & Payment Method Summary */}
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-3 md:grid-cols-2">
           {trialBalance && (
             <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <BookOpen className="w-5 h-5" />
+              <CardHeader className="p-3 pb-0">
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <BookOpen className="w-4 h-4" />
                   Trial Balance
                 </CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center pb-2 border-b">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <TrendingUp className="w-4 h-4" />
+              <CardContent className="p-3">
+                <div className="space-y-2">
+                  <div className="flex justify-between items-center pb-1.5 border-b">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <TrendingUp className="w-3.5 h-3.5" />
                       Total Credit (Income)
                     </div>
-                    <div className="text-xl font-bold text-green-600">
+                    <div className="text-base font-bold text-green-600">
                       {formatCurrency(trialBalance.totalCredit)}
                     </div>
                   </div>
-                  <div className="flex justify-between items-center pb-2 border-b">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <TrendingDown className="w-4 h-4" />
+                  <div className="flex justify-between items-center pb-1.5 border-b">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <TrendingDown className="w-3.5 h-3.5" />
                       Total Debit (Expense)
                     </div>
-                    <div className="text-xl font-bold text-red-600">
+                    <div className="text-base font-bold text-red-600">
                       {formatCurrency(trialBalance.totalDebit)}
                     </div>
                   </div>
-                  <div className="flex justify-between items-center pt-2">
-                    <div className="text-sm font-medium">Net Balance</div>
+                  <div className="flex justify-between items-center pt-1">
+                    <div className="text-xs font-medium">Net Balance</div>
                     <div
-                      className={`text-xl font-bold ${
+                      className={`text-base font-bold ${
                         trialBalance.difference >= 0 ? 'text-green-600' : 'text-red-600'
                       }`}
                     >
@@ -236,154 +248,132 @@ export const Ledger = () => {
 
           {/* Payment Method Summary */}
           <Card>
-            <CardHeader>
-              <CardTitle>Payment Method Summary</CardTitle>
+            <CardHeader className="p-3 pb-0">
+              <CardTitle className="text-sm">Payment Method Summary</CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="space-y-2">
-                <Label htmlFor="accountType">Account Type</Label>
-                <Select value={accountType} onValueChange={(value: any) => setAccountType(value)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Accounts</SelectItem>
-                    <SelectItem value="fees">Fee Income</SelectItem>
-                    <SelectItem value="expenses">Expenses</SelectItem>
-                    <SelectItem value="payroll">Payroll</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="paymentMethod">Payment Method</Label>
-                <Select value={paymentMethod} onValueChange={(value: any) => setPaymentMethod(value)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Methods</SelectItem>
-                    <SelectItem value="cash">Cash Only</SelectItem>
-                    <SelectItem value="bank">Bank Only</SelectItem>
-                  </SelectContent>
-                </Select>
+            <CardContent className="p-3">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label htmlFor="accountType" className="text-xs">Account Type</Label>
+                  <Select value={accountType} onValueChange={(value: any) => setAccountType(value)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Accounts</SelectItem>
+                      <SelectItem value="fees">Fee Income</SelectItem>
+                      <SelectItem value="expenses">Expenses</SelectItem>
+                      <SelectItem value="payroll">Payroll</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="paymentMethod" className="text-xs">Payment Method</Label>
+                  <Select value={paymentMethod} onValueChange={(value: any) => setPaymentMethod(value)}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Methods</SelectItem>
+                      <SelectItem value="cash">Cash Only</SelectItem>
+                      <SelectItem value="bank">Bank Only</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
-              <Tabs defaultValue="cash" className="mt-6">
+              <Tabs defaultValue="cash" className="mt-3">
                 <TabsList className="grid w-full grid-cols-2">
                   <TabsTrigger value="cash">Cash</TabsTrigger>
                   <TabsTrigger value="bank">Bank</TabsTrigger>
                 </TabsList>
-                <TabsContent value="cash" className="space-y-3 mt-4">
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">Cash Income</span>
+                <TabsContent value="cash" className="space-y-1.5 mt-2">
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Cash Income</span>
                     <span className="font-semibold text-green-600">
                       {formatCurrency(getIncomeByMethod('cash'))}
                     </span>
                   </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">Cash Expenses</span>
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Cash Expenses</span>
                     <span className="font-semibold text-red-600">
                       {formatCurrency(getExpenseByMethod('cash'))}
                     </span>
                   </div>
-                  <div className="flex justify-between items-center pt-2 border-t font-bold">
-                    <span className="text-sm">Cash Balance</span>
+                  <div className="flex justify-between items-center pt-1.5 border-t text-sm font-bold">
+                    <span>Cash Balance</span>
                     <span className={getIncomeByMethod('cash') - getExpenseByMethod('cash') >= 0 ? 'text-green-600' : 'text-red-600'}>
                       {formatCurrency(getIncomeByMethod('cash') - getExpenseByMethod('cash'))}
                     </span>
                   </div>
                 </TabsContent>
-                <TabsContent value="bank" className="space-y-3 mt-4">
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">Bank Income</span>
+                <TabsContent value="bank" className="space-y-1.5 mt-2">
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Bank Income</span>
                     <span className="font-semibold text-green-600">
                       {formatCurrency(getIncomeByMethod('bank'))}
                     </span>
                   </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">Bank Expenses</span>
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Bank Expenses</span>
                     <span className="font-semibold text-red-600">
                       {formatCurrency(getExpenseByMethod('bank'))}
                     </span>
                   </div>
-                  <div className="flex justify-between items-center pt-2 border-t font-bold">
-                    <span className="text-sm">Bank Balance</span>
+                  <div className="flex justify-between items-center pt-1.5 border-t text-sm font-bold">
+                    <span>Bank Balance</span>
                     <span className={getIncomeByMethod('bank') - getExpenseByMethod('bank') >= 0 ? 'text-green-600' : 'text-red-600'}>
                       {formatCurrency(getIncomeByMethod('bank') - getExpenseByMethod('bank'))}
                     </span>
                   </div>
                 </TabsContent>
               </Tabs>
-              <div className="mt-4 p-3 bg-blue-50 rounded-lg">
-                <p className="text-xs text-blue-700">
-                  💡 Cash/Bank split is based on the payment method recorded at time of collection.
-                </p>
-              </div>
             </CardContent>
           </Card>
         </div>
 
         {/* Filters */}
         <Card>
-          <CardHeader>
-            <CardTitle>Filters</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-4 md:grid-cols-4">
-              <div className="space-y-2">
-                <Label htmlFor="accountType">Account Type</Label>
-                <Select value={accountType} onValueChange={(value: any) => setAccountType(value)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Accounts</SelectItem>
-                    <SelectItem value="fees">Fee Income</SelectItem>
-                    <SelectItem value="expenses">Expenses</SelectItem>
-                    <SelectItem value="payroll">Payroll</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Start Date (Optional)</Label>
-                <DatePicker
-                  value={startDate}
-                  onChange={setStartDate}
-                  placeholder="Select start date"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>End Date (Optional)</Label>
-                <DatePicker
-                  value={endDate}
-                  onChange={setEndDate}
-                  placeholder="Select end date"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="limit">Items per page</Label>
-                <Select value={limit.toString()} onValueChange={(value) => setLimit(Number(value))}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="10">10</SelectItem>
-                    <SelectItem value="20">20</SelectItem>
-                    <SelectItem value="50">50</SelectItem>
-                    <SelectItem value="100">100</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+          <CardContent className="grid gap-3 p-3 md:grid-cols-3">
+            <div className="space-y-1">
+              <Label htmlFor="accountType" className="text-xs">Account Type</Label>
+              <Select value={accountType} onValueChange={(value: any) => setAccountType(value)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Accounts</SelectItem>
+                  <SelectItem value="fees">Fee Income</SelectItem>
+                  <SelectItem value="expenses">Expenses</SelectItem>
+                  <SelectItem value="payroll">Payroll</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Start Date (Optional)</Label>
+              <DatePicker
+                value={startDate}
+                onChange={setStartDate}
+                placeholder="Select start date"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">End Date (Optional)</Label>
+              <DatePicker
+                value={endDate}
+                onChange={setEndDate}
+                placeholder="Select end date"
+              />
             </div>
           </CardContent>
         </Card>
 
         {/* Accounts Table */}
         <Card>
-          <CardHeader>
-            <CardTitle>Ledger Accounts</CardTitle>
+          <CardHeader className="p-3 pb-0">
+            <CardTitle className="text-sm">Ledger Accounts</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-3">
             {isLoading ? (
               <div className="text-center py-8">Loading...</div>
             ) : error ? (
@@ -396,10 +386,10 @@ export const Ledger = () => {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Account Name</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Balance</TableHead>
-                        <TableHead>Transactions</TableHead>
+                        <TableHead className="h-8 text-xs">Account Name</TableHead>
+                        <TableHead className="h-8 text-xs">Type</TableHead>
+                        <TableHead className="h-8 text-xs">Balance</TableHead>
+                        <TableHead className="h-8 text-xs">Transactions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -409,8 +399,8 @@ export const Ledger = () => {
                           className="cursor-pointer hover:bg-muted/60"
                           onClick={() => setSelectedAccount(account)}
                         >
-                          <TableCell className="font-medium">{account.accountName}</TableCell>
-                          <TableCell>
+                          <TableCell className="py-1.5 text-sm font-medium">{account.accountName}</TableCell>
+                          <TableCell className="py-1.5">
                             <Badge
                               variant={account.accountType === 'income' ? 'default' : 'destructive'}
                             >
@@ -418,13 +408,13 @@ export const Ledger = () => {
                             </Badge>
                           </TableCell>
                           <TableCell
-                            className={`font-semibold ${
+                            className={`py-1.5 text-sm font-semibold ${
                               account.accountType === 'income' ? 'text-green-600' : 'text-red-600'
                             }`}
                           >
                             {formatCurrency(account.balance)}
                           </TableCell>
-                          <TableCell>{account.transactionCount}</TableCell>
+                          <TableCell className="py-1.5 text-sm">{account.transactionCount}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -433,8 +423,8 @@ export const Ledger = () => {
 
                 {/* Pagination */}
                 {pagination && pagination.totalPages > 1 && (
-                  <div className="flex items-center justify-between mt-4">
-                    <div className="text-sm text-muted-foreground">
+                  <div className="flex items-center justify-between mt-3">
+                    <div className="text-xs text-muted-foreground">
                       Showing {(pagination.currentPage - 1) * pagination.itemsPerPage + 1} to{' '}
                       {Math.min(pagination.currentPage * pagination.itemsPerPage, pagination.totalItems)}{' '}
                       of {pagination.totalItems} accounts

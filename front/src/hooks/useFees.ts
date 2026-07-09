@@ -10,8 +10,8 @@ export const feeKeys = {
   paidStudents: (params: PaidStudentIdsParams) => [...feeKeys.all, 'paid-students', params] as const,
   paidFeeStructures: (params: { studentId: string; academicYear?: string; feeMonth?: string }) => [...feeKeys.all, 'paid-fee-structures', params] as const,
   stats: () => [...feeKeys.all, 'stats'] as const,
-  previousYearDues: (params: { classId?: string; branchId?: string }) => [...feeKeys.all, 'previous-year-dues', params] as const,
-  monthlyDues: (params: { feeMonth: string; classId?: string; branchId?: string; academicYear?: string }) => [...feeKeys.all, 'monthly-dues', params] as const,
+  previousYearDues: (params: { classId?: string; branchId?: string; page?: number; limit?: number; search?: string }) => [...feeKeys.all, 'previous-year-dues', params] as const,
+  monthlyDues: (params: { feeMonth: string; classId?: string; branchId?: string; academicYear?: string; section?: string; view?: 'pending' | 'paid'; page?: number; limit?: number; search?: string }) => [...feeKeys.all, 'monthly-dues', params] as const,
 };
 
 // Get fee payments with pagination and filters
@@ -143,7 +143,7 @@ export const useCancelFeePayment = () => {
   });
 };
 
-export const usePreviousYearDueStudents = (params?: { classId?: string; branchId?: string }) => {
+export const usePreviousYearDueStudents = (params?: { classId?: string; branchId?: string; page?: number; limit?: number; search?: string }) => {
   return useQuery({
     queryKey: feeKeys.previousYearDues(params || {}),
     queryFn: () => feeService.getPreviousYearDueStudents(params),
@@ -151,7 +151,7 @@ export const usePreviousYearDueStudents = (params?: { classId?: string; branchId
   });
 };
 
-export const useMonthlyDueStudents = (params: { feeMonth: string; classId?: string; branchId?: string; academicYear?: string }) => {
+export const useMonthlyDueStudents = (params: { feeMonth: string; classId?: string; branchId?: string; academicYear?: string; section?: string; view?: 'pending' | 'paid'; page?: number; limit?: number; search?: string }) => {
   return useQuery({
     queryKey: feeKeys.monthlyDues(params),
     queryFn: () => feeService.getMonthlyDueStudents(params),

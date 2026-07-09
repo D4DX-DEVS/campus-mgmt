@@ -34,6 +34,7 @@ export const pageConfigurations = {
       { key: 'basicSalary', label: 'Basic Salary', formatter: 'currency' },
       { key: 'allowances', label: 'Allowances', formatter: 'currency' },
       { key: 'deductions', label: 'Deductions', formatter: 'currency' },
+      { key: 'deductionDescription', label: 'Deduction Description' },
       { key: 'netSalary', label: 'Net Salary', formatter: 'currency' },
       { key: 'payrollMonth', label: 'Payroll Month', formatter: 'date' },
       { key: 'status', label: 'Status', formatter: 'capitalize' }

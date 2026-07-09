@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
 import { Plus, Receipt, Loader2, User, Briefcase, Building2, CreditCard, Download } from 'lucide-react';
@@ -19,6 +20,7 @@ import { formatters } from '@/utils/exportUtils';
 import { pageConfigurations } from '@/utils/pageTemplates';
 import { receiptService } from '@/services/receiptService';
 import { downloadPayrollReceipt } from '@/utils/receiptGenerator';
+import { listStaffAction } from '@/lib/actions';
 import { branchesApi } from '@/services/branches';
 import { useCurrency } from '@/hooks/useCurrency';
 
@@ -77,6 +79,13 @@ const PayrollContent = () => {
           config = { schoolName: 'School', address: '', phone: '', email: '' };
         }
       }
+      let authorisedSignature = '';
+      try {
+        const staff = await listStaffAction();
+        authorisedSignature = staff.find((s) => s.category === 'authorised_signature')?.signature || '';
+      } catch {
+        // No signatories configured — leave the signature line blank.
+      }
       await downloadPayrollReceipt({
         receiptNo: `PAY-${entry._id.slice(-8).toUpperCase()}`,
         staffName: entry.staffId?.name || entry.staffName,
@@ -88,6 +97,7 @@ const PayrollContent = () => {
         basicSalary: entry.basicSalary || 0,
         allowances: entry.allowances || 0,
         deductions: entry.deductions || 0,
+        deductionDescription: entry.deductionDescription || '',
         netSalary: entry.netSalary || 0,
         paymentMethod: entry.paymentMethod,
         paymentDate: entry.paymentDate || new Date().toISOString(),
@@ -102,6 +112,7 @@ const PayrollContent = () => {
           website: config.website,
           logo: config.logo,
           footerText: config.footerText,
+          authorisedSignature,
         },
       });
     } catch (error) {
@@ -129,6 +140,7 @@ const PayrollContent = () => {
     paymentDate: new Date().toISOString().split('T')[0],
     allowances: '',
     deductions: '',
+    deductionDescription: '',
     paymentMethod: 'bank' as 'cash' | 'bank',
   });
 
@@ -140,6 +152,7 @@ const PayrollContent = () => {
       paymentDate: new Date().toISOString().split('T')[0],
       allowances: '',
       deductions: '',
+      deductionDescription: '',
       paymentMethod: 'bank',
     });
   };
@@ -155,6 +168,7 @@ const PayrollContent = () => {
         paymentDate: formData.paymentDate,
         allowances: Number(formData.allowances) || 0,
         deductions: Number(formData.deductions) || 0,
+        deductionDescription: Number(formData.deductions) > 0 ? formData.deductionDescription : '',
         paymentMethod: formData.paymentMethod,
       });
       
@@ -307,6 +321,19 @@ const PayrollContent = () => {
                   </div>
                 </div>
 
+                {Number(formData.deductions) > 0 && (
+                  <div className="space-y-2">
+                    <Label htmlFor="deductionDescription">Deduction Reason</Label>
+                    <Textarea
+                      id="deductionDescription"
+                      value={formData.deductionDescription}
+                      onChange={e => setFormData({ ...formData, deductionDescription: e.target.value })}
+                      placeholder="Describe the reason for the deduction"
+                      rows={2}
+                    />
+                  </div>
+                )}
+
                 <div className="space-y-2">
                   <Label htmlFor="paymentMethod">Payment Method *</Label>
                   <Select
@@ -339,6 +366,11 @@ const PayrollContent = () => {
                         <span>Deductions:</span>
                         <span className="text-destructive">-{formatCurrency(Number(formData.deductions) || 0)}</span>
                       </div>
+                      {Number(formData.deductions) > 0 && formData.deductionDescription && (
+                        <div className="text-xs text-muted-foreground italic pt-1">
+                          Reason: {formData.deductionDescription}
+                        </div>
+                      )}
                       <div className="flex justify-between font-bold pt-2 border-t">
                         <span>Net Salary:</span>
                         <span>{formatCurrency((staff?.find(s => s._id === formData.staffId)?.salary || 0) + (Number(formData.allowances) || 0) - (Number(formData.deductions) || 0))}</span>
@@ -477,6 +509,12 @@ const PayrollContent = () => {
                         <span className="ml-2 font-medium">{entry.paymentDate ? new Date(entry.paymentDate).toLocaleDateString() : 'N/A'}</span>
                       </div>
                     </div>
+
+                    {entry.deductions > 0 && entry.deductionDescription && (
+                      <div className="text-sm text-muted-foreground pt-1">
+                        <span className="font-medium text-foreground">Deduction reason:</span> {entry.deductionDescription}
+                      </div>
+                    )}
                   </div>
                 </CardContent>
               </Card>

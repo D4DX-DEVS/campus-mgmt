@@ -31,7 +31,13 @@ export function ContentTab({ toast }: { toast: Toast }) {
 
   const handleSave = async () => {
     try {
-      const { _id, organizationId, ...payload } = content;
+      // Only send the fields this tab edits — `content` is hydrated from the raw
+      // API response, which also carries _id/organizationId/createdAt/updatedAt/__v
+      // that the backend's strict Joi schema rejects as unknown fields.
+      const payload: Partial<WebsiteContent> = {};
+      for (const key of Object.keys(EMPTY_CONTENT) as (keyof WebsiteContent)[]) {
+        (payload as any)[key] = content[key];
+      }
       const res: any = await updateContent.mutateAsync(payload);
       setContent({ ...EMPTY_CONTENT, ...res.data });
       toast({ title: 'Saved', description: 'Website content updated.' });

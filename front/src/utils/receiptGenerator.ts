@@ -2,6 +2,7 @@ import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { ReceiptData, PayrollReceiptData, ExpenseVoucherData } from '@/types/receipt';
 import { currencyDecimals } from '@/utils/currency';
+import { toProxiedUrl } from '@/lib/mediaProxy';
 
 export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob> => {
   const lineItems = receiptData.feeItems || [];
@@ -41,7 +42,7 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
         </div>
         <!-- Center: School Info -->
         <div style="text-align: center; flex: 1; padding: 0 20px;">
-          ${receiptData.config.logo ? `<img src="${receiptData.config.logo}" alt="School Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
+          ${receiptData.config.logo ? `<img src="${toProxiedUrl(receiptData.config.logo)}" alt="School Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
           <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${receiptData.config.schoolName}</h1>
           <p style="color: #555; font-size: 13px; line-height: 1.5; margin: 0 0 4px 0;">${receiptData.config.address}</p>
           ${receiptData.config.website ? `<p style="font-size: 13px; color: #555; margin: 3px 0 0 0;">Website: ${receiptData.config.website}</p>` : ''}
@@ -143,6 +144,7 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
       <!-- Signature Section -->
       <div style="display: flex; justify-content: flex-end; align-items: flex-end; margin: 40px 0 20px 0;">
         <div style="text-align: center;">
+          ${receiptData.config.authorisedSignature ? `<img src="${toProxiedUrl(receiptData.config.authorisedSignature)}" alt="" style="height: 46px; max-width: 160px; object-fit: contain; margin: 0 auto 4px; display: block;">` : ''}
           <div style="border-top: 1px solid #666; width: 140px; margin-bottom: 8px;"></div>
           <span style="font-size: 13px; color: #666;">Authorized Signature</span>
         </div>
@@ -297,7 +299,7 @@ export const generatePayrollReceiptPDF = async (data: PayrollReceiptData): Promi
           <img src="${academyLogoSrc}" alt="Logo" style="height: 90px; width: auto; display: block;">
         </div>
         <div style="text-align: center; flex: 1; padding: 0 20px;">
-          ${data.config.logo ? `<img src="${data.config.logo}" alt="School Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
+          ${data.config.logo ? `<img src="${toProxiedUrl(data.config.logo)}" alt="School Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
           <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${data.config.schoolName}</h1>
           <p style="color: #555; font-size: 13px; line-height: 1.5; margin: 0 0 4px 0;">${data.config.address}</p>
           ${data.config.website ? `<p style="font-size: 13px; color: #555; margin: 3px 0 0 0;">Website: ${data.config.website}</p>` : ''}
@@ -347,6 +349,14 @@ export const generatePayrollReceiptPDF = async (data: PayrollReceiptData): Promi
         </div>
       </div>
 
+      ${data.deductions > 0 && data.deductionDescription ? `
+      <!-- Deduction Note -->
+      <div style="margin-bottom: 20px; padding: 11px 16px; border: 1px solid #f3cccc; border-radius: 8px; background: #fdf2f2;">
+        <div style="font-size: 12px; color: #b91c1c; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; margin-bottom: 4px;">Deduction Note</div>
+        <div style="font-size: 14px; color: #333;">${data.deductionDescription}</div>
+      </div>
+      ` : ''}
+
       <!-- Amount in Words -->
       <div style="margin-bottom: 20px; padding: 13px 16px; border: 1px solid #d1d9ea; border-radius: 8px; background: #f7f9fd;">
         <div style="font-size: 13px; color: #555; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; margin-bottom: 4px;">Net Salary in Words</div>
@@ -360,6 +370,7 @@ export const generatePayrollReceiptPDF = async (data: PayrollReceiptData): Promi
           <span style="font-size: 13px; color: #666;">Employee Signature</span>
         </div>
         <div style="text-align: center;">
+          ${data.config.authorisedSignature ? `<img src="${toProxiedUrl(data.config.authorisedSignature)}" alt="" style="height: 46px; max-width: 160px; object-fit: contain; margin: 0 auto 4px; display: block;">` : ''}
           <div style="border-top: 1px solid #666; width: 140px; margin-bottom: 8px;"></div>
           <span style="font-size: 13px; color: #666;">Authorized Signature</span>
         </div>
@@ -450,7 +461,7 @@ export const generateExpenseVoucherPDF = async (data: ExpenseVoucherData): Promi
           <img src="${academyLogoSrc}" alt="Logo" style="height: 90px; width: auto; display: block;">
         </div>
         <div style="text-align: center; flex: 1; padding: 0 20px;">
-          ${data.config.logo ? `<img src="${data.config.logo}" alt="Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
+          ${data.config.logo ? `<img src="${toProxiedUrl(data.config.logo)}" alt="Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
           <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${data.config.schoolName}</h1>
           <p style="color: #555; font-size: 13px; line-height: 1.5; margin: 0 0 4px 0;">${data.config.address}</p>
           ${data.config.website ? `<p style="font-size: 13px; color: #555; margin: 3px 0 0 0;">Website: ${data.config.website}</p>` : ''}
@@ -518,6 +529,7 @@ export const generateExpenseVoucherPDF = async (data: ExpenseVoucherData): Promi
           <span style="font-size: 13px; color: #666;">Verified By</span>
         </div>
         <div style="text-align: center;">
+          ${data.config.authorisedSignature ? `<img src="${toProxiedUrl(data.config.authorisedSignature)}" alt="" style="height: 46px; max-width: 160px; object-fit: contain; margin: 0 auto 4px; display: block;">` : ''}
           <div style="border-top: 1px solid #666; width: 140px; margin-bottom: 8px;"></div>
           <span style="font-size: 13px; color: #666;">Authorized Signatory</span>
         </div>
@@ -573,5 +585,77 @@ export const downloadExpenseVoucher = async (data: ExpenseVoucherData) => {
   } catch (error) {
     console.error('Error generating expense voucher:', error);
     throw new Error('Something went wrong while generating the voucher.');
+  }
+};
+
+export const shareExpenseVoucher = async (data: ExpenseVoucherData) => {
+  try {
+    const pdfBlob = await generateExpenseVoucherPDF(data);
+    const fileName = `Voucher-${data.voucherNo}.pdf`;
+
+    // Use Web Share API if supported (works on mobile for WhatsApp sharing)
+    if (navigator.canShare && navigator.share) {
+      const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `Expense Voucher - ${data.voucherNo}`,
+          text: `Expense voucher ${data.voucherNo} - ${data.description}`,
+        });
+        return;
+      }
+    }
+
+    // Fallback: download the file
+    const url = URL.createObjectURL(pdfBlob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  } catch (error: any) {
+    // User cancelled share — not an error
+    if (error?.name === 'AbortError') return;
+    console.error('Error sharing expense voucher:', error);
+    throw new Error('Something went wrong while sharing the voucher.');
+  }
+};
+
+export const shareExpenseVouchers = async (dataList: ExpenseVoucherData[]) => {
+  try {
+    const files: File[] = [];
+    for (const data of dataList) {
+      const pdfBlob = await generateExpenseVoucherPDF(data);
+      files.push(new File([pdfBlob], `Voucher-${data.voucherNo}.pdf`, { type: 'application/pdf' }));
+    }
+
+    // Use Web Share API if supported (works on mobile for WhatsApp sharing)
+    if (navigator.canShare && navigator.share && navigator.canShare({ files })) {
+      await navigator.share({
+        files,
+        title: 'Expense Vouchers',
+        text: `${files.length} expense voucher${files.length > 1 ? 's' : ''}`,
+      });
+      return;
+    }
+
+    // Fallback: download each voucher individually
+    for (const file of files) {
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.name;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+  } catch (error: any) {
+    // User cancelled share — not an error
+    if (error?.name === 'AbortError') return;
+    console.error('Error sharing expense vouchers:', error);
+    throw new Error('Something went wrong while sharing the vouchers.');
   }
 };

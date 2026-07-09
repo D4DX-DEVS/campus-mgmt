@@ -139,6 +139,50 @@ router.post('/bulk', authorize('platform_admin', 'org_admin', 'branch_admin'), v
   }
 });
 
+// @desc    Update allocation
+// @route   PUT /api/teacher-allocations/:id
+// @access  Admin only
+router.put('/:id', authorize('platform_admin', 'org_admin', 'branch_admin'), validate(createSchema), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { id } = req.params;
+    if (!Types.ObjectId.isValid(id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+
+    const setFields: any = {
+      teacherId: new Types.ObjectId(req.body.teacherId),
+      teacherName: req.body.teacherName,
+      classId: new Types.ObjectId(req.body.classId),
+      className: req.body.className,
+      isClassTeacher: req.body.isClassTeacher,
+      academicYear: req.body.academicYear,
+    };
+    const unsetFields: any = {};
+    if (req.body.divisionId) setFields.divisionId = new Types.ObjectId(req.body.divisionId);
+    else unsetFields.divisionId = '';
+    if (req.body.divisionName) setFields.divisionName = req.body.divisionName;
+    else unsetFields.divisionName = '';
+    if (req.body.subjectId) setFields.subjectId = new Types.ObjectId(req.body.subjectId);
+    else unsetFields.subjectId = '';
+    if (req.body.subjectName) setFields.subjectName = req.body.subjectName;
+    else unsetFields.subjectName = '';
+
+    const updateOp: any = { $set: setFields };
+    if (Object.keys(unsetFields).length) updateOp.$unset = unsetFields;
+
+    const filter: any = { _id: id };
+    Object.assign(filter, getOrgBranchFilter(req));
+
+    const allocation = await TeacherAllocation.findOneAndUpdate(filter, updateOp, { new: true, runValidators: true });
+    if (!allocation) return res.status(404).json({ success: false, message: 'Not found' });
+
+    res.json({ success: true, message: 'Allocation updated', data: allocation });
+  } catch (error: any) {
+    if (error.code === 11000) {
+      return res.status(400).json({ success: false, message: 'This teacher is already allocated to this class and subject.' });
+    }
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 // @desc    Delete allocation
 // @route   DELETE /api/teacher-allocations/:id
 // @access  Admin only

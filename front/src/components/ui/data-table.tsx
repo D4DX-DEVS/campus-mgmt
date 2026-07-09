@@ -69,6 +69,8 @@ interface DataTableProps {
     itemsPerPage: number;
     onPageChange: (page: number) => void;
     onItemsPerPageChange?: (itemsPerPage: number) => void;
+    /** Render only Previous/Next controls — no page numbers, no items-per-page selector. */
+    simple?: boolean;
   };
   data: any[];
   isLoading?: boolean;
@@ -585,6 +587,7 @@ export const DataTable = ({
                 itemsPerPage={pagination.itemsPerPage}
                 onPageChange={pagination.onPageChange}
                 onItemsPerPageChange={pagination.onItemsPerPageChange}
+                simple={pagination.simple}
                 className="mt-6"
               />
             )}

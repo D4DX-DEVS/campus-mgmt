@@ -7,8 +7,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, FileText, Trash2, Loader2, Printer, Pencil, Wallet, CalendarDays, BarChart3 } from 'lucide-react';
+import { useRowSelection } from '@/hooks/useRowSelection';
+import { Plus, FileText, Trash2, Loader2, Printer, Pencil, Wallet, CalendarDays, BarChart3, Share2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useExpenses, useCreateExpense, useDeleteExpense, useUpdateExpense, useExpenseStats } from '@/hooks/useExpenses';
@@ -20,9 +23,11 @@ import { userHasAccess } from '@/utils/accessControl';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useCurrency } from '@/hooks/useCurrency';
 import { formatters } from '@/utils/exportUtils';
-import { downloadExpenseVoucher } from '@/utils/receiptGenerator';
+import { downloadExpenseVoucher, shareExpenseVoucher, shareExpenseVouchers } from '@/utils/receiptGenerator';
+import { expenseService } from '@/services/expenseService';
 import { receiptService } from '@/services/receiptService';
 import { branchesApi } from '@/services/branches';
+import { listStaffAction } from '@/lib/actions';
 
 
 const ExpensesContent = () => {
@@ -33,6 +38,9 @@ const ExpensesContent = () => {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [filterValues, setFilterValues] = useState({});
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [sharingId, setSharingId] = useState<string | null>(null);
+  const [bulkSharing, setBulkSharing] = useState(false);
+  const selection = useRowSelection<any>((expense) => expense._id);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<any>(null);
   const [editFormData, setEditFormData] = useState({
@@ -238,65 +246,105 @@ const ExpensesContent = () => {
     }
   };
 
+  const buildVoucherPayload = async (expense: any) => {
+    let config: any = {};
+    const expenseBranchId = expense.branchId?._id || expense.branchId;
+    try {
+      const configRes = expenseBranchId
+        ? await receiptService.getReceiptConfigByBranch(expenseBranchId)
+        : await receiptService.getCurrentReceiptConfig();
+      config = configRes.data;
+    } catch {
+      try {
+        const branchId =
+          expenseBranchId ||
+          JSON.parse(localStorage.getItem('auth_user') || '{}').branchId;
+        if (branchId) {
+          const branchRes = await branchesApi.getBranch(branchId);
+          const branch = branchRes.data;
+          config = {
+            schoolName: branch.name,
+            address: branch.address || '',
+            phone: branch.phone || '',
+            email: branch.email || '',
+            currency: branch.currency || 'BHD',
+            currencySymbol: branch.currencySymbol || 'BHD',
+          };
+        }
+      } catch {
+        config = { schoolName: 'School', address: '', phone: '', email: '' };
+      }
+    }
+    let authorisedSignature = '';
+    try {
+      const staff = await listStaffAction();
+      authorisedSignature = staff.find((s) => s.category === 'authorised_signature')?.signature || '';
+    } catch {
+      // No signatories configured — leave the signature line blank.
+    }
+    return {
+      voucherNo: expense.voucherNo,
+      date: expense.date,
+      month: expense.month,
+      year: expense.year,
+      category: expense.category,
+      description: expense.description,
+      amount: expense.amount,
+      paymentMethod: expense.paymentMethod,
+      approvedBy: expense.approvedBy,
+      remarks: expense.remarks,
+      config: {
+        schoolName: config.schoolName || 'School',
+        address: config.address || '',
+        phone: config.phone || '',
+        email: config.email || '',
+        currency: config.currency,
+        currencySymbol: config.currencySymbol,
+        website: config.website,
+        logo: config.logo,
+        footerText: config.footerText,
+        authorisedSignature,
+      },
+    };
+  };
+
   const handlePrintVoucher = async (expense: any) => {
     setDownloadingId(expense._id);
     try {
-      let config: any = {};
-      const expenseBranchId = expense.branchId?._id || expense.branchId;
-      try {
-        const configRes = expenseBranchId
-          ? await receiptService.getReceiptConfigByBranch(expenseBranchId)
-          : await receiptService.getCurrentReceiptConfig();
-        config = configRes.data;
-      } catch {
-        try {
-          const branchId =
-            expenseBranchId ||
-            JSON.parse(localStorage.getItem('auth_user') || '{}').branchId;
-          if (branchId) {
-            const branchRes = await branchesApi.getBranch(branchId);
-            const branch = branchRes.data;
-            config = {
-              schoolName: branch.name,
-              address: branch.address || '',
-              phone: branch.phone || '',
-              email: branch.email || '',
-              currency: branch.currency || 'BHD',
-              currencySymbol: branch.currencySymbol || 'BHD',
-            };
-          }
-        } catch {
-          config = { schoolName: 'School', address: '', phone: '', email: '' };
-        }
-      }
-      await downloadExpenseVoucher({
-        voucherNo: expense.voucherNo,
-        date: expense.date,
-        month: expense.month,
-        year: expense.year,
-        category: expense.category,
-        description: expense.description,
-        amount: expense.amount,
-        paymentMethod: expense.paymentMethod,
-        approvedBy: expense.approvedBy,
-        remarks: expense.remarks,
-        config: {
-          schoolName: config.schoolName || 'School',
-          address: config.address || '',
-          phone: config.phone || '',
-          email: config.email || '',
-          currency: config.currency,
-          currencySymbol: config.currencySymbol,
-          website: config.website,
-          logo: config.logo,
-          footerText: config.footerText,
-        },
-      });
+      const payload = await buildVoucherPayload(expense);
+      await downloadExpenseVoucher(payload);
       toast({ title: 'Success', description: 'Voucher downloaded successfully' });
     } catch (error) {
       toast({ title: 'Error', description: 'Something went wrong while generating the voucher. Please try again.', variant: 'destructive' });
     } finally {
       setDownloadingId(null);
+    }
+  };
+
+  const handleShareVoucher = async (expense: any) => {
+    setSharingId(expense._id);
+    try {
+      const payload = await buildVoucherPayload(expense);
+      await shareExpenseVoucher(payload);
+    } catch (error) {
+      toast({ title: 'Error', description: 'Something went wrong while sharing the voucher. Please try again.', variant: 'destructive' });
+    } finally {
+      setSharingId(null);
+    }
+  };
+
+  const handleBulkShareVouchers = async () => {
+    const selected = expenses.filter((expense) => selection.selectedKeys.includes(expense._id));
+    if (selected.length === 0) return;
+    setBulkSharing(true);
+    try {
+      const payloads = await Promise.all(selected.map(buildVoucherPayload));
+      await shareExpenseVouchers(payloads);
+      selection.clear();
+    } catch (error) {
+      toast({ title: 'Error', description: 'Something went wrong while sharing the vouchers. Please try again.', variant: 'destructive' });
+    } finally {
+      setBulkSharing(false);
     }
   };
 
@@ -397,10 +445,15 @@ const ExpensesContent = () => {
     setCurrentPage(1);
   };
 
+  const fetchAllExpensesForExport = async (): Promise<any[]> => {
+    const res = await expenseService.getExpenses({ search: debouncedSearchTerm, page: 1, limit: 10000 });
+    return res?.data || [];
+  };
+
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
         <PageHeader title="Expense Management" subtitle="Track and manage institutional expenses" icon={FileText}>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
             setIsDialogOpen(open);
@@ -611,7 +664,8 @@ const ExpensesContent = () => {
           onFilterReset={handleFilterReset}
           exportConfig={{
             filename: 'expenses',
-            columns: exportColumns
+            columns: exportColumns,
+            fetchAllData: fetchAllExpensesForExport
           }}
           pagination={{
             currentPage,
@@ -619,7 +673,8 @@ const ExpensesContent = () => {
             totalItems: pagination?.total || 0,
             itemsPerPage,
             onPageChange: setCurrentPage,
-            onItemsPerPageChange: handleItemsPerPageChange
+            onItemsPerPageChange: handleItemsPerPageChange,
+            simple: true
           }}
           data={expenses}
           isLoading={isLoading}
@@ -629,53 +684,90 @@ const ExpensesContent = () => {
             message: "No expenses recorded"
           }}
         >
-          <div className="grid gap-4">
+          <BulkActionBar count={selection.count} onClear={selection.clear}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1 text-xs"
+              onClick={handleBulkShareVouchers}
+              disabled={bulkSharing}
+            >
+              {bulkSharing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Share2 className="h-3.5 w-3.5" />
+              )}
+              Share via WhatsApp
+            </Button>
+          </BulkActionBar>
+          <div className="grid gap-3">
             {expenses?.map(expense => (
               <Card key={expense._id}>
-                <CardContent className="p-4">
-                  <div className="flex justify-between items-start">
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-3">
-                        <h3 className="font-semibold text-lg">{expense.description}</h3>
-                        <span className="text-sm text-muted-foreground">
+                <CardContent className="p-3">
+                  <div className="flex flex-wrap justify-between items-start gap-2">
+                    <div className="flex items-start gap-3">
+                      <Checkbox
+                        checked={selection.isSelected(expense)}
+                        onCheckedChange={() => selection.toggle(expense)}
+                        aria-label="Select expense"
+                        className="mt-1"
+                      />
+                      <div className="space-y-1.5">
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <h3 className="font-semibold text-sm">{expense.description}</h3>
+                        <span className="text-xs text-muted-foreground">
                           {expense.voucherNo}
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
-                        <div>
+                      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
+                        <div className="min-w-0">
                           <span className="text-muted-foreground">Category:</span>
-                          <span className="ml-2 font-medium capitalize">{expense.category}</span>
+                          <span className="ml-2 font-medium capitalize break-words">{expense.category}</span>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <span className="text-muted-foreground">Amount:</span>
-                          <span className="ml-2 font-medium text-destructive">
+                          <span className="ml-2 font-medium text-destructive break-words">
                             {formatCurrency(expense.amount || 0)}
                           </span>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <span className="text-muted-foreground">Method:</span>
-                          <span className="ml-2 font-medium capitalize">{expense.paymentMethod || 'N/A'}</span>
+                          <span className="ml-2 font-medium capitalize break-words">{expense.paymentMethod || 'N/A'}</span>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <span className="text-muted-foreground">Date:</span>
-                          <span className="ml-2 font-medium">{expense.date ? new Date(expense.date).toLocaleDateString() : 'N/A'}</span>
+                          <span className="ml-2 font-medium break-words">{expense.date ? new Date(expense.date).toLocaleDateString() : 'N/A'}</span>
                         </div>
                         {(expense.month || expense.year) && (
-                          <div>
+                          <div className="min-w-0">
                             <span className="text-muted-foreground">Period:</span>
-                            <span className="ml-2 font-medium">{[expense.month, expense.year].filter(Boolean).join(' ')}</span>
+                            <span className="ml-2 font-medium break-words">{[expense.month, expense.year].filter(Boolean).join(' ')}</span>
                           </div>
                         )}
-                        <div>
+                        <div className="min-w-0">
                           <span className="text-muted-foreground">Approved by:</span>
-                          <span className="ml-2 font-medium">{expense.approvedBy || 'N/A'}</span>
+                          <span className="ml-2 font-medium break-words">{expense.approvedBy || 'N/A'}</span>
                         </div>
                       </div>
+                      </div>
                     </div>
-                    <div className="flex gap-2">
-                      <Button 
-                        size="sm" 
-                        variant="outline" 
+                    <div className="flex gap-2 flex-wrap">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleShareVoucher(expense)}
+                        title="Share via WhatsApp"
+                        disabled={sharingId === expense._id}
+                      >
+                        {sharingId === expense._id ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Share2 className="w-4 h-4" />
+                        )}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
                         onClick={() => handlePrintVoucher(expense)}
                         title="Print Voucher"
                         disabled={downloadingId === expense._id}

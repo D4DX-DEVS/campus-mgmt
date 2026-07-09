@@ -126,7 +126,7 @@ export const BalanceSheet = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Header */}
         <PageHeader title="Balance Sheet" subtitle="Financial position statement" icon={Scale}>
           <Button variant="outline" size="sm" onClick={handlePrint} disabled={!data}>
@@ -145,19 +145,14 @@ export const BalanceSheet = () => {
 
         {/* Date Filter */}
         <Card>
-          <CardHeader>
-            <CardTitle>Select Date</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label>As of Date</Label>
-                <DatePicker
-                  value={asOfDate}
-                  onChange={setAsOfDate}
-                  placeholder="Select date"
-                />
-              </div>
+          <CardContent className="flex flex-wrap items-end gap-3 p-3">
+            <div className="space-y-1">
+              <Label className="text-xs">As of Date</Label>
+              <DatePicker
+                value={asOfDate}
+                onChange={setAsOfDate}
+                placeholder="Select date"
+              />
             </div>
           </CardContent>
         </Card>
@@ -170,45 +165,40 @@ export const BalanceSheet = () => {
           <>
             {/* Balance Status */}
             <Card className={data.isBalanced ? 'border-green-500' : 'border-red-500'}>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Scale className="w-5 h-5" />
-                  Balance Status
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
+              <CardContent className="p-3">
                 <div
-                  className={`text-center py-4 text-lg font-semibold ${
+                  className={`flex items-center justify-center gap-2 text-sm font-semibold ${
                     data.isBalanced ? 'text-green-600' : 'text-red-600'
                   }`}
                 >
-                  {data.isBalanced ? '✓ Balance Sheet is Balanced' : '⚠ Balance Sheet is NOT Balanced'}
+                  <Scale className="w-4 h-4" />
+                  {data.isBalanced ? 'Balance Sheet is Balanced' : 'Balance Sheet is NOT Balanced'}
                 </div>
               </CardContent>
             </Card>
 
-            <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2">
               {/* Assets */}
               <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <TrendingUp className="w-5 h-5 text-green-600" />
+                <CardHeader className="p-3 pb-0">
+                  <CardTitle className="flex items-center gap-2 text-sm">
+                    <TrendingUp className="w-4 h-4 text-green-600" />
                     Assets
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center py-2 border-b">
+                <CardContent className="p-3">
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between items-center py-1.5 border-b text-sm">
                       <span className="text-muted-foreground">Cash and Bank</span>
-                      <span className="font-semibold">{formatCurrency(data.assets.cashAndBank)}</span>
+                      <span className="font-medium">{formatCurrency(data.assets.cashAndBank)}</span>
                     </div>
-                    <div className="flex justify-between items-center py-2 border-b">
+                    <div className="flex justify-between items-center py-1.5 border-b text-sm">
                       <span className="text-muted-foreground">Accounts Receivable</span>
-                      <span className="font-semibold">{formatCurrency(data.assets.accountsReceivable)}</span>
+                      <span className="font-medium">{formatCurrency(data.assets.accountsReceivable)}</span>
                     </div>
-                    <div className="flex justify-between items-center py-3 border-t-2 border-primary">
-                      <span className="font-bold text-lg">Total Assets</span>
-                      <span className="font-bold text-2xl text-green-600">
+                    <div className="flex justify-between items-center pt-2 border-t-2 border-primary">
+                      <span className="font-bold text-sm">Total Assets</span>
+                      <span className="font-bold text-lg text-green-600">
                         {formatCurrency(data.assets.totalAssets)}
                       </span>
                     </div>
@@ -217,24 +207,24 @@ export const BalanceSheet = () => {
               </Card>
 
               {/* Liabilities & Equity */}
-              <div className="space-y-6">
+              <div className="space-y-4">
                 {/* Liabilities */}
                 <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <TrendingDown className="w-5 h-5 text-red-600" />
+                  <CardHeader className="p-3 pb-0">
+                    <CardTitle className="flex items-center gap-2 text-sm">
+                      <TrendingDown className="w-4 h-4 text-red-600" />
                       Liabilities
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="space-y-3">
-                      <div className="flex justify-between items-center py-2 border-b">
+                  <CardContent className="p-3">
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between items-center py-1.5 border-b text-sm">
                         <span className="text-muted-foreground">Accounts Payable</span>
-                        <span className="font-semibold">{formatCurrency(data.liabilities.accountsPayable)}</span>
+                        <span className="font-medium">{formatCurrency(data.liabilities.accountsPayable)}</span>
                       </div>
-                      <div className="flex justify-between items-center py-3 border-t-2 border-primary">
-                        <span className="font-bold">Total Liabilities</span>
-                        <span className="font-bold text-xl text-red-600">
+                      <div className="flex justify-between items-center pt-2 border-t-2 border-primary">
+                        <span className="font-bold text-sm">Total Liabilities</span>
+                        <span className="font-bold text-base text-red-600">
                           {formatCurrency(data.liabilities.totalLiabilities)}
                         </span>
                       </div>
@@ -244,18 +234,18 @@ export const BalanceSheet = () => {
 
                 {/* Equity */}
                 <Card>
-                  <CardHeader>
-                    <CardTitle>Equity</CardTitle>
+                  <CardHeader className="p-3 pb-0">
+                    <CardTitle className="text-sm">Equity</CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="space-y-3">
-                      <div className="flex justify-between items-center py-2 border-b">
+                  <CardContent className="p-3">
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between items-center py-1.5 border-b text-sm">
                         <span className="text-muted-foreground">Retained Earnings</span>
-                        <span className="font-semibold">{formatCurrency(data.equity.retainedEarnings)}</span>
+                        <span className="font-medium">{formatCurrency(data.equity.retainedEarnings)}</span>
                       </div>
-                      <div className="flex justify-between items-center py-3 border-t-2 border-primary">
-                        <span className="font-bold">Total Equity</span>
-                        <span className="font-bold text-xl text-blue-600">
+                      <div className="flex justify-between items-center pt-2 border-t-2 border-primary">
+                        <span className="font-bold text-sm">Total Equity</span>
+                        <span className="font-bold text-base text-blue-600">
                           {formatCurrency(data.equity.totalEquity)}
                         </span>
                       </div>
@@ -267,17 +257,17 @@ export const BalanceSheet = () => {
 
             {/* Accounting Equation */}
             <Card>
-              <CardHeader>
-                <CardTitle>Accounting Equation</CardTitle>
+              <CardHeader className="p-3 pb-0">
+                <CardTitle className="text-sm">Accounting Equation</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="text-center space-y-4">
-                  <div className="text-lg">
+              <CardContent className="p-3">
+                <div className="text-center space-y-2">
+                  <div className="text-sm">
                     <span className="font-semibold">Assets</span> ={' '}
                     <span className="font-semibold">Liabilities</span> +{' '}
                     <span className="font-semibold">Equity</span>
                   </div>
-                  <div className="text-2xl font-bold">
+                  <div className="text-lg font-bold">
                     <span className="text-green-600">{formatCurrency(data.totalAssetsAndEquity)}</span> ={' '}
                     <span className="text-red-600">{formatCurrency(data.liabilities.totalLiabilities)}</span>{' '}
                     +{' '}

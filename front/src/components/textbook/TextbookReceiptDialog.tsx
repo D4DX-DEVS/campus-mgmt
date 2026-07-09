@@ -104,7 +104,8 @@ export const TextbookReceiptDialog = ({
       pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
       
       // Download the PDF
-      const fileName = `textbook-receipt-${receiptData.indentNo}-${new Date().toISOString().split('T')[0]}.pdf`;
+      const studentFileName = receiptData.studentName.trim().replace(/[^a-zA-Z0-9]+/g, '-');
+      const fileName = `${studentFileName}-textbook-receipt-${receiptData.indentNo}.pdf`;
       pdf.save(fileName);
 
       // Clean up

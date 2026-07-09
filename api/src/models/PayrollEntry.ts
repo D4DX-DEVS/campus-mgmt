@@ -36,6 +36,10 @@ const PayrollEntrySchema = new Schema<IPayrollEntry>({
     default: 0,
     min: 0
   },
+  deductionDescription: {
+    type: String,
+    trim: true
+  },
   netSalary: {
     type: Number,
     required: true,

@@ -10,7 +10,7 @@ export interface ISignatory extends Document {
   organizationId: mongoose.Types.ObjectId;
   name: string;
   designation: string;
-  category: 'teacher' | 'principal' | 'admin' | 'manager' | 'staff';
+  category: 'teacher' | 'principal' | 'admin' | 'manager' | 'staff' | 'authorised_signature';
   signatureUrl?: string;
   order: number;
   createdAt: Date;
@@ -24,7 +24,7 @@ const SignatorySchema = new Schema<ISignatory>(
     designation: { type: String, trim: true, default: '' },
     category: {
       type: String,
-      enum: ['teacher', 'principal', 'admin', 'manager', 'staff'],
+      enum: ['teacher', 'principal', 'admin', 'manager', 'staff', 'authorised_signature'],
       default: 'staff',
     },
     signatureUrl: { type: String, trim: true },

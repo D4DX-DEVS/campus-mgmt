@@ -20,7 +20,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useCurrency } from '@/hooks/useCurrency';
-import { useDiscountReport } from '@/hooks/useAccounting';
+import { useConcessionReport } from '@/hooks/useAccounting';
 import { useClasses } from '@/hooks/useClasses';
 import { Download, Tag } from 'lucide-react';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
@@ -37,7 +37,7 @@ const ACADEMIC_YEARS = Array.from({ length: 5 }, (_, i) => {
   return `${y}-${y + 1}`;
 });
 
-export const DiscountReport = () => {
+export const ConcessionReport = () => {
   const [startDate, setStartDate] = useState(() => {
     const now = new Date();
     return format(new Date(now.getFullYear(), now.getMonth(), 1), 'yyyy-MM-dd');
@@ -53,7 +53,7 @@ export const DiscountReport = () => {
   const { data: classesResponse } = useClasses({ status: 'active', limit: 200 });
   const classes = classesResponse?.data?.classes || [];
 
-  const { data: response, isLoading, error } = useDiscountReport({
+  const { data: response, isLoading, error } = useConcessionReport({
     startDate,
     endDate,
     academicYear: academicYear === 'all' ? undefined : academicYear,
@@ -79,11 +79,11 @@ export const DiscountReport = () => {
         { key: 'feeMonth', label: 'Fee Month' },
         { key: 'paymentDate', label: 'Date', formatter: formatters.date },
         { key: 'paymentMethod', label: 'Method', formatter: formatters.capitalize },
-        { key: 'discountAmount', label: `Discount (${currencyCode})`, formatter: formatCurrency },
+        { key: 'discountAmount', label: `Concession (${currencyCode})`, formatter: formatCurrency },
         { key: 'discountNote', label: 'Note' },
         { key: 'totalAmount', label: `Paid (${currencyCode})`, formatter: formatCurrency },
       ],
-      filename: `discount_report_${startDate}_to_${endDate}.csv`,
+      filename: `concession_report_${startDate}_to_${endDate}.csv`,
     });
   };
 
@@ -98,12 +98,12 @@ export const DiscountReport = () => {
         { key: 'feeMonth', label: 'Fee Month' },
         { key: 'paymentDate', label: 'Date', formatter: formatters.date },
         { key: 'paymentMethod', label: 'Method', formatter: formatters.capitalize },
-        { key: 'discountAmount', label: `Discount (${currencyCode})`, formatter: formatCurrency },
+        { key: 'discountAmount', label: `Concession (${currencyCode})`, formatter: formatCurrency },
         { key: 'discountNote', label: 'Note' },
         { key: 'totalAmount', label: `Paid (${currencyCode})`, formatter: formatCurrency },
       ],
-      filename: `discount_report_${startDate}_to_${endDate}.xlsx`,
-      sheetName: 'Discount Report',
+      filename: `concession_report_${startDate}_to_${endDate}.xlsx`,
+      sheetName: 'Concession Report',
     });
   };
 
@@ -115,10 +115,10 @@ export const DiscountReport = () => {
           <div>
             <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
               <Tag className="h-6 w-6" />
-              Discount Report
+              Concession Report
             </h1>
             <p className="text-muted-foreground text-sm mt-1">
-              View all fee payments where a discount was applied.
+              View all fee payments where a fee concession was applied.
             </p>
           </div>
           <div className="flex gap-2">
@@ -205,7 +205,7 @@ export const DiscountReport = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Card>
               <CardContent className="pt-6">
-                <p className="text-sm text-muted-foreground">Total Discount Given</p>
+                <p className="text-sm text-muted-foreground">Total Concession Given</p>
                 <p className="text-2xl font-bold text-orange-600">{formatCurrency(grandTotal)}</p>
               </CardContent>
             </Card>
@@ -227,11 +227,11 @@ export const DiscountReport = () => {
               </div>
             ) : error ? (
               <div className="flex justify-center items-center h-40 text-destructive">
-                Failed to load discount report. Please try again.
+                Failed to load concession report. Please try again.
               </div>
             ) : rows.length === 0 ? (
               <div className="flex justify-center items-center h-40 text-muted-foreground">
-                No discount records found for the selected period.
+                No concession records found for the selected period.
               </div>
             ) : (
               <Table>
@@ -244,7 +244,7 @@ export const DiscountReport = () => {
                     <TableHead>Fee Month</TableHead>
                     <TableHead>Date</TableHead>
                     <TableHead>Method</TableHead>
-                    <TableHead className="text-right">Discount ({currencyCode})</TableHead>
+                    <TableHead className="text-right">Concession ({currencyCode})</TableHead>
                     <TableHead>Note</TableHead>
                     <TableHead className="text-right">Paid ({currencyCode})</TableHead>
                   </TableRow>
@@ -310,4 +310,4 @@ export const DiscountReport = () => {
   );
 };
 
-export default DiscountReport;
+export default ConcessionReport;

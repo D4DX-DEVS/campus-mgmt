@@ -15,6 +15,7 @@ export interface ReceiptConfig {
   taxNumber?: string;
   registrationNumber?: string;
   footerText?: string;
+  authorisedSignature?: string;
 }
 
 export interface CreateReceiptConfigData {
@@ -44,6 +45,7 @@ export interface PayrollReceiptData {
   basicSalary: number;
   allowances: number;
   deductions: number;
+  deductionDescription?: string;
   netSalary: number;
   paymentMethod: string;
   paymentDate: string;

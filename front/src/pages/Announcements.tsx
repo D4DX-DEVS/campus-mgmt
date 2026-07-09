@@ -123,7 +123,7 @@ const Announcements = () => {
 
   const { data, isLoading } = useQuery({
     queryKey: ['announcements', filterType],
-    queryFn: () => announcementService.getAll({ type: filterType || undefined, limit: 50 }),
+    queryFn: () => announcementService.getAll({ type: filterType && filterType !== 'all' ? filterType : undefined, limit: 50 }),
   });
   const announcements: Announcement[] = data?.data || [];
 

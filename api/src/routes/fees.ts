@@ -12,6 +12,7 @@ import { AuthenticatedRequest, ApiResponse } from '../types';
 import { sendFeeReceiptEmail, sendFeeReceiptWhatsApp } from '../utils/notificationService';
 import { resolveSettings } from '../utils/resolveSettings';
 import { getNextNumber } from '../utils/sequence';
+import { getAuthorisedSignatureUrl } from '../utils/authorisedSignature';
 
 import { getOrgBranchFilter } from '../utils/orgFilter';
 
@@ -40,6 +41,8 @@ const getPaymentAccessError = (req: AuthenticatedRequest, payment: any) => {
 };
 
 const getEditablePaymentSnapshot = (payment: any) => ({
+  studentId: payment.studentId,
+  studentName: payment.studentName,
   paymentMethod: payment.paymentMethod,
   paymentDate: new Date(payment.paymentDate),
   remarks: payment.remarks || undefined,
@@ -58,6 +61,7 @@ const getEditablePaymentSnapshot = (payment: any) => ({
 });
 
 const normalizeEditablePaymentSnapshot = (snapshot: ReturnType<typeof getEditablePaymentSnapshot>) => ({
+  studentId: String(snapshot.studentId || ''),
   paymentMethod: snapshot.paymentMethod,
   paymentDate: new Date(snapshot.paymentDate).toISOString(),
   remarks: snapshot.remarks || '',
@@ -697,6 +701,7 @@ router.get('/:id/receipt-data', checkPermission('fees', 'read'), async (req: Aut
     }
 
     const settings = resolveSettings(receiptOrg, receiptBranch);
+    const authorisedSignature = await getAuthorisedSignatureUrl(payment.organizationId);
 
     const student = payment.studentId as any;
     const paymentFeeMonths: string[] | undefined = (payment as any).feeMonths;
@@ -739,6 +744,7 @@ router.get('/:id/receipt-data', checkPermission('fees', 'read'), async (req: Aut
         taxNumber: settings.taxId || '',
         registrationNumber: settings.registrationNumber || '',
         footerText: settings.footerText || '',
+        authorisedSignature,
       }
     };
 
@@ -846,6 +852,7 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
   try {
     const { id } = req.params;
     const {
+      studentId: newStudentId,
       paymentMethod,
       paymentDate,
       remarks,
@@ -929,6 +936,35 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
       return res.status(400).json(response);
     }
 
+    // Resolve a new student if the payment is being reassigned
+    let newStudent: any = null;
+    if (newStudentId && String(newStudentId) !== String(payment.studentId)) {
+      newStudent = await Student.findById(newStudentId);
+      if (!newStudent) {
+        const response: ApiResponse = {
+          success: false,
+          message: 'Selected student was not found.'
+        };
+        return res.status(404).json(response);
+      }
+
+      if (req.user!.role === 'org_admin' && newStudent.organizationId?.toString() !== req.user!.organizationId?.toString()) {
+        const response: ApiResponse = {
+          success: false,
+          message: 'Access denied to this student'
+        };
+        return res.status(403).json(response);
+      }
+
+      if (!['platform_admin', 'org_admin'].includes(req.user!.role) && newStudent.branchId?.toString() !== req.user!.branchId?.toString()) {
+        const response: ApiResponse = {
+          success: false,
+          message: 'Access denied to this student'
+        };
+        return res.status(403).json(response);
+      }
+    }
+
     const previousValues = getEditablePaymentSnapshot(payment);
     const parsedDiscountAmount = discountAmount != null && discountAmount !== '' ? Math.max(0, parseFloat(String(discountAmount)) || 0) : undefined;
 
@@ -944,6 +980,8 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
       : undefined;
 
     const nextValues = {
+      studentId: newStudent ? newStudent._id : previousValues.studentId,
+      studentName: newStudent ? newStudent.name : previousValues.studentName,
       paymentMethod,
       paymentDate: nextPaymentDate,
       remarks: String(remarks || '').trim() || undefined,
@@ -963,6 +1001,12 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
       return res.status(400).json(response);
     }
 
+    if (newStudent) {
+      payment.studentId = newStudent._id;
+      payment.studentName = newStudent.name;
+      payment.classId = newStudent.classId;
+      payment.className = newStudent.class;
+    }
     payment.paymentMethod = nextValues.paymentMethod;
     payment.paymentDate = nextValues.paymentDate;
     payment.remarks = nextValues.remarks;
@@ -989,6 +1033,8 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
       reason: trimmedReason,
       previousValues,
       newValues: {
+        studentId: nextValues.studentId,
+        studentName: nextValues.studentName,
         paymentMethod: nextValues.paymentMethod,
         paymentDate: nextValues.paymentDate,
         remarks: nextValues.remarks,
@@ -1036,7 +1082,7 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
 // @access  Private
 router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
-    const { feeMonth, classId, academicYear } = req.query;
+    const { feeMonth, classId, academicYear, section, view, search } = req.query;
     const orgBranchFilter = getOrgBranchFilter(req);
 
     if (!feeMonth || typeof feeMonth !== 'string') {
@@ -1048,7 +1094,11 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
       return res.status(400).json({ success: false, message: 'Invalid feeMonth value' });
     }
 
+    const requestedView: 'pending' | 'paid' = view === 'paid' ? 'paid' : 'pending';
+    const pageNum = Math.max(1, parseInt(String(req.query.page)) || 1);
+    const limitNum = Math.max(1, Math.min(100, parseInt(String(req.query.limit)) || 10));
     const emptySummary = { totalStudents: 0, pendingCount: 0, paidCount: 0, totalDueAmount: 0, totalPaidAmount: 0 };
+    const emptyPagination = { page: pageNum, limit: limitNum, total: 0, pages: 1 };
 
     // Fetch academic year document (for start/end date context)
     let academicYearDoc: any = null;
@@ -1062,7 +1112,7 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
       return res.json({
         success: true,
         message: 'No academic year found',
-        data: { month: feeMonth, academicYear: null, status: 'no_academic_year', message: 'No academic year configured. Please set up an academic year first.', pending: [], paid: [], summary: emptySummary }
+        data: { month: feeMonth, academicYear: null, status: 'no_academic_year', message: 'No academic year configured. Please set up an academic year first.', pending: [], paid: [], summary: emptySummary, pagination: emptyPagination }
       });
     }
 
@@ -1093,7 +1143,7 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
           academicYear: targetAcademicYear,
           status: 'not_applicable',
           message: `${feeMonth} is not part of the ${targetAcademicYear} academic year.`,
-          pending: [], paid: [], summary: emptySummary
+          pending: [], paid: [], summary: emptySummary, pagination: emptyPagination
         }
       });
     }
@@ -1108,7 +1158,7 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
           academicYear: targetAcademicYear,
           status: 'not_started',
           message: `${feeMonth} is the first month of the ${targetAcademicYear} academic year. No dues are expected yet.`,
-          pending: [], paid: [], summary: emptySummary
+          pending: [], paid: [], summary: emptySummary, pagination: emptyPagination
         }
       });
     }
@@ -1116,6 +1166,7 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
     // Get active students
     const studentFilter: any = { ...orgBranchFilter, status: 'active' };
     if (classId) studentFilter.classId = classId;
+    if (section) studentFilter.section = section;
 
     const students = await Student.find(studentFilter)
       .select('_id name admissionNo classId class section branchId guardianPhone guardianEmail guardianName')
@@ -1125,7 +1176,7 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
       return res.json({
         success: true,
         message: 'Monthly due students retrieved successfully',
-        data: { month: feeMonth, academicYear: targetAcademicYear, status: 'ok', pending: [], paid: [], summary: emptySummary }
+        data: { month: feeMonth, academicYear: targetAcademicYear, status: 'ok', pending: [], paid: [], summary: emptySummary, pagination: emptyPagination }
       });
     }
 
@@ -1147,7 +1198,7 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
       return res.json({
         success: true,
         message: 'No fee structures found for this academic year',
-        data: { month: feeMonth, academicYear: targetAcademicYear, status: 'ok', pending: [], paid: [], summary: emptySummary }
+        data: { month: feeMonth, academicYear: targetAcademicYear, status: 'ok', pending: [], paid: [], summary: emptySummary, pagination: emptyPagination }
       });
     }
 
@@ -1242,6 +1293,21 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
     const totalDueAmount = pendingStudents.reduce((sum, s) => sum + s.totalDueAmount, 0);
     const totalPaidAmount = paidStudents.reduce((sum, s) => sum + s.totalPaid, 0);
 
+    // Apply search filter (name / admission no) to the requested view, then paginate
+    const searchLower = typeof search === 'string' ? search.trim().toLowerCase() : '';
+    const sourceList = requestedView === 'paid' ? paidStudents : pendingStudents;
+    const searchedList = searchLower
+      ? sourceList.filter((s: any) =>
+          s.studentName?.toLowerCase().includes(searchLower) ||
+          s.admissionNo?.toLowerCase().includes(searchLower)
+        )
+      : sourceList;
+
+    const total = searchedList.length;
+    const pages = Math.max(1, Math.ceil(total / limitNum));
+    const start = (pageNum - 1) * limitNum;
+    const paginatedList = searchedList.slice(start, start + limitNum);
+
     const response: ApiResponse = {
       success: true,
       message: 'Monthly due students retrieved successfully',
@@ -1249,15 +1315,16 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
         month: feeMonth,
         academicYear: targetAcademicYear,
         status: 'ok',
-        pending: pendingStudents,
-        paid: paidStudents,
+        pending: requestedView === 'pending' ? paginatedList : [],
+        paid: requestedView === 'paid' ? paginatedList : [],
         summary: {
           totalStudents: pendingStudents.length + paidStudents.length,
           pendingCount: pendingStudents.length,
           paidCount: paidStudents.length,
           totalDueAmount: Number(totalDueAmount.toFixed(3)),
           totalPaidAmount: Number(totalPaidAmount.toFixed(3))
-        }
+        },
+        pagination: { page: pageNum, limit: limitNum, total, pages }
       }
     };
 
@@ -1277,8 +1344,12 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
 // @access  Private
 router.get('/previous-year-due-students', checkPermission('fees', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
-    const { classId } = req.query;
+    const { classId, search } = req.query;
     const orgBranchFilter = getOrgBranchFilter(req);
+
+    const pageNum = Math.max(1, parseInt(String(req.query.page)) || 1);
+    const limitNum = Math.max(1, Math.min(100, parseInt(String(req.query.limit)) || 10));
+    const emptyPagination = { page: pageNum, limit: limitNum, total: 0, pages: 1 };
 
     // Fetch all academic years for this org/branch sorted by startDate desc
     const allAcademicYears = await AcademicYear.find(orgBranchFilter)
@@ -1289,7 +1360,7 @@ router.get('/previous-year-due-students', checkPermission('fees', 'read'), async
       return res.json({
         success: true,
         message: 'No previous academic year found',
-        data: { students: [], previousAcademicYear: null, totalStudents: 0, totalDueAmount: 0 }
+        data: { students: [], previousAcademicYear: null, totalStudents: 0, totalDueAmount: 0, pagination: emptyPagination }
       });
     }
 
@@ -1311,7 +1382,7 @@ router.get('/previous-year-due-students', checkPermission('fees', 'read'), async
       return res.json({
         success: true,
         message: 'No previous academic year found',
-        data: { students: [], previousAcademicYear: null, totalStudents: 0, totalDueAmount: 0 }
+        data: { students: [], previousAcademicYear: null, totalStudents: 0, totalDueAmount: 0, pagination: emptyPagination }
       });
     }
 
@@ -1329,7 +1400,7 @@ router.get('/previous-year-due-students', checkPermission('fees', 'read'), async
       return res.json({
         success: true,
         message: 'Previous year due students retrieved successfully',
-        data: { students: [], previousAcademicYear: previousYearName, totalStudents: 0, totalDueAmount: 0 }
+        data: { students: [], previousAcademicYear: previousYearName, totalStudents: 0, totalDueAmount: 0, pagination: emptyPagination }
       });
     }
 
@@ -1351,7 +1422,7 @@ router.get('/previous-year-due-students', checkPermission('fees', 'read'), async
       return res.json({
         success: true,
         message: 'No fee structures found for previous academic year',
-        data: { students: [], previousAcademicYear: previousYearName, totalStudents: 0, totalDueAmount: 0 }
+        data: { students: [], previousAcademicYear: previousYearName, totalStudents: 0, totalDueAmount: 0, pagination: emptyPagination }
       });
     }
 
@@ -1419,15 +1490,30 @@ router.get('/previous-year-due-students', checkPermission('fees', 'read'), async
 
     const totalDueAmount = dueStudents.reduce((sum, s) => sum + s.totalDueAmount, 0);
 
+    // Apply search filter (name / admission no), then paginate
+    const searchLower = typeof search === 'string' ? search.trim().toLowerCase() : '';
+    const searchedStudents = searchLower
+      ? dueStudents.filter((s: any) =>
+          s.studentName?.toLowerCase().includes(searchLower) ||
+          s.admissionNo?.toLowerCase().includes(searchLower)
+        )
+      : dueStudents;
+
+    const total = searchedStudents.length;
+    const pages = Math.max(1, Math.ceil(total / limitNum));
+    const start = (pageNum - 1) * limitNum;
+    const paginatedStudents = searchedStudents.slice(start, start + limitNum);
+
     const response: ApiResponse = {
       success: true,
       message: 'Previous year due students retrieved successfully',
       data: {
-        students: dueStudents,
+        students: paginatedStudents,
         previousAcademicYear: previousYearName,
         currentAcademicYear: currentYear?.name || allAcademicYears[0]?.name || null,
         totalStudents: dueStudents.length,
-        totalDueAmount: Number(totalDueAmount.toFixed(3))
+        totalDueAmount: Number(totalDueAmount.toFixed(3)),
+        pagination: { page: pageNum, limit: limitNum, total, pages }
       }
     };
 

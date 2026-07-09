@@ -12,6 +12,8 @@ interface EnhancedPaginationProps {
   showItemsPerPage?: boolean;
   itemsPerPageOptions?: number[];
   className?: string;
+  /** Render only a "Showing X-Y of Z" label plus Previous/Next buttons — no page numbers, no items-per-page control. */
+  simple?: boolean;
 }
 
 export const EnhancedPagination = ({
@@ -23,10 +25,43 @@ export const EnhancedPagination = ({
   onItemsPerPageChange,
   showItemsPerPage = true,
   itemsPerPageOptions = [10, 25, 50, 100],
-  className
+  className,
+  simple = false
 }: EnhancedPaginationProps) => {
   const startItem = (currentPage - 1) * itemsPerPage + 1;
   const endItem = Math.min(currentPage * itemsPerPage, totalItems);
+
+  if (totalPages <= 1) return null;
+
+  if (simple) {
+    return (
+      <div className={`flex flex-col sm:flex-row items-center justify-between gap-3 ${className}`}>
+        <p className="text-sm text-muted-foreground whitespace-nowrap">
+          Showing {startItem} to {endItem} of {totalItems} results
+        </p>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onPageChange(currentPage - 1)}
+            disabled={currentPage === 1}
+          >
+            <ChevronLeft className="w-4 h-4 mr-1" />
+            Previous
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onPageChange(currentPage + 1)}
+            disabled={currentPage === totalPages}
+          >
+            Next
+            <ChevronRight className="w-4 h-4 ml-1" />
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   const getVisiblePages = () => {
     const delta = 2;
@@ -53,8 +88,6 @@ export const EnhancedPagination = ({
 
     return rangeWithDots;
   };
-
-  if (totalPages <= 1) return null;
 
   return (
     <div className={`flex flex-col sm:flex-row items-center justify-between gap-3 ${className}`}>

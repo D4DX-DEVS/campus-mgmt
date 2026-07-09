@@ -96,7 +96,18 @@ async function buildVisibilityFilter(req: AuthenticatedRequest): Promise<any[]> 
   const branchId = req.user!.branchId ? new Types.ObjectId(req.user!.branchId) : undefined;
   const vis: any[] = [];
 
-  if (role === 'platform_admin' || role === 'org_admin') return vis; // see all in org
+  if (role === 'platform_admin' || role === 'org_admin') {
+    // No branch selected (org-level view) — see everything in the org.
+    const selectedBranchId = req.query.branchId ? new Types.ObjectId(req.query.branchId as string) : undefined;
+    if (!selectedBranchId) return vis;
+
+    // A specific branch is selected — scope to what that branch would see,
+    // across all roles (admin can see everything targeted at the branch).
+    vis.push({ targetScope: 'organization', $or: [{ targetBranchIds: { $size: 0 } }, { targetBranchIds: selectedBranchId }] });
+    vis.push({ targetScope: 'branch', $or: [{ branchId: selectedBranchId }, { targetBranchIds: selectedBranchId }] });
+    vis.push({ targetScope: { $in: ['class', 'division', 'student'] }, branchId: selectedBranchId });
+    return vis;
+  }
 
   const roleKey = role === 'student' ? 'students' : role === 'teacher' ? 'teachers' : 'staff';
 

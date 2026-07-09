@@ -159,8 +159,8 @@ export interface FeePayment {
     editedBy: string;
     editedByName: string;
     reason: string;
-    previousValues: { paymentMethod?: string; paymentDate: string; remarks?: string; academicYear?: string; feeMonth?: string; discountAmount?: number; discountNote?: string };
-    newValues: { paymentMethod?: string; paymentDate: string; remarks?: string; academicYear?: string; feeMonth?: string; discountAmount?: number; discountNote?: string };
+    previousValues: { studentId?: string; studentName?: string; paymentMethod?: string; paymentDate: string; remarks?: string; academicYear?: string; feeMonth?: string; discountAmount?: number; discountNote?: string };
+    newValues: { studentId?: string; studentName?: string; paymentMethod?: string; paymentDate: string; remarks?: string; academicYear?: string; feeMonth?: string; discountAmount?: number; discountNote?: string };
   }>;
   cancellation?: { cancelledAt: string; cancelledBy: string; cancelledByName: string; reason: string };
 }
@@ -174,6 +174,7 @@ export interface PayrollEntry {
   basicSalary: number;
   allowances: number;
   deductions: number;
+  deductionDescription?: string;
   netSalary: number;
   paymentDate: string;
   paymentMethod: 'cash' | 'bank';

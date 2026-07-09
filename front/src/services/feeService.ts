@@ -75,6 +75,7 @@ export interface BulkFeePaymentResult {
 }
 
 export interface UpdateFeePaymentData {
+  studentId?: string;
   paymentMethod: 'cash' | 'bank' | 'online';
   paymentDate: string;
   remarks?: string;
@@ -110,12 +111,20 @@ export interface PreviousYearDueStudent {
   totalDueAmount: number;
 }
 
+export interface DuesPagination {
+  page: number;
+  limit: number;
+  total: number;
+  pages: number;
+}
+
 export interface PreviousYearDueStudentsResponse {
   students: PreviousYearDueStudent[];
   previousAcademicYear: string | null;
   currentAcademicYear: string | null;
   totalStudents: number;
   totalDueAmount: number;
+  pagination: DuesPagination;
 }
 
 export interface MonthlyDuePendingStudent {
@@ -167,6 +176,7 @@ export interface MonthlyDueStudentsResponse {
     totalDueAmount: number;
     totalPaidAmount: number;
   };
+  pagination: DuesPagination;
 }
 
 export const feeService = {
@@ -213,12 +223,12 @@ export const feeService = {
     return response.data;
   },
 
-  getPreviousYearDueStudents: async (params?: { classId?: string; branchId?: string }) => {
+  getPreviousYearDueStudents: async (params?: { classId?: string; branchId?: string; page?: number; limit?: number; search?: string }) => {
     const response = await apiClient.get<PreviousYearDueStudentsResponse>('/fees/previous-year-due-students', params);
     return response.data;
   },
 
-  getMonthlyDueStudents: async (params: { feeMonth: string; classId?: string; branchId?: string; academicYear?: string }) => {
+  getMonthlyDueStudents: async (params: { feeMonth: string; classId?: string; branchId?: string; academicYear?: string; section?: string; view?: 'pending' | 'paid'; page?: number; limit?: number; search?: string }) => {
     const response = await apiClient.get<MonthlyDueStudentsResponse>('/fees/monthly-due-students', params);
     return response.data;
   }

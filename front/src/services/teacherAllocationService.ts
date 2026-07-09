@@ -12,6 +12,7 @@ export interface TeacherAllocationItem {
   subjectName?: string;
   isClassTeacher: boolean;
   academicYear: string;
+  branchId?: string;
   createdAt: string;
 }
 
@@ -44,6 +45,9 @@ const teacherAllocationService = {
 
   create: (data: CreateAllocationData) =>
     api.post('/teacher-allocations', data).then((r) => r.data),
+
+  update: (id: string, data: CreateAllocationData) =>
+    api.put(`/teacher-allocations/${id}`, data).then((r) => r.data),
 
   bulkCreate: (allocations: CreateAllocationData[]) =>
     api.post('/teacher-allocations/bulk', { allocations }).then((r) => r.data),
