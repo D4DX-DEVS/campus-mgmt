@@ -15,8 +15,15 @@ import {
   type MakerThemeParams,
   type ResolvedMakerTheme,
 } from "@/lib/makerTheme";
-import { MakerShell, MakerSection, MakerPrimaryButton, makerInputCls } from "./shared/MakerShell";
-import { MakerCanvas, useMakerExport } from "./shared/MakerCanvas";
+import { FileSpreadsheet, FileText, LayoutTemplate, Stamp } from "lucide-react";
+import { MakerSection, makerInputCls } from "./shared/MakerShell";
+import { useMakerExport } from "./shared/MakerCanvas";
+import { EditorShell } from "./editor/EditorShell";
+import { EditorCanvas } from "./editor/EditorCanvas";
+import { useEditor } from "./editor/useEditor";
+import { useMakerProject } from "./editor/useMakerProject";
+import { makeThumbnail } from "./editor/thumbnail";
+import type { EditableDef, ThemeColorKey } from "./editor/editorTypes";
 import { DesignPicker } from "./shared/DesignPicker";
 import { ThemeControls } from "./shared/ThemeControls";
 import { BrandAssetPanel, type BrandOverrides } from "./shared/BrandAssetPanel";
@@ -119,6 +126,8 @@ type CertBranding = {
 type CertData = {
   design: DesignId;
   award: AwardId;
+  title: string; // big "CERTIFICATE" heading (editable on canvas)
+  presentLine: string; // "This certificate is proudly presented to"
   subtitle: string; // optional override for "OF ACHIEVEMENT" line
   event: string;
   category: string;
@@ -300,7 +309,7 @@ function CertificateCard({ data }: { data: CertData }) {
   if (data.date.trim()) metaParts.push(data.date.trim());
 
   return (
-    <div className={`zcert zc${d}`}>
+    <div className={`zcert zc${d}`} data-edit="canvas">
       <div className="bgpattern" />
       <div className="frameA" />
       <div className="frameB" />
@@ -342,12 +351,12 @@ function CertificateCard({ data }: { data: CertData }) {
       )}
 
       <div className="cbody">
-        {logoSrc && <img className="clogo" src={logoSrc} alt={b.school} />}
+        {logoSrc && <img className="clogo" src={logoSrc} alt={b.school} data-edit="logo" />}
 
-        <div className="ctitle">CERTIFICATE</div>
-        <div className="csub">{subtitle}</div>
+        <div className="ctitle" data-edit="title">{data.title.trim() || "CERTIFICATE"}</div>
+        <div className="csub" data-edit="subtitle">{subtitle}</div>
 
-        <div className="cdivider">
+        <div className="cdivider" data-edit="medal">
           {d === 4 && <Laurel />}
           {d === 8 && <span className="rosette-pos"><Rosette /></span>}
           <span className="dline" />
@@ -358,20 +367,22 @@ function CertificateCard({ data }: { data: CertData }) {
           {d === 4 && <Laurel flip />}
         </div>
 
-        <div className="cpresent">This certificate is proudly presented to</div>
+        <div className="cpresent" data-edit="present">
+          {data.presentLine.trim() || "This certificate is proudly presented to"}
+        </div>
 
         {showPhoto && (
-          <img className="cphoto" src={data.photo as string} alt={data.studentName} />
+          <img className="cphoto" src={data.photo as string} alt={data.studentName} data-edit="photo" />
         )}
 
-        <div className="cname">{data.studentName || "Student Name"}</div>
+        <div className="cname" data-edit="name">{data.studentName || "Student Name"}</div>
         <div className="cnameline" />
 
-        <div className="cbodytext">{citation}</div>
-        {metaParts.length > 0 && <div className="cmeta">{metaParts.join("  ·  ")}</div>}
+        <div className="cbodytext" data-edit="citation">{citation}</div>
+        {metaParts.length > 0 && <div className="cmeta" data-edit="meta">{metaParts.join("  ·  ")}</div>}
 
         <div className="cfooter">
-          <div className="sig">
+          <div className="sig" data-edit="sig1">
             {data.sig1Img && <img className="sigimg" src={data.sig1Img} alt="" />}
             <div className="sigline">
               <div className="signame">{data.sig1Name || " "}</div>
@@ -380,12 +391,12 @@ function CertificateCard({ data }: { data: CertData }) {
           </div>
 
           {b.seal && (
-            <div className="seal">
+            <div className="seal" data-edit="seal">
               <img src={b.seal} alt="" />
             </div>
           )}
 
-          <div className="sig">
+          <div className="sig" data-edit="sig2">
             {data.sig2Img && <img className="sigimg" src={data.sig2Img} alt="" />}
             <div className="sigline">
               <div className="signame">{data.sig2Name || " "}</div>
@@ -436,6 +447,8 @@ export default function CertificateMaker() {
 
   const [design, setDesign] = useState<DesignId>(1);
   const [award, setAward] = useState<AwardId>("first");
+  const [titleText, setTitleText] = useState("");
+  const [presentLine, setPresentLine] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [event, setEvent] = useState("");
   const [category, setCategory] = useState("");
@@ -499,6 +512,8 @@ export default function CertificateMaker() {
     () => ({
       design,
       award,
+      title: titleText,
+      presentLine,
       subtitle,
       event,
       category,
@@ -518,11 +533,108 @@ export default function CertificateMaker() {
       branding: cardBranding,
     }),
     [
-      design, award, subtitle, event, category, place, date, studentName, klass,
-      includePhoto, photo, citation, sig1Name, sig1Role, sig1Img, sig2Name,
-      sig2Role, sig2Img, cardBranding,
+      design, award, titleText, presentLine, subtitle, event, category, place,
+      date, studentName, klass, includePhoto, photo, citation, sig1Name,
+      sig1Role, sig1Img, sig2Name, sig2Role, sig2Img, cardBranding,
     ],
   );
+
+  /* --------------------- Canva-style canvas editing -------------------- */
+
+  const elements = useMemo<EditableDef[]>(
+    () => [
+      { id: "canvas", label: "Certificate", kind: "canvas", locked: true },
+      {
+        id: "logo",
+        label: "Logo",
+        kind: "image",
+        image: {
+          set: (url) => {
+            const key = design === 4 ? "whiteLogo" : "logo";
+            setBrandOverrides((p) => ({ ...p, [key]: { ...(p[key] ?? {}), url } }));
+          },
+        },
+      },
+      { id: "title", label: "Title", kind: "text", text: { value: titleText, set: setTitleText } },
+      { id: "subtitle", label: "Heading", kind: "text", text: { value: subtitle, set: setSubtitle } },
+      { id: "medal", label: "Award medal", kind: "block" },
+      { id: "present", label: "Presentation line", kind: "text", text: { value: presentLine, set: setPresentLine } },
+      {
+        id: "photo",
+        label: "Student photo",
+        kind: "image",
+        image: {
+          set: (url) => {
+            setIncludePhoto(true);
+            setPhoto(url);
+          },
+        },
+      },
+      { id: "name", label: "Student name", kind: "text", text: { value: studentName, set: setStudentName } },
+      { id: "citation", label: "Citation", kind: "text", text: { value: citation, set: setCitation, multiline: true } },
+      { id: "meta", label: "Class & date", kind: "text" },
+      { id: "sig1", label: "Left signature", kind: "block" },
+      {
+        id: "seal",
+        label: "Seal",
+        kind: "image",
+        image: { set: (url) => setBrandOverrides((p) => ({ ...p, seal: { ...(p.seal ?? {}), url } })) },
+      },
+      { id: "sig2", label: "Right signature", kind: "block" },
+    ],
+    [design, titleText, subtitle, presentLine, studentName, citation],
+  );
+
+  const editor = useEditor(String(design), elements);
+
+  const onThemeColor = useCallback(
+    (key: ThemeColorKey, v: string) => setThemeParams((p) => ({ ...p, [key]: v })),
+    [],
+  );
+
+  /* --------------------------- Save / projects ------------------------- */
+
+  const project = useMakerProject("certificate", {
+    deriveName: () => (studentName.trim() ? `${studentName.trim()} — certificate` : "Untitled certificate"),
+    getSnapshot: () => ({
+      design, award, titleText, presentLine, subtitle, event, category, place, date,
+      studentName, klass, includePhoto, photo, citation,
+      sig1Name, sig1Role, sig1Img, sig2Name, sig2Role, sig2Img,
+      themeParams, brandOverrides, editor: editor.serialize(),
+    }),
+    applySnapshot: (s: any) => {
+      setDesign(s.design ?? 1);
+      setAward(s.award ?? "first");
+      setTitleText(s.titleText ?? "");
+      setPresentLine(s.presentLine ?? "");
+      setSubtitle(s.subtitle ?? "");
+      setEvent(s.event ?? "");
+      setCategory(s.category ?? "");
+      setPlace(s.place ?? "");
+      setDate(s.date ?? "");
+      setStudentName(s.studentName ?? "");
+      setKlass(s.klass ?? "");
+      setIncludePhoto(!!s.includePhoto);
+      setPhoto(s.photo ?? null);
+      setCitation(s.citation ?? "");
+      setSig1Name(s.sig1Name ?? "");
+      setSig1Role(s.sig1Role ?? "Coordinator");
+      setSig1Img(s.sig1Img ?? null);
+      setSig2Name(s.sig2Name ?? "");
+      setSig2Role(s.sig2Role ?? "Principal");
+      setSig2Img(s.sig2Img ?? null);
+      setThemeParams(s.themeParams ?? {});
+      setBrandOverrides(s.brandOverrides ?? {});
+      editor.hydrate(s.editor ?? {});
+    },
+    captureThumbnail: async () => {
+      try {
+        return await makeThumbnail(await capturePng(bg));
+      } catch {
+        return undefined;
+      }
+    },
+  });
 
   const onPhoto = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -674,8 +786,19 @@ export default function CertificateMaker() {
   const inputCls = makerInputCls;
 
   return (
-    <MakerShell
-      controls={
+    <EditorShell
+      title="Certificate Maker"
+      editor={editor}
+      project={project}
+      onDownload={onDownload}
+      busy={busy}
+      downloadLabel="Download PNG"
+      panels={[
+        {
+          id: "design",
+          label: "Design",
+          icon: LayoutTemplate,
+          content: (
         <>
           {/* Award & design */}
           <MakerSection title="Award & design">
@@ -689,8 +812,8 @@ export default function CertificateMaker() {
                       key={a.id}
                       type="button"
                       onClick={() => setAward(a.id)}
-                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition ${
-                        active ? "border-brand bg-brand/5 ring-2 ring-brand/20" : "border-black/15 hover:bg-black/5"
+                      className={`flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[13px] transition-all ${
+                        active ? "border-brand bg-brand/[0.05] ring-1 ring-brand/25" : "border-black/10 bg-white hover:border-brand/30 hover:shadow-sm"
                       }`}
                     >
                       <span
@@ -699,7 +822,7 @@ export default function CertificateMaker() {
                       >
                         {a.badge}
                       </span>
-                      <span className="font-medium">{a.participation ? "Participation" : a.label}</span>
+                      <span className="min-w-0 truncate font-semibold text-ink">{a.participation ? "Participation" : a.label}</span>
                     </button>
                   );
                 })}
@@ -733,10 +856,15 @@ export default function CertificateMaker() {
             onChange={setThemeParams}
             orgBrand={branding.primaryColor}
           />
-
-          {/* Logo & seal */}
-          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} />
-
+        </>
+          ),
+        },
+        {
+          id: "content",
+          label: "Content",
+          icon: FileText,
+          content: (
+        <>
           {/* Event */}
           <MakerSection title="Event">
             <label className="mt-4 block">
@@ -862,6 +990,17 @@ export default function CertificateMaker() {
               </div>
             )}
           </MakerSection>
+        </>
+          ),
+        },
+        {
+          id: "brand",
+          label: "Brand",
+          icon: Stamp,
+          content: (
+        <>
+          {/* Logo & seal */}
+          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} />
 
           {/* Signatures */}
           <MakerSection title="Signatures" hint="Two signatories appear at the foot of the certificate.">
@@ -896,6 +1035,15 @@ export default function CertificateMaker() {
             ))}
           </MakerSection>
 
+        </>
+          ),
+        },
+        {
+          id: "bulk",
+          label: "Bulk",
+          icon: FileSpreadsheet,
+          content: (
+        <>
           {/* Bulk */}
           <MakerSection
             title="Bulk from Excel"
@@ -956,18 +1104,25 @@ export default function CertificateMaker() {
             )}
           </MakerSection>
 
-          {/* Single download */}
-          <MakerPrimaryButton onClick={onDownload} disabled={busy}>
-            {busy ? "Generating…" : "Download certificate (PNG)"}
-          </MakerPrimaryButton>
         </>
-      }
-      preview={
-        <MakerCanvas ref={certRef} width={W} height={H} css={css} themeVars={sizeVars}>
-          <CertificateCard data={data} />
-        </MakerCanvas>
-      }
-    />
+          ),
+        },
+      ]}
+    >
+      <EditorCanvas
+        ref={certRef}
+        width={W}
+        height={H}
+        css={css}
+        themeVars={sizeVars}
+        editor={editor}
+        theme={theme}
+        bgDefault={CERT_BG[design]}
+        onThemeColor={onThemeColor}
+      >
+        <CertificateCard data={data} />
+      </EditorCanvas>
+    </EditorShell>
   );
 }
 

@@ -4,11 +4,9 @@ import CertificateMaker from '@/components/makers/CertificateMaker';
 
 export default function CertificateMakerPage() {
   return (
-    <AppLayout>
+    <AppLayout fullBleed>
       <MakerThemeSync />
-      <div className="font-inter">
-        <CertificateMaker />
-      </div>
+      <CertificateMaker />
     </AppLayout>
   );
 }

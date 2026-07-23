@@ -31,7 +31,7 @@ export function MakerShell({
   );
 }
 
-/** Card section used inside the controls column. */
+/** Card section used inside the editor panel drawer. */
 export function MakerSection({
   title,
   hint,
@@ -42,17 +42,17 @@ export function MakerSection({
   children: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-black/10 bg-white p-6 shadow-sm">
-      <h2 className="font-display text-xl text-brand">{title}</h2>
-      {hint && <p className="mt-1 text-xs text-ink/45">{hint}</p>}
+    <section className="rounded-xl border border-black/[0.07] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
+      <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink/80">{title}</h2>
+      {hint && <p className="mt-1 text-xs leading-relaxed text-ink/45">{hint}</p>}
       {children}
-    </div>
+    </section>
   );
 }
 
-/** Shared input class used across maker forms (kept from the ported design). */
+/** Shared input class used across maker forms. */
 export const makerInputCls =
-  'w-full rounded-lg border border-black/15 px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20';
+  'w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm text-ink shadow-[0_1px_2px_rgba(16,24,40,0.04)] outline-none transition placeholder:text-ink/30 focus:border-brand focus:ring-2 focus:ring-brand/15';
 
 /** Primary full-width action button (download etc.). */
 export function MakerPrimaryButton({

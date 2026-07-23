@@ -4,11 +4,9 @@ import PhotoFrameMaker from '@/components/makers/PhotoFrameMaker';
 
 export default function PhotoFrameMakerPage() {
   return (
-    <AppLayout>
+    <AppLayout fullBleed>
       <MakerThemeSync />
-      <div className="font-inter">
-        <PhotoFrameMaker />
-      </div>
+      <PhotoFrameMaker />
     </AppLayout>
   );
 }

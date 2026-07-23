@@ -11,8 +11,15 @@ import {
   type MakerThemeParams,
   type ResolvedMakerTheme,
 } from "@/lib/makerTheme";
-import { MakerShell, MakerSection, MakerPrimaryButton, makerInputCls } from "./shared/MakerShell";
-import { MakerCanvas, useMakerExport } from "./shared/MakerCanvas";
+import { FileText, LayoutTemplate, Stamp } from "lucide-react";
+import { MakerSection, makerInputCls } from "./shared/MakerShell";
+import { useMakerExport } from "./shared/MakerCanvas";
+import { EditorShell } from "./editor/EditorShell";
+import { EditorCanvas } from "./editor/EditorCanvas";
+import { useEditor } from "./editor/useEditor";
+import { useMakerProject } from "./editor/useMakerProject";
+import { makeThumbnail } from "./editor/thumbnail";
+import type { EditableDef, ThemeColorKey } from "./editor/editorTypes";
 import { DesignPicker } from "./shared/DesignPicker";
 import { ThemeControls } from "./shared/ThemeControls";
 import { BrandAssetPanel, type BrandOverrides } from "./shared/BrandAssetPanel";
@@ -77,12 +84,12 @@ function Frame1({ name, sub, photo, branding }: FrameProps) {
     <>
       <div className="edge" />
       <div className="edge2" />
-      <div className="photo"><Photo photo={photo} /></div>
+      <div className="photo" data-edit="photo"><Photo photo={photo} /></div>
       <div className="bar">
-        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} />}
+        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} data-edit="logo" />}
         <div className="txt">
-          <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
-          {sub ? <div className="psub">{sub}</div> : null}
+          <div className={`cz pname${name ? "" : " ghost"}`} data-edit="name">{name || "Program Name"}</div>
+          {sub ? <div className="psub" data-edit="sub">{sub}</div> : null}
         </div>
       </div>
     </>
@@ -93,19 +100,19 @@ function Frame1({ name, sub, photo, branding }: FrameProps) {
 function Frame2({ name, sub, photo, branding }: FrameProps) {
   return (
     <>
-      <div className="photo"><Photo photo={photo} /></div>
+      <div className="photo" data-edit="photo"><Photo photo={photo} /></div>
       <div className="grad" />
       <div className="corner tl">{cornerSvg}</div>
       <div className="corner tr">{cornerSvg}</div>
       <div className="corner bl">{cornerSvg}</div>
       <div className="corner br">{cornerSvg}</div>
       <div className="logo">
-        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} />}
+        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} data-edit="logo" />}
       </div>
       <div className="foot">
-        <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
+        <div className={`cz pname${name ? "" : " ghost"}`} data-edit="name">{name || "Program Name"}</div>
         <div className="uline" />
-        {sub ? <div className="psub">{sub}</div> : null}
+        {sub ? <div className="psub" data-edit="sub">{sub}</div> : null}
       </div>
     </>
   );
@@ -115,14 +122,14 @@ function Frame2({ name, sub, photo, branding }: FrameProps) {
 function Frame3({ name, sub, photo, branding }: FrameProps) {
   return (
     <>
-      <div className="photo"><Photo photo={photo} /></div>
+      <div className="photo" data-edit="photo"><Photo photo={photo} /></div>
       <div className="band" />
       <div className="row">
-        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} />}
+        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} data-edit="logo" />}
         <div className="txt">
           <div className="kick">{branding.schoolName}</div>
-          <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
-          {sub ? <div className="psub">{sub}</div> : null}
+          <div className={`cz pname${name ? "" : " ghost"}`} data-edit="name">{name || "Program Name"}</div>
+          {sub ? <div className="psub" data-edit="sub">{sub}</div> : null}
         </div>
       </div>
     </>
@@ -134,14 +141,14 @@ function Frame4({ name, sub, photo, branding }: FrameProps) {
   return (
     <>
       <div className="top">
-        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} />}
+        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} data-edit="logo" />}
         <div className="txt">
-          <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
-          {sub ? <div className="psub">{sub}</div> : null}
+          <div className={`cz pname${name ? "" : " ghost"}`} data-edit="name">{name || "Program Name"}</div>
+          {sub ? <div className="psub" data-edit="sub">{sub}</div> : null}
         </div>
       </div>
       <div className="rule" />
-      <div className="photo"><Photo photo={photo} /></div>
+      <div className="photo" data-edit="photo"><Photo photo={photo} /></div>
     </>
   );
 }
@@ -151,16 +158,16 @@ function Frame5({ name, sub, photo, branding }: FrameProps) {
   return (
     <>
       <div className="panel">
-        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} />}
+        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} data-edit="logo" />}
         <div className="mid">
           <div className="kick">{branding.schoolName}</div>
-          <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
-          {sub ? <div className="psub">{sub}</div> : null}
+          <div className={`cz pname${name ? "" : " ghost"}`} data-edit="name">{name || "Program Name"}</div>
+          {sub ? <div className="psub" data-edit="sub">{sub}</div> : null}
         </div>
         <div className="tag">{branding.tagline}</div>
       </div>
       <div className="rule" />
-      <div className="photo"><Photo photo={photo} /></div>
+      <div className="photo" data-edit="photo"><Photo photo={photo} /></div>
     </>
   );
 }
@@ -170,13 +177,13 @@ function Frame6({ name, sub, photo, branding }: FrameProps) {
   return (
     <>
       <div className="top">
-        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} />}
+        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} data-edit="logo" />}
         <span className="nm">{branding.schoolName}</span>
       </div>
-      <div className="photo"><Photo photo={photo} /></div>
+      <div className="photo" data-edit="photo"><Photo photo={photo} /></div>
       <div className="bot">
-        <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
-        {sub ? <div className="psub">{sub}</div> : null}
+        <div className={`cz pname${name ? "" : " ghost"}`} data-edit="name">{name || "Program Name"}</div>
+        {sub ? <div className="psub" data-edit="sub">{sub}</div> : null}
       </div>
     </>
   );
@@ -188,13 +195,13 @@ function Frame7({ name, sub, photo, branding }: FrameProps) {
     <>
       <div className="f1" />
       <div className="f2" />
-      <div className="photo"><Photo photo={photo} /></div>
+      <div className="photo" data-edit="photo"><Photo photo={photo} /></div>
       <div className="cap">
-        {branding.logo && <img src={branding.logo} alt={branding.schoolName} />}
+        {branding.logo && <img src={branding.logo} alt={branding.schoolName} data-edit="logo" />}
         <div className="bar" />
         <div className="txt">
-          <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
-          {sub ? <div className="psub">{sub}</div> : null}
+          <div className={`cz pname${name ? "" : " ghost"}`} data-edit="name">{name || "Program Name"}</div>
+          {sub ? <div className="psub" data-edit="sub">{sub}</div> : null}
         </div>
       </div>
     </>
@@ -211,12 +218,12 @@ function Frame8({ name, sub, photo, branding }: FrameProps) {
       <div className="corner bl">{cornerSvg}</div>
       <div className="corner br">{cornerSvg}</div>
       <div className="logo">
-        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} />}
+        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} data-edit="logo" />}
       </div>
-      <div className="photo"><Photo photo={photo} /></div>
+      <div className="photo" data-edit="photo"><Photo photo={photo} /></div>
       <div className="ribbon">
-        <div className={`cz pname${name ? "" : " ghost"}`}>{name || "Program Name"}</div>
-        {sub ? <div className="psub">{sub}</div> : null}
+        <div className={`cz pname${name ? "" : " ghost"}`} data-edit="name">{name || "Program Name"}</div>
+        {sub ? <div className="psub" data-edit="sub">{sub}</div> : null}
       </div>
     </>
   );
@@ -279,7 +286,7 @@ export default function PhotoFrameMaker() {
     return v;
   }, [themeVars, branding, brandOverrides]);
 
-  const { captureBlob, downloadPng, busy } = useMakerExport(frameRef, { pixelRatio: 3 });
+  const { capturePng, captureBlob, downloadPng, busy } = useMakerExport(frameRef, { pixelRatio: 3 });
 
   const onPhoto = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -326,9 +333,71 @@ export default function PhotoFrameMaker() {
 
   const props: FrameProps = { name, sub, photo, branding: frameBranding };
 
+  /* --------------------- Canva-style canvas editing -------------------- */
+
+  const elements = useMemo<EditableDef[]>(() => {
+    const logoKey = frame === 7 ? "logo" : "whiteLogo";
+    return [
+      { id: "canvas", label: "Photo frame", kind: "canvas", locked: true },
+      {
+        id: "logo",
+        label: "Logo",
+        kind: "image",
+        image: { set: (url) => setBrandOverrides((p) => ({ ...p, [logoKey]: { ...(p[logoKey] ?? {}), url } })) },
+      },
+      { id: "photo", label: "Photo", kind: "image", image: { set: (url) => setPhoto(url) } },
+      { id: "name", label: "Program name", kind: "text", text: { value: name, set: setName } },
+      { id: "sub", label: "Date / venue", kind: "text", text: { value: sub, set: setSub } },
+    ];
+  }, [frame, name, sub]);
+
+  const editor = useEditor(`${frame}-${orient}`, elements);
+
+  const onThemeColor = useCallback(
+    (key: ThemeColorKey, v: string) => setThemeParams((p) => ({ ...p, [key]: v })),
+    [],
+  );
+
+  /* --------------------------- Save / projects ------------------------- */
+
+  const project = useMakerProject("photoframe", {
+    deriveName: () => (name.trim() ? `${name.trim()} — frame` : "Untitled frame"),
+    getSnapshot: () => ({
+      frame, orient, name, sub, photo, themeParams, brandOverrides, editor: editor.serialize(),
+    }),
+    applySnapshot: (s: any) => {
+      setFrame(s.frame ?? 1);
+      setOrient(s.orient ?? "landscape");
+      setName(s.name ?? "");
+      setSub(s.sub ?? "");
+      setPhoto(s.photo ?? null);
+      setThemeParams(s.themeParams ?? {});
+      setBrandOverrides(s.brandOverrides ?? {});
+      editor.hydrate(s.editor ?? {});
+    },
+    captureThumbnail: async () => {
+      try {
+        return await makeThumbnail(await capturePng(bg));
+      } catch {
+        return undefined;
+      }
+    },
+  });
+
   return (
-    <MakerShell
-      controls={
+    <EditorShell
+      title="Photo Frame"
+      editor={editor}
+      project={project}
+      onDownload={onDownload}
+      busy={busy}
+      downloadLabel="Download PNG"
+      panels={[
+        {
+          id: "design",
+          label: "Design",
+          icon: LayoutTemplate,
+          content: (
         <>
           <MakerSection title="Frame details" hint="Choose an orientation and frame, add the program name and upload a photo.">
             <div className="mt-4">
@@ -344,10 +413,10 @@ export default function PhotoFrameMaker() {
                       key={o.id}
                       type="button"
                       onClick={() => setOrient(o.id)}
-                      className={`rounded-lg border px-3 py-2 text-left transition ${
+                      className={`rounded-xl border px-3 py-2 text-left transition-all ${
                         active
-                          ? "border-brand bg-brand/5 ring-2 ring-brand/20"
-                          : "border-black/15 hover:border-brand/40 hover:bg-black/[0.02]"
+                          ? "border-brand bg-brand/[0.05] ring-1 ring-brand/25"
+                          : "border-black/10 bg-white hover:border-brand/30 hover:shadow-sm"
                       }`}
                     >
                       <span className={`block text-sm font-semibold ${active ? "text-brand" : "text-ink"}`}>
@@ -374,10 +443,15 @@ export default function PhotoFrameMaker() {
             onChange={setThemeParams}
             orgBrand={branding.primaryColor}
           />
-
-          {/* Logos */}
-          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} kinds={["logo", "whiteLogo"]} />
-
+        </>
+          ),
+        },
+        {
+          id: "content",
+          label: "Program",
+          icon: FileText,
+          content: (
+        <>
           <MakerSection title="Program">
             <div className="mt-4 space-y-4">
               <label className="block">
@@ -429,26 +503,45 @@ export default function PhotoFrameMaker() {
             </div>
           </MakerSection>
 
-          <MakerPrimaryButton onClick={onDownload} disabled={busy}>
-            {busy ? "Generating…" : `Download Frame ${frame} (PNG)`}
-          </MakerPrimaryButton>
         </>
-      }
-      preview={
-        <MakerCanvas ref={frameRef} width={W} height={H} css={css} themeVars={sizeVars}>
-          <div className={`zframe zf${frame}${orient === "portrait" ? " portrait" : ""}`}>
-            {frame === 1 && <Frame1 {...props} />}
-            {frame === 2 && <Frame2 {...props} />}
-            {frame === 3 && <Frame3 {...props} />}
-            {frame === 4 && <Frame4 {...props} />}
-            {frame === 5 && <Frame5 {...props} />}
-            {frame === 6 && <Frame6 {...props} />}
-            {frame === 7 && <Frame7 {...props} />}
-            {frame === 8 && <Frame8 {...props} />}
-          </div>
-        </MakerCanvas>
-      }
-    />
+          ),
+        },
+        {
+          id: "brand",
+          label: "Brand",
+          icon: Stamp,
+          content: (
+        <>
+          {/* Logos */}
+          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} kinds={["logo", "whiteLogo"]} />
+        </>
+          ),
+        },
+      ]}
+    >
+      <EditorCanvas
+        ref={frameRef}
+        width={W}
+        height={H}
+        css={css}
+        themeVars={sizeVars}
+        editor={editor}
+        theme={theme}
+        bgDefault={FRAME_BG[frame]}
+        onThemeColor={onThemeColor}
+      >
+        <div className={`zframe zf${frame}${orient === "portrait" ? " portrait" : ""}`} data-edit="canvas">
+          {frame === 1 && <Frame1 {...props} />}
+          {frame === 2 && <Frame2 {...props} />}
+          {frame === 3 && <Frame3 {...props} />}
+          {frame === 4 && <Frame4 {...props} />}
+          {frame === 5 && <Frame5 {...props} />}
+          {frame === 6 && <Frame6 {...props} />}
+          {frame === 7 && <Frame7 {...props} />}
+          {frame === 8 && <Frame8 {...props} />}
+        </div>
+      </EditorCanvas>
+    </EditorShell>
   );
 }
 

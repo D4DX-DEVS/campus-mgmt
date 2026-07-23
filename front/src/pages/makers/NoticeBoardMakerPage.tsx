@@ -4,11 +4,9 @@ import NoticeBoardMaker from '@/components/makers/NoticeBoardMaker';
 
 export default function NoticeBoardMakerPage() {
   return (
-    <AppLayout>
+    <AppLayout fullBleed>
       <MakerThemeSync />
-      <div className="font-inter">
-        <NoticeBoardMaker />
-      </div>
+      <NoticeBoardMaker />
     </AppLayout>
   );
 }

@@ -15,8 +15,15 @@ import {
   type MakerThemeParams,
   type ResolvedMakerTheme,
 } from "@/lib/makerTheme";
-import { MakerShell, MakerSection, MakerPrimaryButton, makerInputCls } from "./shared/MakerShell";
-import { MakerCanvas, useMakerExport } from "./shared/MakerCanvas";
+import { FileSpreadsheet, FileText, LayoutTemplate, Stamp } from "lucide-react";
+import { MakerSection, makerInputCls } from "./shared/MakerShell";
+import { useMakerExport } from "./shared/MakerCanvas";
+import { EditorShell } from "./editor/EditorShell";
+import { EditorCanvas } from "./editor/EditorCanvas";
+import { useEditor } from "./editor/useEditor";
+import { useMakerProject } from "./editor/useMakerProject";
+import { makeThumbnail } from "./editor/thumbnail";
+import type { EditableDef, ThemeColorKey } from "./editor/editorTypes";
 import { DesignPicker } from "./shared/DesignPicker";
 import { ThemeControls } from "./shared/ThemeControls";
 import { BrandAssetPanel, type BrandOverrides } from "./shared/BrandAssetPanel";
@@ -143,7 +150,7 @@ function IdCard({ data }: { data: IdData }) {
   const logoSrc = d === 1 || d === 4 || d === 5 ? b.whiteLogo || b.logo : b.logo;
 
   return (
-    <div className={`zid zid${d}`}>
+    <div className={`zid zid${d}`} data-edit="canvas">
       <div className="frameA" />
       {d === 5 && (
         <svg className="wave" viewBox="0 0 640 60" preserveAspectRatio="none" aria-hidden>
@@ -158,16 +165,16 @@ function IdCard({ data }: { data: IdData }) {
       )}
 
       <div className="idhead">
-        {logoSrc && <img className="idlogo" src={logoSrc} alt={data.schoolName} />}
+        {logoSrc && <img className="idlogo" src={logoSrc} alt={data.schoolName} data-edit="logo" />}
         <div className="idhtext">
-          <div className="idschool">{data.schoolName}</div>
-          {data.address.trim() && <div className="idaddr">{data.address.trim()}</div>}
+          <div className="idschool" data-edit="school">{data.schoolName}</div>
+          {data.address.trim() && <div className="idaddr" data-edit="address">{data.address.trim()}</div>}
         </div>
       </div>
 
-      <div className="idtypebar">{title}</div>
+      <div className="idtypebar" data-edit="typebar">{title}</div>
 
-      <div className="idphoto">
+      <div className="idphoto" data-edit="photo">
         {data.photo ? (
           <img src={data.photo} alt={data.name} />
         ) : (
@@ -175,9 +182,9 @@ function IdCard({ data }: { data: IdData }) {
         )}
       </div>
 
-      <div className="idname">{data.name || "Full Name"}</div>
+      <div className="idname" data-edit="name">{data.name || "Full Name"}</div>
 
-      <div className="idrows">
+      <div className="idrows" data-edit="rows">
         {rows.map((r, i) => (
           <div className="idrow" key={i}>
             <span className="idlabel">{r.label}</span>
@@ -188,8 +195,8 @@ function IdCard({ data }: { data: IdData }) {
       </div>
 
       <div className="idfoot">
-        <div className="idvalid">{data.validTill.trim() ? `Valid till ${data.validTill.trim()}` : " "}</div>
-        <div className="idsign">
+        <div className="idvalid" data-edit="valid">{data.validTill.trim() ? `Valid till ${data.validTill.trim()}` : " "}</div>
+        <div className="idsign" data-edit="sign">
           {data.signImg && <img className="idsignimg" src={data.signImg} alt="" />}
           <div className="idsignline" />
           <div className="idsignrole">{data.signName.trim() || "Principal"}</div>
@@ -197,7 +204,7 @@ function IdCard({ data }: { data: IdData }) {
       </div>
 
       {b.seal && (
-        <div className="idseal">
+        <div className="idseal" data-edit="seal">
           <img src={b.seal} alt="" />
         </div>
       )}
@@ -346,6 +353,108 @@ export default function IdCardMaker({
       cardBranding, fieldOrder, visibility,
     ],
   );
+
+  /* --------------------- Canva-style canvas editing -------------------- */
+
+  const elements = useMemo<EditableDef[]>(() => {
+    const darkHeader = design === 1 || design === 4 || design === 5;
+    const logoKey = darkHeader ? "whiteLogo" : "logo";
+    return [
+      { id: "canvas", label: "ID card", kind: "canvas", locked: true },
+      {
+        id: "logo",
+        label: "Logo",
+        kind: "image",
+        image: { set: (url) => setBrandOverrides((p) => ({ ...p, [logoKey]: { ...(p[logoKey] ?? {}), url } })) },
+      },
+      {
+        id: "school",
+        label: "School name",
+        kind: "text",
+        text: {
+          value: effectiveSchoolName,
+          set: (v) => {
+            setIdentityTouched(true);
+            setSchoolName(v);
+            setAddress(effectiveAddress);
+          },
+        },
+      },
+      {
+        id: "address",
+        label: "Address",
+        kind: "text",
+        text: {
+          value: effectiveAddress,
+          set: (v) => {
+            setIdentityTouched(true);
+            setSchoolName(effectiveSchoolName);
+            setAddress(v);
+          },
+        },
+      },
+      { id: "typebar", label: "Card title", kind: "text", text: { value: cardTitle, set: setCardTitle } },
+      { id: "photo", label: "Photo", kind: "image", image: { set: (url) => setPhoto(url) } },
+      { id: "name", label: "Name", kind: "text", text: { value: name, set: setName } },
+      { id: "rows", label: "Details", kind: "block" },
+      { id: "valid", label: "Valid till", kind: "text" },
+      { id: "sign", label: "Signature", kind: "block" },
+      {
+        id: "seal",
+        label: "Seal",
+        kind: "image",
+        image: { set: (url) => setBrandOverrides((p) => ({ ...p, seal: { ...(p.seal ?? {}), url } })) },
+      },
+    ];
+  }, [design, effectiveSchoolName, effectiveAddress, cardTitle, name]);
+
+  const editor = useEditor(String(design), elements);
+
+  const onThemeColor = useCallback(
+    (key: ThemeColorKey, v: string) => setThemeParams((p) => ({ ...p, [key]: v })),
+    [],
+  );
+
+  /* --------------------------- Save / projects ------------------------- */
+
+  const project = useMakerProject("idcard", {
+    deriveName: () => (name.trim() ? `${name.trim()} — ID card` : "Untitled ID card"),
+    getSnapshot: () => ({
+      design, cardType, cardTitle, schoolName, address, identityTouched,
+      name, role, idNo, dob, blood, contact, guardian, address2, validTill,
+      photo, signName, signImg, themeParams, brandOverrides, editor: editor.serialize(),
+    }),
+    applySnapshot: (s: any) => {
+      setDesign(s.design ?? 1);
+      setCardType(s.cardType ?? "student");
+      setCardTitle(s.cardTitle ?? "");
+      setSchoolName(s.schoolName ?? "");
+      setAddress(s.address ?? "");
+      setIdentityTouched(!!s.identityTouched);
+      setName(s.name ?? "");
+      setRole(s.role ?? "");
+      setIdNo(s.idNo ?? "");
+      setDob(s.dob ?? "");
+      setBlood(s.blood ?? "");
+      setContact(s.contact ?? "");
+      setGuardian(s.guardian ?? "");
+      setAddress2(s.address2 ?? "");
+      setValidTill(s.validTill ?? "2026-27");
+      setPhoto(s.photo ?? null);
+      setSignName(s.signName ?? "Principal");
+      setSignImg(s.signImg ?? null);
+      setThemeParams(s.themeParams ?? {});
+      setBrandOverrides(s.brandOverrides ?? {});
+      editor.hydrate(s.editor ?? {});
+    },
+    captureThumbnail: async () => {
+      try {
+        return await makeThumbnail(await capturePng(bg));
+      } catch {
+        return undefined;
+      }
+    },
+  });
 
   const onPhoto = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -524,8 +633,19 @@ export default function IdCardMaker({
   const inputCls = makerInputCls;
 
   return (
-    <MakerShell
-      controls={
+    <EditorShell
+      title="ID Card Maker"
+      editor={editor}
+      project={project}
+      onDownload={onDownload}
+      busy={busy}
+      downloadLabel="Download PNG"
+      panels={[
+        {
+          id: "design",
+          label: "Design",
+          icon: LayoutTemplate,
+          content: (
         <>
           {/* Type & design */}
           <MakerSection title="Card type & design">
@@ -537,8 +657,8 @@ export default function IdCardMaker({
                     key={t}
                     type="button"
                     onClick={() => setCardType(t)}
-                    className={`rounded-lg border px-3 py-2 text-sm font-medium capitalize transition ${
-                      cardType === t ? "border-brand bg-brand/5 ring-2 ring-brand/20" : "border-black/15 hover:bg-black/5"
+                    className={`rounded-xl border px-3 py-2 text-[13px] font-semibold capitalize transition-all ${
+                      cardType === t ? "border-brand bg-brand/[0.05] ring-1 ring-brand/25" : "border-black/10 bg-white hover:border-brand/30 hover:shadow-sm"
                     }`}
                   >
                     {t}
@@ -574,10 +694,15 @@ export default function IdCardMaker({
             onChange={setThemeParams}
             orgBrand={branding.primaryColor}
           />
-
-          {/* Logo & seal */}
-          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} />
-
+        </>
+          ),
+        },
+        {
+          id: "content",
+          label: "Details",
+          icon: FileText,
+          content: (
+        <>
           {/* Card fields (show/hide + order) */}
           <MakerSection title="Card fields" hint="Choose which rows appear on the card and their order.">
             <div className="mt-3 space-y-1">
@@ -720,6 +845,18 @@ export default function IdCardMaker({
             </div>
           </MakerSection>
 
+        </>
+          ),
+        },
+        {
+          id: "brand",
+          label: "Brand",
+          icon: Stamp,
+          content: (
+        <>
+          {/* Logo & seal */}
+          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} />
+
           {/* Signature */}
           <MakerSection title="Signatory">
             <div className="mt-4">
@@ -745,6 +882,15 @@ export default function IdCardMaker({
             </div>
           </MakerSection>
 
+        </>
+          ),
+        },
+        {
+          id: "bulk",
+          label: "Bulk",
+          icon: FileSpreadsheet,
+          content: (
+        <>
           {/* Bulk */}
           <MakerSection
             title="Bulk from Excel"
@@ -805,18 +951,25 @@ export default function IdCardMaker({
             )}
           </MakerSection>
 
-          {/* Single download */}
-          <MakerPrimaryButton onClick={onDownload} disabled={busy}>
-            {busy ? "Generating…" : "Download ID card (PNG)"}
-          </MakerPrimaryButton>
         </>
-      }
-      preview={
-        <MakerCanvas ref={cardRef} width={W} height={H} css={css} themeVars={sizeVars}>
-          <IdCard data={data} />
-        </MakerCanvas>
-      }
-    />
+          ),
+        },
+      ]}
+    >
+      <EditorCanvas
+        ref={cardRef}
+        width={W}
+        height={H}
+        css={css}
+        themeVars={sizeVars}
+        editor={editor}
+        theme={theme}
+        bgDefault={CARD_BG[design]}
+        onThemeColor={onThemeColor}
+      >
+        <IdCard data={data} />
+      </EditorCanvas>
+    </EditorShell>
   );
 }
 

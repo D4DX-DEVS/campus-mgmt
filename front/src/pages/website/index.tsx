@@ -1,9 +1,24 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Layers } from 'lucide-react';
+import {
+  Layers,
+  FileText,
+  Settings,
+  Menu as MenuIcon,
+  Files,
+  Image as ImageIcon,
+  LayoutList,
+  Building2,
+  Sparkles,
+  CalendarDays,
+  Images,
+  Quote,
+  Inbox,
+  type LucideIcon,
+} from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { PreviewWebsiteButton } from './shared';
 import { ContentTab } from './ContentTab';
@@ -22,25 +37,27 @@ import {
   testimonialsConfig,
 } from './sectionConfigs';
 
-const WEBSITE_SECTIONS: Record<string, { title: string; desc: string }> = {
-  content: { title: 'Content', desc: 'Identity, hero, about, vision/mission and contact details.' },
-  theme: { title: 'Settings', desc: 'Colours, logo, favicon and public-site visibility.' },
-  menu: { title: 'Menu', desc: 'Navigation links shown in the website header.' },
-  pages: { title: 'Pages', desc: 'Every page of your website (Home, About, Facilities, Programs, Gallery, Contact + your own). Open the Home page to manage its menu, section layout & design; open any other page to add sections, forms or custom HTML.' },
-  banners: { title: 'Banners', desc: 'Hero slideshow images on the homepage.' },
-  layout: { title: 'Layout', desc: 'Drag to reorder homepage sections, toggle visibility, and pick each section’s design.' },
-  facilities: { title: 'Facilities', desc: 'Campus facilities shown on the website.' },
-  features: { title: 'Features', desc: 'Why-choose-us highlights.' },
-  programs: { title: 'Programs & Events', desc: 'Programs and events listed on the website.' },
-  gallery: { title: 'Gallery', desc: 'Photo gallery images.' },
-  testimonials: { title: 'Testimonials', desc: 'Reviews and quotes from your community.' },
-  messages: { title: 'Messages', desc: 'Contact form submissions (leads).' },
+const WEBSITE_SECTIONS: Record<string, { title: string; desc: string; icon: LucideIcon; group: 'Setup' | 'Content' | 'Engage' }> = {
+  pages: { title: 'Pages', desc: 'Every page of your website (Home, About, Facilities, Programs, Gallery, Contact + your own). Open the Home page to manage its menu, section layout & design; open any other page to add sections, forms or custom HTML.', icon: Files, group: 'Setup' },
+  theme: { title: 'Settings', desc: 'Colours, logo, favicon and public-site visibility.', icon: Settings, group: 'Setup' },
+  content: { title: 'Content', desc: 'Identity, hero, about, vision/mission and contact details.', icon: FileText, group: 'Content' },
+  menu: { title: 'Menu', desc: 'Navigation links shown in the website header.', icon: MenuIcon, group: 'Setup' },
+  banners: { title: 'Banners', desc: 'Hero slideshow images on the homepage.', icon: ImageIcon, group: 'Content' },
+  layout: { title: 'Layout', desc: 'Drag to reorder homepage sections, toggle visibility, and pick each section’s design.', icon: LayoutList, group: 'Setup' },
+  facilities: { title: 'Facilities', desc: 'Campus facilities shown on the website.', icon: Building2, group: 'Content' },
+  features: { title: 'Features', desc: 'Why-choose-us highlights.', icon: Sparkles, group: 'Content' },
+  programs: { title: 'Programs', desc: 'Programs and events listed on the website.', icon: CalendarDays, group: 'Content' },
+  gallery: { title: 'Gallery', desc: 'Photo gallery images.', icon: Images, group: 'Content' },
+  testimonials: { title: 'Testimonials', desc: 'Reviews and quotes from your community.', icon: Quote, group: 'Engage' },
+  messages: { title: 'Messages', desc: 'Contact form submissions (leads).', icon: Inbox, group: 'Engage' },
 };
 
-// Website Setup is just two simple tabs: Pages (everything about page content &
-// layout) and Settings (theme/branding). Menu & section layout are managed from
-// inside the Home page, so they aren't separate tabs.
-const SETUP_SECTIONS = ['pages', 'theme'];
+// Order shown in the section navigator. Menu & homepage layout are managed
+// from inside the Home page too, but stay reachable here in one click.
+const NAV_ORDER = [
+  'pages', 'theme', 'content', 'banners', 'layout', 'menu',
+  'facilities', 'features', 'programs', 'gallery', 'testimonials', 'messages',
+];
 
 const Website = () => {
   const { toast } = useToast();
@@ -92,21 +109,32 @@ const Website = () => {
           <PreviewWebsiteButton />
         </PageHeader>
 
-        {/* Setup sections show inline tabs; Content/Engage panels render directly */}
-        {SETUP_SECTIONS.includes(section) && (
-          <div className="flex flex-col gap-1.5 rounded-xl border bg-card p-3">
-            <span className="px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Setup Settings
-            </span>
-            <TabsList className="h-auto flex-wrap justify-start gap-1 bg-muted/60 p-1">
-              {SETUP_SECTIONS.map((key) => (
-                <TabsTrigger key={key} value={key} className="px-3 py-1.5 text-xs">
-                  {WEBSITE_SECTIONS[key].title}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
-        )}
+        {/* Section navigator — every website page one click away */}
+        <nav
+          aria-label="Website sections"
+          className="flex gap-1.5 overflow-x-auto rounded-xl border bg-card p-1.5 [scrollbar-width:thin]"
+        >
+          {NAV_ORDER.map((key) => {
+            const s = WEBSITE_SECTIONS[key];
+            const Icon = s.icon;
+            const active = key === section;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => navigate(`/website/${key}`)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {s.title}
+              </button>
+            );
+          })}
+        </nav>
 
         {Object.keys(WEBSITE_SECTIONS).map((key) => (
           <TabsContent key={key} value={key} className="space-y-6">

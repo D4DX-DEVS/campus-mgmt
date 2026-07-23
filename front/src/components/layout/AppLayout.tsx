@@ -117,6 +117,8 @@ import { Button } from '@/components/ui/button';
 
 interface AppLayoutProps {
   children: ReactNode;
+  /** Skip the padded container — full-width workspaces (Design Studio). */
+  fullBleed?: boolean;
 }
 
 type MenuItem = {
@@ -334,7 +336,7 @@ const parentItems: MenuItem[] = [
 
 // ─── COMPONENT ──────────────────────────────────────────────────────
 
-export const AppLayout = ({ children }: AppLayoutProps) => {
+export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout, organizations, switchOrg } = useAuth();
@@ -804,9 +806,13 @@ export const AppLayout = ({ children }: AppLayoutProps) => {
           </DropdownMenu>
         </header>
 
-        <div className="container mx-auto px-6 lg:px-8 py-6 max-w-7xl">
-          {children}
-        </div>
+        {fullBleed ? (
+          children
+        ) : (
+          <div className="container mx-auto px-6 lg:px-8 py-6 max-w-7xl">
+            {children}
+          </div>
+        )}
       </main>
       <CopilotButton />
       <ConfirmationComponent />

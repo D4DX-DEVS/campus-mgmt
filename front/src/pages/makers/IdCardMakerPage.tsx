@@ -4,11 +4,9 @@ import IdCardMaker from '@/components/makers/IdCardMaker';
 
 export default function IdCardMakerPage() {
   return (
-    <AppLayout>
+    <AppLayout fullBleed>
       <MakerThemeSync />
-      <div className="font-inter">
-        <IdCardMaker />
-      </div>
+      <IdCardMaker />
     </AppLayout>
   );
 }

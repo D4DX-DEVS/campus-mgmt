@@ -16,8 +16,15 @@ import {
   type MakerThemeParams,
   type ResolvedMakerTheme,
 } from "@/lib/makerTheme";
-import { MakerShell, MakerSection, MakerPrimaryButton, makerInputCls } from "./shared/MakerShell";
-import { MakerCanvas, useMakerExport } from "./shared/MakerCanvas";
+import { FileSpreadsheet, FileText, LayoutTemplate, Stamp } from "lucide-react";
+import { MakerSection, makerInputCls } from "./shared/MakerShell";
+import { useMakerExport } from "./shared/MakerCanvas";
+import { EditorShell } from "./editor/EditorShell";
+import { EditorCanvas } from "./editor/EditorCanvas";
+import { useEditor } from "./editor/useEditor";
+import { useMakerProject } from "./editor/useMakerProject";
+import { makeThumbnail } from "./editor/thumbnail";
+import type { EditableDef, ThemeColorKey } from "./editor/editorTypes";
 import { DesignPicker } from "./shared/DesignPicker";
 import { ThemeControls } from "./shared/ThemeControls";
 import { BrandAssetPanel, type BrandOverrides } from "./shared/BrandAssetPanel";
@@ -184,14 +191,14 @@ function ReportCard({ data }: { data: ReportData }) {
   const logo = data.design === 1 ? b.whiteLogo || b.logo : b.logo || b.whiteLogo;
 
   return (
-    <div className={`zreport zr${data.design}`}>
+    <div className={`zreport zr${data.design}`} data-edit="canvas">
       <div className="frame1" />
       <div className="frame2" />
 
       <div className="head">
-        {logo && <img src={logo} alt={b.school} />}
-        <div className="rtitle">PROGRESS REPORT CARD</div>
-        <div className="rsub">
+        {logo && <img src={logo} alt={b.school} data-edit="logo" />}
+        <div className="rtitle" data-edit="title">PROGRESS REPORT CARD</div>
+        <div className="rsub" data-edit="subtitle">
           <ExamLabel exam={data.exam} />
           {data.year ? ` · ${data.year}` : ""}
         </div>
@@ -199,8 +206,8 @@ function ReportCard({ data }: { data: ReportData }) {
 
       <div className="body">
         {/* Student strip */}
-        <div className="student">
-          <div className="photo">
+        <div className="student" data-edit="student">
+          <div className="photo" data-edit="photo">
             {data.photo ? (
               <img src={data.photo} alt={data.studentName || "Student"} />
             ) : (
@@ -226,7 +233,7 @@ function ReportCard({ data }: { data: ReportData }) {
         </div>
 
         {/* Marks table → grades only */}
-        <table className="rtable">
+        <table className="rtable" data-edit="table">
           <thead>
             <tr>
               <th className="cno">#</th>
@@ -261,7 +268,7 @@ function ReportCard({ data }: { data: ReportData }) {
         </table>
 
         {overall ? (
-          <div className="overall">
+          <div className="overall" data-edit="overall">
             <span className="olbl">Overall Grade</span>
             <span className={`obadge t${overall.tier}`}>{overall.grade}</span>
             <span className="orem">{overall.remark}</span>
@@ -270,7 +277,7 @@ function ReportCard({ data }: { data: ReportData }) {
 
         {/* Signatures */}
         <div className="signs">
-          <div className="sign">
+          <div className="sign" data-edit="sig1">
             <div className="sline">
               {data.teacherSig ? (
                 <img src={data.teacherSig} alt="Signature" className="simg" />
@@ -281,7 +288,7 @@ function ReportCard({ data }: { data: ReportData }) {
             <div className="srule" />
             <div className="slabel">Class Teacher</div>
           </div>
-          <div className="sign">
+          <div className="sign" data-edit="sig2">
             <div className="sline">
               {data.principalSig ? (
                 <img src={data.principalSig} alt="Signature" className="simg" />
@@ -295,7 +302,7 @@ function ReportCard({ data }: { data: ReportData }) {
         </div>
       </div>
 
-      <div className="foot">
+      <div className="foot" data-edit="foot">
         <span>{data.date ? `Date: ${data.date}` : ""}</span>
         <span className="dom">{b.website}</span>
       </div>
@@ -763,9 +770,87 @@ export default function ProgressReportMaker() {
 
   const inputCls = makerInputCls;
 
+  /* --------------------- Canva-style canvas editing -------------------- */
+
+  const elements = useMemo<EditableDef[]>(() => {
+    const logoKey = design === 1 ? "whiteLogo" : "logo";
+    return [
+      { id: "canvas", label: "Report card", kind: "canvas", locked: true },
+      {
+        id: "logo",
+        label: "Logo",
+        kind: "image",
+        image: { set: (url) => setBrandOverrides((p) => ({ ...p, [logoKey]: { ...(p[logoKey] ?? {}), url } })) },
+      },
+      { id: "title", label: "Title", kind: "text" },
+      { id: "subtitle", label: "Exam & year", kind: "text" },
+      { id: "student", label: "Student strip", kind: "block" },
+      { id: "photo", label: "Photo", kind: "image", image: { set: (url) => setPhoto(url) } },
+      { id: "table", label: "Grades table", kind: "block" },
+      { id: "overall", label: "Overall grade", kind: "block" },
+      { id: "sig1", label: "Teacher signature", kind: "block" },
+      { id: "sig2", label: "Principal signature", kind: "block" },
+      { id: "foot", label: "Footer", kind: "text" },
+    ];
+  }, [design]);
+
+  const editor = useEditor(String(design), elements);
+
+  const onThemeColor = useCallback(
+    (key: ThemeColorKey, v: string) => setThemeParams((p) => ({ ...p, [key]: v })),
+    [],
+  );
+
+  /* --------------------------- Save / projects ------------------------- */
+
+  const project = useMakerProject("progress", {
+    deriveName: () => (studentName.trim() ? `${studentName.trim()} — report` : "Untitled report"),
+    getSnapshot: () => ({
+      design, exam, year, studentName, klass, roll, photo, subjects,
+      teacher, teacherSig, principal, principalSig, date,
+      themeParams, brandOverrides, editor: editor.serialize(),
+    }),
+    applySnapshot: (s: any) => {
+      setDesign(s.design ?? 1);
+      setExam(s.exam ?? "term1");
+      setYear(s.year ?? "2025-26");
+      setStudentName(s.studentName ?? "");
+      setKlass(s.klass ?? "");
+      setRoll(s.roll ?? "");
+      setPhoto(s.photo ?? null);
+      if (Array.isArray(s.subjects)) setSubjects(s.subjects);
+      setTeacher(s.teacher ?? "");
+      setTeacherSig(s.teacherSig ?? null);
+      setPrincipal(s.principal ?? "");
+      setPrincipalSig(s.principalSig ?? null);
+      setDate(s.date ?? "");
+      setThemeParams(s.themeParams ?? {});
+      setBrandOverrides(s.brandOverrides ?? {});
+      editor.hydrate(s.editor ?? {});
+    },
+    captureThumbnail: async () => {
+      try {
+        return await makeThumbnail(await capturePng(bg));
+      } catch {
+        return undefined;
+      }
+    },
+  });
+
   return (
-    <MakerShell
-      controls={
+    <EditorShell
+      title="Progress Report"
+      editor={editor}
+      project={project}
+      onDownload={onDownload}
+      busy={busy}
+      downloadLabel="Download PNG"
+      panels={[
+        {
+          id: "design",
+          label: "Design",
+          icon: LayoutTemplate,
+          content: (
         <>
           {/* Exam + design */}
           <MakerSection title="Exam & design">
@@ -800,10 +885,15 @@ export default function ProgressReportMaker() {
             onChange={setThemeParams}
             orgBrand={branding.primaryColor}
           />
-
-          {/* Logo */}
-          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} kinds={["logo", "whiteLogo"]} />
-
+        </>
+          ),
+        },
+        {
+          id: "content",
+          label: "Student",
+          icon: FileText,
+          content: (
+        <>
           {/* Student */}
           <MakerSection title="Student">
             <div className="mt-4 space-y-4">
@@ -903,6 +993,18 @@ export default function ProgressReportMaker() {
             </button>
           </MakerSection>
 
+        </>
+          ),
+        },
+        {
+          id: "brand",
+          label: "Brand",
+          icon: Stamp,
+          content: (
+        <>
+          {/* Logo */}
+          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} kinds={["logo", "whiteLogo"]} />
+
           {/* Signatures */}
           <MakerSection title="Signatures" hint="Class teacher and principal signatures appear at the foot of the card.">
             <div className="mt-4 rounded-xl border border-black/10 p-4">
@@ -966,6 +1068,15 @@ export default function ProgressReportMaker() {
             </label>
           </MakerSection>
 
+        </>
+          ),
+        },
+        {
+          id: "bulk",
+          label: "Bulk",
+          icon: FileSpreadsheet,
+          content: (
+        <>
           {/* Bulk Excel */}
           <MakerSection
             title="Bulk from Excel"
@@ -1033,17 +1144,24 @@ export default function ProgressReportMaker() {
             )}
           </MakerSection>
 
-          {/* Single download */}
-          <MakerPrimaryButton onClick={onDownload} disabled={busy}>
-            {busy ? "Generating…" : "Download report (PNG)"}
-          </MakerPrimaryButton>
         </>
-      }
-      preview={
-        <MakerCanvas ref={reportRef} width={W} height={H} css={css} themeVars={sizeVars}>
-          <ReportCard data={data} />
-        </MakerCanvas>
-      }
-    />
+          ),
+        },
+      ]}
+    >
+      <EditorCanvas
+        ref={reportRef}
+        width={W}
+        height={H}
+        css={css}
+        themeVars={sizeVars}
+        editor={editor}
+        theme={theme}
+        bgDefault={REPORT_BG[design]}
+        onThemeColor={onThemeColor}
+      >
+        <ReportCard data={data} />
+      </EditorCanvas>
+    </EditorShell>
   );
 }

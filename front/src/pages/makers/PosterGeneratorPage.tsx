@@ -4,11 +4,9 @@ import PosterGenerator from '@/components/makers/PosterGenerator';
 
 export default function PosterGeneratorPage() {
   return (
-    <AppLayout>
+    <AppLayout fullBleed>
       <MakerThemeSync />
-      <div className="font-inter">
-        <PosterGenerator />
-      </div>
+      <PosterGenerator />
     </AppLayout>
   );
 }

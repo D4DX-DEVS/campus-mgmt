@@ -38,7 +38,7 @@ function ColorInput({
           type="color"
           value={value || fallback}
           onChange={(e) => onChange(e.target.value)}
-          className="h-8 w-10 cursor-pointer rounded border border-black/15 bg-white p-0.5"
+          className="h-9 w-9 shrink-0 cursor-pointer rounded-lg border border-black/10 bg-white p-0.5 shadow-[0_1px_2px_rgba(16,24,40,0.05)]"
         />
         <input
           type="text"

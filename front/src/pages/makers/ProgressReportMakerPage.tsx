@@ -4,11 +4,9 @@ import ProgressReportMaker from '@/components/makers/ProgressReportMaker';
 
 export default function ProgressReportMakerPage() {
   return (
-    <AppLayout>
+    <AppLayout fullBleed>
       <MakerThemeSync />
-      <div className="font-inter">
-        <ProgressReportMaker />
-      </div>
+      <ProgressReportMaker />
     </AppLayout>
   );
 }

@@ -13,8 +13,15 @@ import {
   type MakerThemeParams,
   type ResolvedMakerTheme,
 } from "@/lib/makerTheme";
-import { MakerShell, MakerSection, MakerPrimaryButton, makerInputCls } from "./shared/MakerShell";
-import { MakerCanvas, useMakerExport } from "./shared/MakerCanvas";
+import { FileText, LayoutTemplate, Stamp } from "lucide-react";
+import { MakerSection, makerInputCls } from "./shared/MakerShell";
+import { useMakerExport } from "./shared/MakerCanvas";
+import { EditorShell } from "./editor/EditorShell";
+import { EditorCanvas } from "./editor/EditorCanvas";
+import { useEditor } from "./editor/useEditor";
+import { useMakerProject } from "./editor/useMakerProject";
+import { makeThumbnail } from "./editor/thumbnail";
+import type { EditableDef, ThemeColorKey } from "./editor/editorTypes";
 import { DesignPicker } from "./shared/DesignPicker";
 import { ThemeControls } from "./shared/ThemeControls";
 import { BrandAssetPanel, type BrandOverrides } from "./shared/BrandAssetPanel";
@@ -166,7 +173,7 @@ function LetterDoc({ data }: { data: LetterData }) {
   let body: React.ReactNode = null;
   if (data.docType === "custom") {
     body = (
-      <div className="ldbody">
+      <div className="ldbody" data-edit="body">
         {data.customBody.trim()
           ? data.customBody.split(/\n{2,}/).map((para, i) => <p key={i}>{para}</p>)
           : <p className="ldph">Type the letter content on the left…</p>}
@@ -174,7 +181,7 @@ function LetterDoc({ data }: { data: LetterData }) {
     );
   } else if (data.docType === "tc") {
     body = (
-      <div className="ldtc">
+      <div className="ldtc" data-edit="body">
         <table className="ldtctable">
           <tbody>
             {tcFields(data).map((f) => (
@@ -194,27 +201,27 @@ function LetterDoc({ data }: { data: LetterData }) {
     );
   } else if (data.docType === "bonafide") {
     body = (
-      <div className="ldbody">
+      <div className="ldbody" data-edit="body">
         <p>{bonafideBody(data)}</p>
       </div>
     );
   } else {
     body = (
-      <div className="ldbody">
+      <div className="ldbody" data-edit="body">
         <p>{conductBody(data)}</p>
       </div>
     );
   }
 
   return (
-    <div className={`zletter zl${d}`}>
+    <div className={`zletter zl${d}`} data-edit="canvas">
       <div className="frameA" />
 
       {/* Letterhead */}
       <div className="ldhead">
-        {b.logo && <img className="ldlogo" src={b.logo} alt={data.schoolName} />}
-        <div className="ldschool">{data.schoolName}</div>
-        <div className="ldcontact">
+        {b.logo && <img className="ldlogo" src={b.logo} alt={data.schoolName} data-edit="logo" />}
+        <div className="ldschool" data-edit="school">{data.schoolName}</div>
+        <div className="ldcontact" data-edit="contact">
           {[data.address.trim(), data.phone.trim() ? `Ph: ${data.phone.trim()}` : "", data.email.trim()]
             .filter(Boolean)
             .join("  •  ")}
@@ -223,22 +230,22 @@ function LetterDoc({ data }: { data: LetterData }) {
       <div className="ldrule" />
 
       {/* Ref + date */}
-      <div className="ldmeta">
+      <div className="ldmeta" data-edit="meta">
         <span>{data.refNo.trim() ? `Ref: ${data.refNo.trim()}` : " "}</span>
         <span>{data.date.trim() ? `Date: ${data.date.trim()}` : " "}</span>
       </div>
 
-      {title && <div className="ldtitle">{title}</div>}
+      {title && <div className="ldtitle" data-edit="title">{title}</div>}
 
       {body}
 
       {/* Signature */}
       <div className="ldsignwrap">
-        <div className="ldplace">
+        <div className="ldplace" data-edit="place">
           {data.place.trim() && <div>Place: {data.place.trim()}</div>}
           {data.date.trim() && <div>Date: {data.date.trim()}</div>}
         </div>
-        <div className="ldsign">
+        <div className="ldsign" data-edit="sign">
           {data.signImg && <img className="ldsignimg" src={data.signImg} alt="" />}
           <div className="ldsignline" />
           <div className="ldsignname">{data.signName.trim() || "Principal"}</div>
@@ -247,7 +254,7 @@ function LetterDoc({ data }: { data: LetterData }) {
       </div>
 
       {b.seal && (
-        <div className="ldseal">
+        <div className="ldseal" data-edit="seal">
           <img src={b.seal} alt="" />
         </div>
       )}
@@ -363,7 +370,7 @@ export default function LetterGenerator({
     return v;
   }, [themeVars, branding, brandOverrides]);
 
-  const { downloadPng, busy } = useMakerExport(docRef, { pixelRatio: 3 });
+  const { capturePng, downloadPng, busy } = useMakerExport(docRef, { pixelRatio: 3 });
 
   const data: LetterData = useMemo(
     () => ({
@@ -426,9 +433,144 @@ export default function LetterGenerator({
   const isTc = docType === "tc";
   const isCustom = docType === "custom";
 
+  /* --------------------- Canva-style canvas editing -------------------- */
+
+  const elements = useMemo<EditableDef[]>(
+    () => [
+      { id: "canvas", label: "Letter", kind: "canvas", locked: true },
+      {
+        id: "logo",
+        label: "Logo",
+        kind: "image",
+        image: { set: (url) => setBrandOverrides((p) => ({ ...p, logo: { ...(p.logo ?? {}), url } })) },
+      },
+      {
+        id: "school",
+        label: "School name",
+        kind: "text",
+        text: {
+          value: effectiveSchoolName,
+          set: (v) => {
+            setIdentityTouched(true);
+            setSchoolName(v);
+            setAddress(effectiveAddress);
+            setPhone(effectivePhone);
+            setEmail(effectiveEmail);
+          },
+        },
+      },
+      { id: "contact", label: "Contact line", kind: "text" },
+      { id: "meta", label: "Ref & date", kind: "text" },
+      {
+        id: "title",
+        label: "Title",
+        kind: "text",
+        text: isCustom ? { value: customTitle, set: setCustomTitle } : undefined,
+      },
+      {
+        id: "body",
+        label: "Body",
+        kind: "text",
+        text: isCustom ? { value: customBody, set: setCustomBody, multiline: true } : undefined,
+      },
+      { id: "place", label: "Place & date", kind: "text" },
+      { id: "sign", label: "Signature", kind: "block" },
+      {
+        id: "seal",
+        label: "Seal",
+        kind: "image",
+        image: { set: (url) => setBrandOverrides((p) => ({ ...p, seal: { ...(p.seal ?? {}), url } })) },
+      },
+    ],
+    [
+      isCustom, customTitle, customBody, effectiveSchoolName, effectiveAddress,
+      effectivePhone, effectiveEmail,
+    ],
+  );
+
+  const editor = useEditor(`${design}-${docType}`, elements);
+
+  const onThemeColor = useCallback(
+    (key: ThemeColorKey, v: string) => setThemeParams((p) => ({ ...p, [key]: v })),
+    [],
+  );
+
+  /* --------------------------- Save / projects ------------------------- */
+
+  const project = useMakerProject("letter", {
+    deriveName: () => {
+      const t = DOC_TYPES.find((x) => x.id === docType)?.name ?? "document";
+      return name.trim() ? `${name.trim()} — ${t}` : `Untitled ${t.toLowerCase()}`;
+    },
+    getSnapshot: () => ({
+      design, docType, schoolName, address, phone, email, identityTouched,
+      refNo, date, place, name, gender, guardian, motherName, klass, admissionNo,
+      dob, academicYear, nationality, religion, dateOfAdmission, dateOfLeaving,
+      classStudying, reason, conduct, purpose, qualified, feesDue,
+      customTitle, customBody, signName, signRole, signImg,
+      themeParams, brandOverrides, editor: editor.serialize(),
+    }),
+    applySnapshot: (s: any) => {
+      setDesign(s.design ?? 1);
+      setDocType(s.docType ?? "bonafide");
+      setSchoolName(s.schoolName ?? "");
+      setAddress(s.address ?? "");
+      setPhone(s.phone ?? "");
+      setEmail(s.email ?? "");
+      setIdentityTouched(!!s.identityTouched);
+      setRefNo(s.refNo ?? "");
+      setDate(s.date ?? "");
+      setPlace(s.place ?? "");
+      setName(s.name ?? "");
+      setGender(s.gender ?? "male");
+      setGuardian(s.guardian ?? "");
+      setMotherName(s.motherName ?? "");
+      setKlass(s.klass ?? "");
+      setAdmissionNo(s.admissionNo ?? "");
+      setDob(s.dob ?? "");
+      setAcademicYear(s.academicYear ?? "2025-26");
+      setNationality(s.nationality ?? "Indian");
+      setReligion(s.religion ?? "");
+      setDateOfAdmission(s.dateOfAdmission ?? "");
+      setDateOfLeaving(s.dateOfLeaving ?? "");
+      setClassStudying(s.classStudying ?? "");
+      setReason(s.reason ?? "");
+      setConduct(s.conduct ?? "Good");
+      setPurpose(s.purpose ?? "");
+      setQualified(s.qualified ?? "Yes");
+      setFeesDue(s.feesDue ?? "Nil");
+      setCustomTitle(s.customTitle ?? "");
+      setCustomBody(s.customBody ?? "");
+      setSignName(s.signName ?? "");
+      setSignRole(s.signRole ?? "Principal");
+      setSignImg(s.signImg ?? null);
+      setThemeParams(s.themeParams ?? {});
+      setBrandOverrides(s.brandOverrides ?? {});
+      editor.hydrate(s.editor ?? {});
+    },
+    captureThumbnail: async () => {
+      try {
+        return await makeThumbnail(await capturePng(bg));
+      } catch {
+        return undefined;
+      }
+    },
+  });
+
   return (
-    <MakerShell
-      controls={
+    <EditorShell
+      title="Letter / TC"
+      editor={editor}
+      project={project}
+      onDownload={onDownload}
+      busy={busy}
+      downloadLabel="Download PNG"
+      panels={[
+        {
+          id: "design",
+          label: "Design",
+          icon: LayoutTemplate,
+          content: (
         <>
           {/* Document type & design */}
           <MakerSection title="Document & design">
@@ -440,8 +582,8 @@ export default function LetterGenerator({
                     key={t.id}
                     type="button"
                     onClick={() => setDocType(t.id)}
-                    className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
-                      docType === t.id ? "border-brand bg-brand/5 ring-2 ring-brand/20" : "border-black/15 hover:bg-black/5"
+                    className={`rounded-xl border px-3 py-2 text-[13px] font-semibold transition-all ${
+                      docType === t.id ? "border-brand bg-brand/[0.05] ring-1 ring-brand/25" : "border-black/10 bg-white hover:border-brand/30 hover:shadow-sm"
                     }`}
                   >
                     {t.name}
@@ -463,10 +605,15 @@ export default function LetterGenerator({
             onChange={setThemeParams}
             orgBrand={branding.primaryColor}
           />
-
-          {/* Logo & seal */}
-          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} kinds={["logo", "seal"]} />
-
+        </>
+          ),
+        },
+        {
+          id: "content",
+          label: "Content",
+          icon: FileText,
+          content: (
+        <>
           {/* Letterhead details */}
           <MakerSection title="Letterhead">
             <label className="mt-4 block">
@@ -669,6 +816,18 @@ export default function LetterGenerator({
           )}
 
           {/* Signatory */}
+        </>
+          ),
+        },
+        {
+          id: "brand",
+          label: "Brand",
+          icon: Stamp,
+          content: (
+        <>
+          {/* Logo & seal */}
+          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} kinds={["logo", "seal"]} />
+
           <MakerSection title="Signatory & place">
             <div className="mt-4">
               <SignatoryPicker onPick={fillFromSignatory} />
@@ -703,18 +862,25 @@ export default function LetterGenerator({
             </div>
           </MakerSection>
 
-          {/* Download */}
-          <MakerPrimaryButton onClick={onDownload} disabled={busy}>
-            {busy ? "Generating…" : "Download document (PNG)"}
-          </MakerPrimaryButton>
         </>
-      }
-      preview={
-        <MakerCanvas ref={docRef} width={W} height={H} css={css} themeVars={sizeVars}>
-          <LetterDoc data={data} />
-        </MakerCanvas>
-      }
-    />
+          ),
+        },
+      ]}
+    >
+      <EditorCanvas
+        ref={docRef}
+        width={W}
+        height={H}
+        css={css}
+        themeVars={sizeVars}
+        editor={editor}
+        theme={theme}
+        bgDefault={LETTER_BG}
+        onThemeColor={onThemeColor}
+      >
+        <LetterDoc data={data} />
+      </EditorCanvas>
+    </EditorShell>
   );
 }
 

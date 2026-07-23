@@ -1,3 +1,5 @@
+import { Check } from 'lucide-react';
+
 export interface DesignOption<Id extends string | number = string | number> {
   id: Id;
   name: string;
@@ -31,21 +33,29 @@ export function DesignPicker<Id extends string | number>({
             key={String(d.id)}
             type="button"
             onClick={() => onChange(d.id)}
-            className={`rounded-lg border px-3 py-2 text-left transition ${
-              active ? 'border-brand bg-brand/5 ring-2 ring-brand/20' : 'border-black/15 hover:bg-black/5'
+            aria-pressed={active}
+            className={`group relative rounded-xl border p-3 text-left transition-all ${
+              active
+                ? 'border-brand bg-brand/[0.05] shadow-[0_1px_3px_rgba(16,24,40,0.08)] ring-1 ring-brand/25'
+                : 'border-black/10 bg-white hover:-translate-y-px hover:border-brand/30 hover:shadow-[0_2px_6px_rgba(16,24,40,0.07)]'
             }`}
           >
-            <span className="flex items-center gap-2">
+            {active && (
+              <span className="absolute right-2 top-2 grid h-4 w-4 place-items-center rounded-full bg-brand text-white">
+                <Check className="h-2.5 w-2.5" strokeWidth={3} />
+              </span>
+            )}
+            <span className="flex items-center gap-2 pr-4">
               {d.swatch && d.swatch.length > 0 && (
                 <span className="flex shrink-0 gap-1">
                   {d.swatch.slice(0, 3).map((c, i) => (
-                    <span key={i} className="h-4 w-4 rounded-sm ring-1 ring-black/10" style={{ background: c }} />
+                    <span key={i} className="h-3.5 w-3.5 rounded-full ring-1 ring-black/10" style={{ background: c }} />
                   ))}
                 </span>
               )}
-              <span className="block text-sm font-semibold text-ink">{d.name}</span>
+              <span className="block truncate text-[13px] font-semibold text-ink">{d.name}</span>
             </span>
-            {d.hint && <span className="block text-xs text-ink/50">{d.hint}</span>}
+            {d.hint && <span className="mt-0.5 block text-[11px] leading-snug text-ink/45">{d.hint}</span>}
           </button>
         );
       })}

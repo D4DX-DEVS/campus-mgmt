@@ -12,8 +12,15 @@ import {
   type MakerThemeParams,
   type ResolvedMakerTheme,
 } from "@/lib/makerTheme";
-import { MakerShell, MakerSection, MakerPrimaryButton, makerInputCls } from "./shared/MakerShell";
-import { MakerCanvas, useMakerExport } from "./shared/MakerCanvas";
+import { FileText, LayoutTemplate, Stamp } from "lucide-react";
+import { MakerSection, makerInputCls } from "./shared/MakerShell";
+import { useMakerExport } from "./shared/MakerCanvas";
+import { EditorShell } from "./editor/EditorShell";
+import { EditorCanvas } from "./editor/EditorCanvas";
+import { useEditor } from "./editor/useEditor";
+import { useMakerProject } from "./editor/useMakerProject";
+import { makeThumbnail } from "./editor/thumbnail";
+import type { EditableDef, ThemeColorKey } from "./editor/editorTypes";
 import { DesignPicker } from "./shared/DesignPicker";
 import { ThemeControls } from "./shared/ThemeControls";
 import { BrandAssetPanel, type BrandOverrides } from "./shared/BrandAssetPanel";
@@ -163,7 +170,7 @@ function NoticeBody({ body }: { body: string }) {
   const blocks = parseBody(body);
   if (!body.trim()) {
     return (
-      <div className="nbody">
+      <div className="nbody" data-edit="body">
         <div className="nli">
           <span className="ndot" />
           <span className="ntx ghost">ഇവിടെ അറിയിപ്പിന്റെ വിശദാംശങ്ങൾ വരും.</span>
@@ -176,7 +183,7 @@ function NoticeBody({ body }: { body: string }) {
     );
   }
   return (
-    <div className="nbody">
+    <div className="nbody" data-edit="body">
       {blocks.map((b, i) => {
         if (b.type === "space") return <div key={i} className="nsp" />;
         if (b.type === "para")
@@ -219,17 +226,17 @@ function Design1({ title, date, body, footer, branding }: DesignProps) {
   return (
     <>
       <div className="head">
-        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} />}
+        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} data-edit="logo" />}
         <div className="dom">{branding.website}</div>
       </div>
       <div className="body">
-        <div className="kick">അറിയിപ്പ് · NOTICE</div>
-        {title ? <div className="ntitle">{title}</div> : null}
-        {date ? <div className="ndate">{date}</div> : null}
+        <div className="kick" data-edit="kick">അറിയിപ്പ് · NOTICE</div>
+        {title ? <div className="ntitle" data-edit="title">{title}</div> : null}
+        {date ? <div className="ndate" data-edit="date">{date}</div> : null}
         <NoticeBody body={body} />
       </div>
       <div className="foot">
-        <span className="sig">{footer}</span>
+        <span className="sig" data-edit="footer">{footer}</span>
       </div>
     </>
   );
@@ -242,15 +249,15 @@ function Design2({ title, date, body, footer, branding }: DesignProps) {
       <div className="border2" />
       <div className="inner">
         <div className="logo">
-          {branding.logo && <img src={branding.logo} alt={branding.schoolName} />}
+          {branding.logo && <img src={branding.logo} alt={branding.schoolName} data-edit="logo" />}
         </div>
-        <div className="kick">അറിയിപ്പ് · NOTICE</div>
-        {title ? <div className="ntitle">{title}</div> : null}
+        <div className="kick" data-edit="kick">അറിയിപ്പ് · NOTICE</div>
+        {title ? <div className="ntitle" data-edit="title">{title}</div> : null}
         <div className="divide" />
-        {date ? <div className="ndate">{date}</div> : null}
+        {date ? <div className="ndate" data-edit="date">{date}</div> : null}
         <NoticeBody body={body} />
         <div className="foot">
-          {footer ? <div className="sig">{footer}</div> : null}
+          {footer ? <div className="sig" data-edit="footer">{footer}</div> : null}
           <div className="web">{branding.website}</div>
         </div>
       </div>
@@ -264,15 +271,15 @@ function Design3({ title, date, body, footer, branding }: DesignProps) {
       <div className="sidebar" />
       <div className="inner">
         <div className="top">
-          {branding.logo && <img src={branding.logo} alt={branding.schoolName} />}
+          {branding.logo && <img src={branding.logo} alt={branding.schoolName} data-edit="logo" />}
           <div className="dom">{branding.website}</div>
         </div>
-        <div className="kick">അറിയിപ്പ് · NOTICE</div>
-        {title ? <div className="ntitle">{title}</div> : null}
-        {date ? <div className="ndate">{date}</div> : null}
+        <div className="kick" data-edit="kick">അറിയിപ്പ് · NOTICE</div>
+        {title ? <div className="ntitle" data-edit="title">{title}</div> : null}
+        {date ? <div className="ndate" data-edit="date">{date}</div> : null}
         <NoticeBody body={body} />
         <div className="foot">
-          {footer ? <div className="sig">{footer}</div> : null}
+          {footer ? <div className="sig" data-edit="footer">{footer}</div> : null}
         </div>
       </div>
     </>
@@ -283,20 +290,20 @@ function Design4({ title, date, body, footer, branding }: DesignProps) {
   return (
     <div className="inner">
       <div className="lhead">
-        {branding.logo && <img src={branding.logo} alt={branding.schoolName} />}
+        {branding.logo && <img src={branding.logo} alt={branding.schoolName} data-edit="logo" />}
         <div className="meta">
           <div className="dom">{branding.website}</div>
           <div className="addr">{branding.tagline}</div>
         </div>
       </div>
-      <div className="noticehd">
+      <div className="noticehd" data-edit="kick">
         <span>അറിയിപ്പ് · NOTICE</span>
       </div>
-      {date ? <div className="ndate">തീയതി / Date: {date}</div> : null}
-      {title ? <div className="ntitle">{title}</div> : null}
+      {date ? <div className="ndate" data-edit="date">തീയതി / Date: {date}</div> : null}
+      {title ? <div className="ntitle" data-edit="title">{title}</div> : null}
       <NoticeBody body={body} />
       <div className="foot">
-        {footer ? <span className="sig">{footer}</span> : null}
+        {footer ? <span className="sig" data-edit="footer">{footer}</span> : null}
       </div>
     </div>
   );
@@ -378,7 +385,7 @@ export default function NoticeBoardMaker() {
     return v;
   }, [themeVars, branding, brandOverrides]);
 
-  const { captureBlob, downloadPng, busy } = useMakerExport(noticeRef, { pixelRatio: 3 });
+  const { capturePng, captureBlob, downloadPng, busy } = useMakerExport(noticeRef, { pixelRatio: 3 });
 
   const applyTemplate = useCallback(
     (value: string) => {
@@ -477,9 +484,73 @@ export default function NoticeBoardMaker() {
 
   const props: DesignProps = { title, date, body, footer, branding: noticeBranding };
 
+  /* --------------------- Canva-style canvas editing -------------------- */
+
+  const elements = useMemo<EditableDef[]>(() => {
+    const logoKey = design === 1 ? "whiteLogo" : "logo";
+    return [
+      { id: "canvas", label: "Notice", kind: "canvas", locked: true },
+      {
+        id: "logo",
+        label: "Logo",
+        kind: "image",
+        image: { set: (url) => setBrandOverrides((p) => ({ ...p, [logoKey]: { ...(p[logoKey] ?? {}), url } })) },
+      },
+      { id: "kick", label: "Notice label", kind: "text" },
+      { id: "title", label: "Title", kind: "text", text: { value: title, set: setTitle } },
+      { id: "date", label: "Date", kind: "text" },
+      { id: "body", label: "Notice body", kind: "text", text: { value: body, set: setBody, multiline: true } },
+      { id: "footer", label: "Signature line", kind: "text", text: { value: footer, set: setFooter } },
+    ];
+  }, [design, title, body, footer]);
+
+  const editor = useEditor(String(design), elements);
+
+  const onThemeColor = useCallback(
+    (key: ThemeColorKey, v: string) => setThemeParams((p) => ({ ...p, [key]: v })),
+    [],
+  );
+
+  /* --------------------------- Save / projects ------------------------- */
+
+  const project = useMakerProject("notice", {
+    deriveName: () => (title.trim() ? title.trim().slice(0, 80) : "Untitled notice"),
+    getSnapshot: () => ({
+      design, title, date, body, footer, themeParams, brandOverrides, editor: editor.serialize(),
+    }),
+    applySnapshot: (s: any) => {
+      setDesign(s.design ?? 1);
+      setTitle(s.title ?? "");
+      setDate(s.date ?? "");
+      setBody(s.body ?? "");
+      setFooter(s.footer ?? "— Principal");
+      setThemeParams(s.themeParams ?? {});
+      setBrandOverrides(s.brandOverrides ?? {});
+      editor.hydrate(s.editor ?? {});
+    },
+    captureThumbnail: async () => {
+      try {
+        return await makeThumbnail(await capturePng(bg));
+      } catch {
+        return undefined;
+      }
+    },
+  });
+
   return (
-    <MakerShell
-      controls={
+    <EditorShell
+      title="Notice Board"
+      editor={editor}
+      project={project}
+      onDownload={onDownload}
+      busy={busy}
+      downloadLabel="Download PNG"
+      panels={[
+        {
+          id: "design",
+          label: "Design",
+          icon: LayoutTemplate,
+          content: (
         <>
           <MakerSection title="Notice details" hint="Pick a design, optionally start from a template, then type the notice in Malayalam or English.">
             <div className="mt-4">
@@ -551,10 +622,15 @@ export default function NoticeBoardMaker() {
             onChange={setThemeParams}
             orgBrand={branding.primaryColor}
           />
-
-          {/* Logos */}
-          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} kinds={["logo", "whiteLogo"]} />
-
+        </>
+          ),
+        },
+        {
+          id: "content",
+          label: "Content",
+          icon: FileText,
+          content: (
+        <>
           {/* Content */}
           <MakerSection title="Content">
             <label className="mt-4 block">
@@ -625,23 +701,41 @@ export default function NoticeBoardMaker() {
             </p>
           </MakerSection>
 
-          {/* Download */}
-          <MakerPrimaryButton onClick={onDownload} disabled={busy}>
-            {busy ? "Generating…" : `Download Design ${design} (PNG)`}
-          </MakerPrimaryButton>
         </>
-      }
-      preview={
-        <MakerCanvas ref={noticeRef} width={W} height={H} css={css} themeVars={sizeVars}>
-          <div className={`znotice nd${design}`}>
-            {design === 1 && <Design1 {...props} />}
-            {design === 2 && <Design2 {...props} />}
-            {design === 3 && <Design3 {...props} />}
-            {design === 4 && <Design4 {...props} />}
-          </div>
-        </MakerCanvas>
-      }
-    />
+          ),
+        },
+        {
+          id: "brand",
+          label: "Brand",
+          icon: Stamp,
+          content: (
+        <>
+          {/* Logos */}
+          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} kinds={["logo", "whiteLogo"]} />
+        </>
+          ),
+        },
+      ]}
+    >
+      <EditorCanvas
+        ref={noticeRef}
+        width={W}
+        height={H}
+        css={css}
+        themeVars={sizeVars}
+        editor={editor}
+        theme={theme}
+        bgDefault={NOTICE_BG[design]}
+        onThemeColor={onThemeColor}
+      >
+        <div className={`znotice nd${design}`} data-edit="canvas">
+          {design === 1 && <Design1 {...props} />}
+          {design === 2 && <Design2 {...props} />}
+          {design === 3 && <Design3 {...props} />}
+          {design === 4 && <Design4 {...props} />}
+        </div>
+      </EditorCanvas>
+    </EditorShell>
   );
 }
 

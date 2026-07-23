@@ -12,8 +12,15 @@ import {
   type MakerThemeParams,
   type ResolvedMakerTheme,
 } from "@/lib/makerTheme";
-import { MakerShell, MakerSection, MakerPrimaryButton, makerInputCls } from "./shared/MakerShell";
-import { MakerCanvas, useMakerExport } from "./shared/MakerCanvas";
+import { FileText, LayoutTemplate, Stamp } from "lucide-react";
+import { MakerSection, makerInputCls } from "./shared/MakerShell";
+import { useMakerExport } from "./shared/MakerCanvas";
+import { EditorShell } from "./editor/EditorShell";
+import { EditorCanvas } from "./editor/EditorCanvas";
+import { useEditor } from "./editor/useEditor";
+import { useMakerProject } from "./editor/useMakerProject";
+import { makeThumbnail } from "./editor/thumbnail";
+import type { EditableDef, ThemeColorKey } from "./editor/editorTypes";
 import { DesignPicker } from "./shared/DesignPicker";
 import { ThemeControls } from "./shared/ThemeControls";
 import { BrandAssetPanel, type BrandOverrides } from "./shared/BrandAssetPanel";
@@ -99,7 +106,7 @@ function Design1({ month, name, klass, photo, branding }: PosterProps) {
       <div className="deco br">{cornerSvg}</div>
       <div className="page">
         <div className="head">
-          {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} />}
+          {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} data-edit="logo" />}
         </div>
         <div className="rosette">
           <svg viewBox="0 0 100 100">
@@ -119,19 +126,19 @@ function Design1({ month, name, klass, photo, branding }: PosterProps) {
             <path d="M62 64 l7 24 -12-6.5 -8 9.5 -4-22z" style={{ fill: "var(--mk-brand)" }} stroke="url(#rg)" strokeWidth="1.8" />
           </svg>
         </div>
-        <div className="eyebrow">Celebrating Excellence</div>
-        <div className="month">
+        <div className="eyebrow" data-edit="eyebrow">Celebrating Excellence</div>
+        <div className="month" data-edit="month">
           <span className="orn" />
           <span className={`foil${month ? "" : " ghost"}`}>{month || "Month Year"}</span>
           <span className="orn r" />
         </div>
-        <div className="title">Student of the Month</div>
+        <div className="title" data-edit="title">Student of the Month</div>
         <div className="title-rule">
           <span className="seg" />
           <span className="foil">&#10038;</span>
           <span className="seg" />
         </div>
-        <div className="medal">
+        <div className="medal" data-edit="photo">
           <div className="burst">
             <svg viewBox="0 0 200 200">
               <g fill="none" strokeWidth="1" opacity=".45" style={{ stroke: "var(--mk-accent)" }}>
@@ -154,14 +161,14 @@ function Design1({ month, name, klass, photo, branding }: PosterProps) {
         <div className="stars">
           <span className="foil">&#9733; &#9733; &#9733; &#9733; &#9733;</span>
         </div>
-        <div className={`name${name ? "" : " ghost"}`}>{name || "[ Student Name ]"}</div>
+        <div className={`name${name ? "" : " ghost"}`} data-edit="name">{name || "[ Student Name ]"}</div>
         <div className="name-orn">
           <span className="seg" />
           <span className="foil">&#10022;</span>
           <span className="seg" />
         </div>
-        <div className={`klass${klass ? "" : " ghost"}`}>{klass || "Class / Division"}</div>
-        <div className="foot">
+        <div className={`klass${klass ? "" : " ghost"}`} data-edit="klass">{klass || "Class / Division"}</div>
+        <div className="foot" data-edit="foot">
           <div className="line">
             <span className="seg" />
             <span className="foil">&#10038;</span>
@@ -189,25 +196,25 @@ function Design2({ month, name, klass, photo, branding }: PosterProps) {
       <div className="deco br">{cornerGoldDeep}</div>
       <div className="page">
         <div className="head">
-          {branding.logo && <img src={branding.logo} alt={branding.schoolName} />}
+          {branding.logo && <img src={branding.logo} alt={branding.schoolName} data-edit="logo" />}
         </div>
-        <div className="eyebrow">Certificate of Recognition</div>
-        <div className="title">Student of the Month</div>
+        <div className="eyebrow" data-edit="eyebrow">Certificate of Recognition</div>
+        <div className="title" data-edit="title">Student of the Month</div>
         <div className="rule">
           <span className="seg" />
           <span>&#10070;</span>
           <span className="seg" />
         </div>
-        <div className={`month${month ? "" : " ghost"}`}>{month || "Month Year"}</div>
-        <div className="pframe">
+        <div className={`month${month ? "" : " ghost"}`} data-edit="month">{month || "Month Year"}</div>
+        <div className="pframe" data-edit="photo">
           <div className="photo">
             <PhotoOrPlaceholder photo={photo} />
           </div>
         </div>
         <div className="awarded">Awarded To</div>
-        <div className={`name${name ? "" : " ghost"}`}>{name || "[ Student Name ]"}</div>
-        <div className={`klass${klass ? "" : " ghost"}`}>{klass || "Class / Division"}</div>
-        <div className="foot">
+        <div className={`name${name ? "" : " ghost"}`} data-edit="name">{name || "[ Student Name ]"}</div>
+        <div className={`klass${klass ? "" : " ghost"}`} data-edit="klass">{klass || "Class / Division"}</div>
+        <div className="foot" data-edit="foot">
           <div className="url">{branding.website}</div>
           <div className="tag">{branding.tagline}</div>
         </div>
@@ -220,7 +227,7 @@ function Design2({ month, name, klass, photo, branding }: PosterProps) {
 function Design3({ month, name, klass, photo, branding }: PosterProps) {
   return (
     <>
-      <div className="photo-band">
+      <div className="photo-band" data-edit="photo">
         {photo ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img className="cover" src={photo} alt="Student" />
@@ -233,16 +240,16 @@ function Design3({ month, name, klass, photo, branding }: PosterProps) {
         <div className="overlay" />
       </div>
       <div className="head">
-        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} />}
-        <span className="badge">Celebrating Excellence</span>
+        {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} data-edit="logo" />}
+        <span className="badge" data-edit="eyebrow">Celebrating Excellence</span>
       </div>
-      <div className={`bigmonth foil${month ? "" : " ghost"}`}>{month || "Month Year"}</div>
+      <div className={`bigmonth foil${month ? "" : " ghost"}`} data-edit="month">{month || "Month Year"}</div>
       <div className="lower">
         <div className="hair" />
-        <div className="label">Student of the Month</div>
-        <div className={`name${name ? "" : " ghost"}`}>{name || "[ Student Name ]"}</div>
-        <div className={`klass${klass ? "" : " ghost"}`}>{klass || "Class / Division"}</div>
-        <div className="foot">
+        <div className="label" data-edit="title">Student of the Month</div>
+        <div className={`name${name ? "" : " ghost"}`} data-edit="name">{name || "[ Student Name ]"}</div>
+        <div className={`klass${klass ? "" : " ghost"}`} data-edit="klass">{klass || "Class / Division"}</div>
+        <div className="foot" data-edit="foot">
           <div className="url">{branding.website}</div>
           <span className="seg" />
         </div>
@@ -261,12 +268,12 @@ function Design4({ month, name, klass, photo, branding }: PosterProps) {
       <div className="border2" />
       <div className="page">
         <div className="head">
-          {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} />}
+          {branding.whiteLogo && <img src={branding.whiteLogo} alt={branding.schoolName} data-edit="logo" />}
         </div>
-        <div className="eyebrow">Celebrating Excellence</div>
-        <div className="title">Student of the Month</div>
-        <div className={`month foil${month ? "" : " ghost"}`}>{month || "Month Year"}</div>
-        <div className="arch">
+        <div className="eyebrow" data-edit="eyebrow">Celebrating Excellence</div>
+        <div className="title" data-edit="title">Student of the Month</div>
+        <div className={`month foil${month ? "" : " ghost"}`} data-edit="month">{month || "Month Year"}</div>
+        <div className="arch" data-edit="photo">
           <div className="photo">
             <PhotoOrPlaceholder photo={photo} />
           </div>
@@ -274,9 +281,9 @@ function Design4({ month, name, klass, photo, branding }: PosterProps) {
         <div className="stars">
           <span className="foil">&#9733; &#9733; &#9733; &#9733; &#9733;</span>
         </div>
-        <div className={`name foil${name ? "" : " ghost"}`}>{name || "[ Student Name ]"}</div>
-        <div className={`klass${klass ? "" : " ghost"}`}>{klass || "Class / Division"}</div>
-        <div className="foot">
+        <div className={`name foil${name ? "" : " ghost"}`} data-edit="name">{name || "[ Student Name ]"}</div>
+        <div className={`klass${klass ? "" : " ghost"}`} data-edit="klass">{klass || "Class / Division"}</div>
+        <div className="foot" data-edit="foot">
           <div className="url">{branding.website}</div>
           <div className="tag">{branding.tagline}</div>
         </div>
@@ -336,7 +343,7 @@ export default function PosterGenerator() {
     return v;
   }, [themeVars, branding, brandOverrides]);
 
-  const { downloadPng, busy } = useMakerExport(posterRef, { pixelRatio: 3 });
+  const { capturePng, downloadPng, busy } = useMakerExport(posterRef, { pixelRatio: 3 });
 
   const onPhoto = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -367,9 +374,75 @@ export default function PosterGenerator() {
 
   const props: PosterProps = { month, name, klass, photo, branding: posterBranding };
 
+  /* --------------------- Canva-style canvas editing -------------------- */
+
+  const elements = useMemo<EditableDef[]>(() => {
+    const logoKey = design === 2 ? "logo" : "whiteLogo";
+    return [
+      { id: "canvas", label: "Poster", kind: "canvas", locked: true },
+      {
+        id: "logo",
+        label: "Logo",
+        kind: "image",
+        image: { set: (url) => setBrandOverrides((p) => ({ ...p, [logoKey]: { ...(p[logoKey] ?? {}), url } })) },
+      },
+      { id: "eyebrow", label: "Tag line", kind: "text" },
+      { id: "month", label: "Month", kind: "text", text: { value: month, set: setMonth } },
+      { id: "title", label: "Title", kind: "text" },
+      { id: "photo", label: "Photo", kind: "image", image: { set: (url) => setPhoto(url) } },
+      { id: "name", label: "Student name", kind: "text", text: { value: name, set: setName } },
+      { id: "klass", label: "Class", kind: "text", text: { value: klass, set: setKlass } },
+      { id: "foot", label: "Footer", kind: "block" },
+    ];
+  }, [design, month, name, klass]);
+
+  const editor = useEditor(String(design), elements);
+
+  const onThemeColor = useCallback(
+    (key: ThemeColorKey, v: string) => setThemeParams((p) => ({ ...p, [key]: v })),
+    [],
+  );
+
+  /* --------------------------- Save / projects ------------------------- */
+
+  const project = useMakerProject("poster", {
+    deriveName: () => (name.trim() ? `${name.trim()} — poster` : "Untitled poster"),
+    getSnapshot: () => ({
+      design, month, name, klass, photo, themeParams, brandOverrides, editor: editor.serialize(),
+    }),
+    applySnapshot: (s: any) => {
+      setDesign(s.design ?? 1);
+      setMonth(s.month ?? "");
+      setName(s.name ?? "");
+      setKlass(s.klass ?? "");
+      setPhoto(s.photo ?? null);
+      setThemeParams(s.themeParams ?? {});
+      setBrandOverrides(s.brandOverrides ?? {});
+      editor.hydrate(s.editor ?? {});
+    },
+    captureThumbnail: async () => {
+      try {
+        return await makeThumbnail(await capturePng(bg));
+      } catch {
+        return undefined;
+      }
+    },
+  });
+
   return (
-    <MakerShell
-      controls={
+    <EditorShell
+      title="Poster Maker"
+      editor={editor}
+      project={project}
+      onDownload={onDownload}
+      busy={busy}
+      downloadLabel="Download PNG"
+      panels={[
+        {
+          id: "design",
+          label: "Design",
+          icon: LayoutTemplate,
+          content: (
         <>
           <MakerSection title="Poster details" hint="Choose a design, fill in the details and upload a photo.">
             <div className="mt-4">
@@ -386,10 +459,15 @@ export default function PosterGenerator() {
             onChange={setThemeParams}
             orgBrand={branding.primaryColor}
           />
-
-          {/* Logos */}
-          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} kinds={["logo", "whiteLogo"]} />
-
+        </>
+          ),
+        },
+        {
+          id: "content",
+          label: "Student",
+          icon: FileText,
+          content: (
+        <>
           <MakerSection title="Student">
             <div className="mt-4 space-y-4">
               <StudentPicker onPick={fillFromStudent} />
@@ -441,22 +519,41 @@ export default function PosterGenerator() {
             </div>
           </MakerSection>
 
-          <MakerPrimaryButton onClick={onDownload} disabled={busy}>
-            {busy ? "Generating…" : `Download Design ${design} (PNG)`}
-          </MakerPrimaryButton>
         </>
-      }
-      preview={
-        <MakerCanvas ref={posterRef} width={W} height={H} css={css} themeVars={sizeVars}>
-          <div className={`zposter zd${design}`}>
-            {design === 1 && <Design1 {...props} />}
-            {design === 2 && <Design2 {...props} />}
-            {design === 3 && <Design3 {...props} />}
-            {design === 4 && <Design4 {...props} />}
-          </div>
-        </MakerCanvas>
-      }
-    />
+          ),
+        },
+        {
+          id: "brand",
+          label: "Brand",
+          icon: Stamp,
+          content: (
+        <>
+          {/* Logos */}
+          <BrandAssetPanel overrides={brandOverrides} onOverridesChange={setBrandOverrides} kinds={["logo", "whiteLogo"]} />
+        </>
+          ),
+        },
+      ]}
+    >
+      <EditorCanvas
+        ref={posterRef}
+        width={W}
+        height={H}
+        css={css}
+        themeVars={sizeVars}
+        editor={editor}
+        theme={theme}
+        bgDefault={DESIGN_BG[design]}
+        onThemeColor={onThemeColor}
+      >
+        <div className={`zposter zd${design}`} data-edit="canvas">
+          {design === 1 && <Design1 {...props} />}
+          {design === 2 && <Design2 {...props} />}
+          {design === 3 && <Design3 {...props} />}
+          {design === 4 && <Design4 {...props} />}
+        </div>
+      </EditorCanvas>
+    </EditorShell>
   );
 }
 

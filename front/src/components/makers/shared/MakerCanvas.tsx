@@ -40,6 +40,19 @@ export const MakerCanvas = forwardRef<HTMLDivElement, {
   );
 });
 
+/**
+ * While capturing, `body.mk-exporting` disables the editor's hover/selection
+ * CSS (outlines, cursors) so it can never leak into an exported PNG.
+ */
+async function withExportMode<T>(fn: () => Promise<T>): Promise<T> {
+  document.body.classList.add('mk-exporting');
+  try {
+    return await fn();
+  } finally {
+    document.body.classList.remove('mk-exporting');
+  }
+}
+
 async function waitForAssets(node: HTMLElement) {
   if (document.fonts?.ready) await document.fonts.ready;
   const imgs = Array.from(node.querySelectorAll('img'));
@@ -93,11 +106,13 @@ export function useMakerExport(nodeRef: RefObject<HTMLElement>, options?: { pixe
       const node = nodeRef.current;
       if (!node) throw new Error('Nothing to render.');
       await waitForAssets(node);
-      return withProxiedImages(node, () =>
-        toPng(node, {
-          pixelRatio: options?.pixelRatio ?? 2.5,
-          backgroundColor: background ?? options?.background,
-        })
+      return withExportMode(() =>
+        withProxiedImages(node, () =>
+          toPng(node, {
+            pixelRatio: options?.pixelRatio ?? 2.5,
+            backgroundColor: background ?? options?.background,
+          })
+        )
       );
     },
     [nodeRef, options?.pixelRatio, options?.background]
@@ -108,11 +123,13 @@ export function useMakerExport(nodeRef: RefObject<HTMLElement>, options?: { pixe
       const node = nodeRef.current;
       if (!node) throw new Error('Nothing to render.');
       await waitForAssets(node);
-      return withProxiedImages(node, () =>
-        toBlob(node, {
-          pixelRatio: options?.pixelRatio ?? 2.5,
-          backgroundColor: background ?? options?.background,
-        })
+      return withExportMode(() =>
+        withProxiedImages(node, () =>
+          toBlob(node, {
+            pixelRatio: options?.pixelRatio ?? 2.5,
+            backgroundColor: background ?? options?.background,
+          })
+        )
       );
     },
     [nodeRef, options?.pixelRatio, options?.background]
