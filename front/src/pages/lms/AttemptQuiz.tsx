@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PageSkeleton } from '@/components/ui/page-skeleton';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ArrowLeft, Clock, CheckCircle2, Send, Loader2, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Clock, CheckCircle2, Send, Loader2, AlertTriangle, Paperclip, X, FileText } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { assessmentApi, submissionApi, LmsAssessment, SubmissionAnswer } from '@/services/lmsService';
@@ -18,6 +18,8 @@ const AttemptQuiz = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
+  const assignmentId = searchParams.get('assignmentId') || undefined;
   const { user } = useAuth();
   const { confirm, ConfirmationComponent } = useConfirmation();
 
@@ -32,6 +34,47 @@ const AttemptQuiz = () => {
   const [startedAt] = useState(new Date().toISOString());
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const MAX_FILES = 5;
+  const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB, matches backend multer limit
+  const ALLOWED_EXTENSIONS = ['jpeg', 'jpg', 'png', 'gif', 'webp', 'svg', 'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'mp4', 'webm', 'ogg', 'mp3', 'wav'];
+  const [files, setFiles] = useState<File[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
+
+  const handleFilesSelected = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setFileError(null);
+    const incoming = Array.from(fileList);
+    const combined = [...files];
+    for (const file of incoming) {
+      const ext = file.name.split('.').pop()?.toLowerCase() || '';
+      if (!ALLOWED_EXTENSIONS.includes(ext)) {
+        setFileError(`"${file.name}" is not an allowed file type.`);
+        continue;
+      }
+      if (file.size > MAX_FILE_SIZE) {
+        setFileError(`"${file.name}" exceeds the 50MB size limit.`);
+        continue;
+      }
+      if (combined.length >= MAX_FILES) {
+        setFileError(`You can attach up to ${MAX_FILES} files.`);
+        break;
+      }
+      combined.push(file);
+    }
+    setFiles(combined);
+  };
+
+  const removeFile = (index: number) => {
+    setFiles(prev => prev.filter((_, i) => i !== index));
+    setFileError(null);
+  };
+
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
 
   useEffect(() => {
     if (id) loadAssessment();
@@ -106,6 +149,11 @@ const AttemptQuiz = () => {
       return;
     }
 
+    if (fileError) {
+      toast({ title: 'Fix file errors', description: fileError, variant: 'destructive' });
+      return;
+    }
+
     setSubmitting(true);
     try {
       const ansArray = Object.values(answers);
@@ -115,16 +163,20 @@ const AttemptQuiz = () => {
 
       const res = await submissionApi.submit({
         assessmentId: id!,
+        assignmentId,
         studentId: user?.studentId || user?._id || '',
         answers: ansArray,
         submissionType: (() => {
+          if (files.length > 0 && ansArray.length > 0) return 'mixed';
+          if (files.length > 0) return 'file';
           const types = new Set(questions.map(q => q.questionType));
           if (types.size === 1 && (types.has('mcq') || types.has('true_false'))) return 'mcq_answers';
           if (types.size === 1 && (types.has('short_answer') || types.has('long_answer') || types.has('fill_blank'))) return 'text_answers';
           return 'mixed';
         })(),
         startedAt,
-        timeSpent
+        timeSpent,
+        files: files.length > 0 ? files : undefined
       });
 
       setResult(res.data);
@@ -136,7 +188,7 @@ const AttemptQuiz = () => {
     } finally {
       setSubmitting(false);
     }
-  }, [submitted, submitting, answers, assessment, timeLeft, startedAt, id, user]);
+  }, [submitted, submitting, answers, assessment, timeLeft, startedAt, id, user, files, fileError]);
 
   if (loading) {
     return (
@@ -351,6 +403,47 @@ const AttemptQuiz = () => {
                   </Button>
                 )}
               </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* File attachment (for assignments) */}
+        {assessment.assessmentType === 'assignment' && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Attach Files</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Label htmlFor="submission-files" className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed cursor-pointer text-sm text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors">
+                <Paperclip className="w-4 h-4" />
+                Choose files to attach (up to {MAX_FILES}, 50MB each)
+              </Label>
+              <Input
+                id="submission-files"
+                type="file"
+                multiple
+                className="hidden"
+                onChange={e => { handleFilesSelected(e.target.files); e.target.value = ''; }}
+              />
+              {fileError && (
+                <p className="text-sm text-destructive">{fileError}</p>
+              )}
+              {files.length > 0 && (
+                <ul className="space-y-2">
+                  {files.map((file, idx) => (
+                    <li key={`${file.name}-${idx}`} className="flex items-center justify-between gap-2 p-2 rounded-lg border bg-muted/30">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileText className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
+                        <span className="text-sm truncate">{file.name}</span>
+                        <span className="text-xs text-muted-foreground flex-shrink-0">{formatFileSize(file.size)}</span>
+                      </div>
+                      <Button size="icon" variant="ghost" className="h-7 w-7 flex-shrink-0" onClick={() => removeFile(idx)}>
+                        <X className="w-4 h-4" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </CardContent>
           </Card>
         )}

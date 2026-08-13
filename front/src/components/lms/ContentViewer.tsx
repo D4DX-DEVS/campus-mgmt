@@ -69,7 +69,9 @@ const ContentViewer = ({ content, open, onClose }: ContentViewerProps) => {
     return () => {
       if (content && startTimeRef.current) {
         const timeSpent = Math.round((Date.now() - startTimeRef.current) / 1000);
-        const studentId = user?.studentId || user?._id || user?.id;
+        // Only track progress for actual students — a teacher/admin previewing
+        // content has no Student record, and user._id would create a bogus entry.
+        const studentId = user?.role === 'student' ? user?.studentId : undefined;
         if (timeSpent > 2 && studentId) {
           const refId = (v: string | { _id: string }) => (typeof v === 'string' ? v : v?._id);
           progressApi.track({

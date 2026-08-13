@@ -173,7 +173,7 @@ const StudentLms = () => {
                   key={a._id}
                   className="flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-card border cursor-pointer hover:shadow-sm transition-shadow"
                   onClick={() => {
-                    if (a.contentType === 'assessment') navigate(`/lms/attempt/${a.contentId}`);
+                    if (a.contentType === 'assessment') navigate(`/lms/quiz/${a.contentId}?assignmentId=${a._id}`);
                     else if (a.contentId) openContent(a.contentId);
                   }}
                 >
@@ -244,7 +244,7 @@ const StudentLms = () => {
                 <Card
                   key={a._id}
                   className="cursor-pointer hover:shadow-md transition-shadow"
-                  onClick={() => navigate(`/lms/attempt/${a.contentId}`)}
+                  onClick={() => navigate(`/lms/quiz/${a.contentId}?assignmentId=${a._id}`)}
                 >
                   <CardContent className="py-4">
                     <div className="flex items-start justify-between">

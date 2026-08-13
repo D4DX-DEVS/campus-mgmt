@@ -96,7 +96,11 @@ async function processRecurringAssignments() {
           divisionIds: assignment.divisionIds,
           availableFrom: now,
           availableUntil: assignment.availableUntil,
-          dueDate: assignment.dueDate ? calculateNextDue(assignment.dueDate, assignment.recurringConfig.frequency) : undefined,
+          // Preserve the template's original availableFrom→dueDate gap, anchored to "now" rather than
+          // the template's static dueDate — otherwise every recurring instance gets the same due date.
+          dueDate: assignment.dueDate
+            ? new Date(now.getTime() + (new Date(assignment.dueDate).getTime() - new Date(assignment.availableFrom).getTime()))
+            : undefined,
           status: 'active',
           isPublished: true,
           assignedBy: assignment.assignedBy,
@@ -120,17 +124,6 @@ async function processRecurringAssignments() {
   } catch (error) {
     console.error('[LMS Scheduler] Error processing recurring assignments:', error);
   }
-}
-
-function calculateNextDue(originalDue: Date, frequency: string): Date {
-  const due = new Date(originalDue);
-  switch (frequency) {
-    case 'daily': due.setDate(due.getDate() + 1); break;
-    case 'weekly': due.setDate(due.getDate() + 7); break;
-    case 'bi_weekly': due.setDate(due.getDate() + 14); break;
-    case 'monthly': due.setMonth(due.getMonth() + 1); break;
-  }
-  return due;
 }
 
 export function startLmsScheduler() {

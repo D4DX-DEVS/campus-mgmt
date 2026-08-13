@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Progress } from '@/components/ui/progress';
-import { ArrowLeft, Loader2, Users, Target, TrendingUp, Award } from 'lucide-react';
+import { ArrowLeft, Loader2, Users, Target, TrendingUp, Award, Clock, RotateCcw, UserX } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { submissionApi, AssessmentSummary } from '@/services/lmsService';
@@ -81,7 +81,7 @@ const AssessmentResults = () => {
                 <Users className="w-5 h-5 text-blue-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{stats.totalSubmissions}</p>
+                <p className="text-2xl font-bold">{stats.totalSubmissions}{stats.totalStudents > 0 && <span className="text-sm text-muted-foreground font-normal">/{stats.totalStudents}</span>}</p>
                 <p className="text-xs text-muted-foreground">Submissions</p>
               </div>
             </CardContent>
@@ -116,6 +116,54 @@ const AssessmentResults = () => {
               <div>
                 <p className="text-2xl font-bold">{stats.highestScore}/{stats.lowestScore}</p>
                 <p className="text-xs text-muted-foreground">High / Low</p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Secondary Stats: attempt status & time */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <Card>
+            <CardContent className="py-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+                <UserX className="w-5 h-5 text-gray-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{stats.notAttemptedCount}</p>
+                <p className="text-xs text-muted-foreground">Not Attempted</p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="py-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-yellow-100 dark:bg-yellow-900/30 flex items-center justify-center">
+                <Loader2 className="w-5 h-5 text-yellow-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{stats.pendingCount}</p>
+                <p className="text-xs text-muted-foreground">Pending Grading</p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="py-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center">
+                <Clock className="w-5 h-5 text-indigo-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{stats.avgTimeSpent > 0 ? `${Math.floor(stats.avgTimeSpent / 60)}m` : '-'}</p>
+                <p className="text-xs text-muted-foreground">Avg Time Spent</p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="py-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-pink-100 dark:bg-pink-900/30 flex items-center justify-center">
+                <RotateCcw className="w-5 h-5 text-pink-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{stats.retakenStudentCount}</p>
+                <p className="text-xs text-muted-foreground">Students Retook</p>
               </div>
             </CardContent>
           </Card>

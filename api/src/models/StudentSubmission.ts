@@ -19,6 +19,7 @@ export interface ISubmissionFile {
 export interface IStudentSubmission {
   _id: string;
   assessmentId: string;
+  assignmentId?: string;
   studentId: string;
   submissionType: 'mcq_answers' | 'text' | 'file' | 'mixed';
   answers: ISubmissionAnswer[];
@@ -63,6 +64,10 @@ const StudentSubmissionSchema = new Schema<IStudentSubmission>({
     type: Schema.Types.ObjectId as any,
     ref: 'LmsAssessment',
     required: true
+  },
+  assignmentId: {
+    type: Schema.Types.ObjectId as any,
+    ref: 'ClassContentAssignment'
   },
   studentId: {
     type: Schema.Types.ObjectId as any,
@@ -116,6 +121,7 @@ const StudentSubmissionSchema = new Schema<IStudentSubmission>({
 StudentSubmissionSchema.index({ assessmentId: 1, studentId: 1, attemptNumber: 1, branchId: 1 }, { unique: true });
 StudentSubmissionSchema.index({ studentId: 1, status: 1 });
 StudentSubmissionSchema.index({ assessmentId: 1 });
+StudentSubmissionSchema.index({ assignmentId: 1 });
 StudentSubmissionSchema.index({ branchId: 1 });
 StudentSubmissionSchema.index({ organizationId: 1 });
 

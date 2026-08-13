@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ArrowLeft, Check, RotateCcw, Eye, Loader2, Search, ClipboardCheck } from 'lucide-react';
+import { ArrowLeft, Check, RotateCcw, Eye, Loader2, Search, ClipboardCheck, Paperclip } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useConfirmation } from '@/hooks/useConfirmation';
@@ -342,6 +342,26 @@ const Submissions = () => {
                   </div>
                 );
               })}
+              {detailSub.textResponse && (
+                <div className="border rounded-lg p-3">
+                  <p className="text-sm font-medium mb-1">Text Response</p>
+                  <p className="text-sm text-muted-foreground whitespace-pre-wrap">{detailSub.textResponse}</p>
+                </div>
+              )}
+              {detailSub.files && detailSub.files.length > 0 && (
+                <div className="border rounded-lg p-3">
+                  <p className="text-sm font-medium mb-2 flex items-center gap-1.5"><Paperclip className="w-3.5 h-3.5" /> Attached Files</p>
+                  <ul className="space-y-1">
+                    {detailSub.files.map((f, idx) => (
+                      <li key={idx}>
+                        <a href={f.fileUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline">
+                          {f.fileName}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {detailSub.feedback && (
                 <div className="border rounded-lg p-3">
                   <p className="text-sm font-medium mb-1">Feedback</p>

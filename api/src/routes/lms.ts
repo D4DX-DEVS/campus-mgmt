@@ -752,19 +752,60 @@ router.get('/submissions/:id', async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
+
+  // A student may only view their own submission; anyone else needs the 'lms' read permission
+  if (req.user!.role === 'student') {
+    if (!req.user!.studentId) {
+      return res.status(403).json({ success: false, message: 'No student profile is linked to this account' });
+    }
+    filter.studentId = req.user!.studentId;
+  } else {
+    const isAdmin = ['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role);
+    const hasPermission = isAdmin || req.user!.permissions.some(p => p.module === 'lms' && p.actions.includes('read'));
+    if (!hasPermission) {
+      return res.status(403).json({ success: false, message: "You don't have permission to view LMS submissions. Please contact your administrator." });
+    }
+  }
+
   const submission = await StudentSubmission.findOne(filter)
-    .populate('assessmentId')
+    // Never expose the answer key (correctAnswer/explanation) via a submission lookup
+    .populate('assessmentId', 'title assessmentType totalMarks passingMarks duration settings')
     .populate('studentId', 'name admissionNo classId')
     .populate('gradedBy', 'name');
   if (!submission) return res.status(404).json({ success: false, message: 'Not found' });
   res.json({ success: true, data: submission });
 });
 
-// POST /api/lms/submissions — student submits answers
-router.post('/submissions', async (req: AuthenticatedRequest, res) => {
-  const { assessmentId, studentId, answers, textResponse, submissionType } = req.body;
-  if (!assessmentId || !studentId) {
-    return res.status(400).json({ success: false, message: 'assessmentId and studentId are required' });
+// POST /api/lms/submissions — student submits answers (supports multipart file uploads)
+router.post('/submissions', (req, res, next) => {
+  upload.array('files', 5)(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ success: false, message: err.message || 'File upload error' });
+    }
+    next();
+  });
+}, async (req: AuthenticatedRequest, res) => {
+  const data = { ...req.body };
+  // Parse JSON fields sent as strings via multipart form data
+  if (typeof data.answers === 'string') {
+    try { data.answers = JSON.parse(data.answers); } catch { data.answers = []; }
+  }
+
+  const { assessmentId, answers, textResponse, submissionType } = data;
+  let studentId = data.studentId;
+
+  if (!assessmentId) {
+    return res.status(400).json({ success: false, message: 'assessmentId is required' });
+  }
+
+  // A student may only ever submit on their own behalf — ignore/reject any spoofed studentId
+  if (req.user!.role === 'student') {
+    if (!req.user!.studentId) {
+      return res.status(403).json({ success: false, message: 'No student profile is linked to this account' });
+    }
+    studentId = req.user!.studentId as string;
+  } else if (!studentId) {
+    return res.status(400).json({ success: false, message: 'studentId is required' });
   }
 
   const orgBranch = getOrgBranchForCreate(req);
@@ -773,6 +814,38 @@ router.post('/submissions', async (req: AuthenticatedRequest, res) => {
   const assessment = await LmsAssessment.findById(assessmentId);
   if (!assessment) return res.status(404).json({ success: false, message: 'Assessment was not found.' });
   if (assessment.status !== 'published') return res.status(400).json({ success: false, message: 'Assessment is not published' });
+
+  // Optional link to the specific ClassContentAssignment (schedule instance) this submission answers
+  let assignmentId: string | undefined = data.assignmentId || undefined;
+  if (assignmentId) {
+    if (!Types.ObjectId.isValid(assignmentId)) {
+      return res.status(400).json({ success: false, message: 'The provided assignment ID is not valid.' });
+    }
+    const assignmentFilter: any = { _id: assignmentId };
+    Object.assign(assignmentFilter, getOrgBranchFilter(req));
+    const assignment = await ClassContentAssignment.findOne(assignmentFilter);
+    if (!assignment) {
+      return res.status(404).json({ success: false, message: 'Assignment was not found.' });
+    }
+    if (assignment.contentType !== 'assessment' || assignment.contentId.toString() !== assessmentId) {
+      return res.status(400).json({ success: false, message: 'Assignment does not match this assessment.' });
+    }
+
+    const student = await Student.findById(studentId).select('classId section').lean();
+    if (!student) {
+      return res.status(404).json({ success: false, message: 'Student was not found.' });
+    }
+    if (student.classId.toString() !== assignment.classId.toString()) {
+      return res.status(403).json({ success: false, message: 'This assignment is not available for your class.' });
+    }
+    if (assignment.divisionIds && assignment.divisionIds.length > 0) {
+      const divisions = await Division.find({ _id: { $in: assignment.divisionIds } }).select('name').lean();
+      const allowedDivisionNames = divisions.map(d => d.name);
+      if (!allowedDivisionNames.includes(student.section)) {
+        return res.status(403).json({ success: false, message: 'This assignment is not available for your division.' });
+      }
+    }
+  }
 
   // Check existing submissions for retake logic
   const existingCount = await StudentSubmission.countDocuments({
@@ -823,22 +896,66 @@ router.post('/submissions', async (req: AuthenticatedRequest, res) => {
     totalMarksAwarded = gradedAnswers.reduce((sum: number, a: any) => sum + (a.marksAwarded || 0), 0);
   }
 
+  // Upload any submitted files (assignment-type answers) to the CDN
+  const files: any[] = [];
+  const uploadedFiles = (req.files as Express.Multer.File[]) || [];
+  if (uploadedFiles.length > 0) {
+    for (const file of uploadedFiles) {
+      try {
+        const result = await doSpacesService.uploadFile(
+          file.buffer,
+          file.originalname,
+          file.mimetype,
+          req.user!.branchId || 'global'
+        );
+        if (!result.success) {
+          return res.status(500).json({ success: false, message: 'File upload failed: ' + result.message });
+        }
+        files.push({
+          fileUrl: result.cdnUrl || result.url,
+          fileName: file.originalname,
+          fileSize: file.size,
+          mimeType: file.mimetype,
+          uploadedAt: new Date()
+        });
+      } catch (uploadErr: any) {
+        return res.status(500).json({ success: false, message: 'File upload error: ' + uploadErr.message });
+      }
+    }
+    // File submissions always need a teacher's eyes before a grade is final
+    allAutoGradeable = false;
+  }
+
+  if (!Array.isArray(answers) || answers.length === 0) {
+    if (files.length === 0 && !textResponse) {
+      return res.status(400).json({ success: false, message: 'Submission must include answers, a text response, or at least one file' });
+    }
+  }
+
+  const resolvedType = submissionType
+    || (files.length > 0 && (textResponse || (Array.isArray(answers) && answers.length > 0)) ? 'mixed'
+      : files.length > 0 ? 'file'
+        : textResponse && (!Array.isArray(answers) || answers.length === 0) ? 'text'
+          : 'mcq_answers');
+
   const percentage = assessment.totalMarks > 0 ? Math.round((totalMarksAwarded / assessment.totalMarks) * 100) : 0;
   const isPassed = totalMarksAwarded >= assessment.passingMarks;
   const autoStatus = allAutoGradeable ? 'graded' : 'submitted';
 
   const submission = await StudentSubmission.create({
     assessmentId,
+    ...(assignmentId ? { assignmentId } : {}),
     studentId,
-    submissionType: submissionType || 'mcq_answers',
+    submissionType: resolvedType,
     answers: gradedAnswers,
+    files,
     textResponse,
     totalMarksAwarded: allAutoGradeable ? totalMarksAwarded : undefined,
     percentage: allAutoGradeable ? percentage : undefined,
     isPassed: allAutoGradeable ? isPassed : undefined,
     submittedAt: new Date(),
-    startedAt: req.body.startedAt || new Date(),
-    timeSpent: req.body.timeSpent || 0,
+    startedAt: data.startedAt || new Date(),
+    timeSpent: data.timeSpent || 0,
     attemptNumber: existingCount + 1,
     status: autoStatus,
     ...(allAutoGradeable ? { gradedAt: new Date() } : {}),
@@ -919,13 +1036,23 @@ router.get('/submissions/assessment-summary/:assessmentId', checkPermission('lms
 
   if (!assessment) return res.status(404).json({ success: false, message: 'Assessment was not found.' });
 
+  const totalStudents = await Student.countDocuments({ classId: assessment.classId, status: 'active', ...orgBranch });
+
   const totalSubmissions = submissions.length;
+  const uniqueAttemptedStudents = new Set(submissions.map(s => s.studentId.toString())).size;
+  const pendingCount = submissions.filter(s => s.status === 'submitted').length;
   const gradedSubmissions = submissions.filter(s => s.status === 'graded');
   const passedCount = gradedSubmissions.filter(s => s.isPassed).length;
   const scores = gradedSubmissions.map(s => s.totalMarksAwarded || 0);
   const avgScore = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
   const highestScore = scores.length > 0 ? Math.max(...scores) : 0;
   const lowestScore = scores.length > 0 ? Math.min(...scores) : 0;
+
+  // Time & attempt analysis
+  const timeSpentValues = submissions.map(s => s.timeSpent || 0).filter(t => t > 0);
+  const avgTimeSpent = timeSpentValues.length > 0 ? Math.round(timeSpentValues.reduce((a, b) => a + b, 0) / timeSpentValues.length) : 0;
+  const maxAttemptNumber = submissions.length > 0 ? Math.max(...submissions.map(s => s.attemptNumber || 1)) : 0;
+  const retakenStudentCount = new Set(submissions.filter(s => s.attemptNumber > 1).map(s => s.studentId.toString())).size;
 
   // Per-question analysis
   const questionAnalysis = assessment.questions.map(q => {
@@ -949,14 +1076,21 @@ router.get('/submissions/assessment-summary/:assessmentId', checkPermission('lms
     data: {
       assessment: { _id: assessment._id, title: assessment.title, totalMarks: assessment.totalMarks, passingMarks: assessment.passingMarks },
       summary: {
+        totalStudents,
         totalSubmissions,
+        attemptedStudentCount: uniqueAttemptedStudents,
+        notAttemptedCount: Math.max(0, totalStudents - uniqueAttemptedStudents),
+        pendingCount,
         gradedCount: gradedSubmissions.length,
         passedCount,
         failedCount: gradedSubmissions.length - passedCount,
         avgScore,
         highestScore,
         lowestScore,
-        passRate: gradedSubmissions.length > 0 ? Math.round((passedCount / gradedSubmissions.length) * 100) : 0
+        passRate: gradedSubmissions.length > 0 ? Math.round((passedCount / gradedSubmissions.length) * 100) : 0,
+        avgTimeSpent,
+        maxAttemptNumber,
+        retakenStudentCount
       },
       questionAnalysis,
       submissions: submissions.map(s => ({
@@ -997,7 +1131,7 @@ const assignmentValidation = Joi.object({
 });
 
 // GET /assignments — list with filters
-router.get('/assignments', async (req: AuthenticatedRequest, res) => {
+router.get('/assignments', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const { classId, contentType, status, search, page = '1', limit = '20' } = req.query as any;
     const filter: any = getOrgBranchFilter(req);
@@ -1033,7 +1167,7 @@ router.get('/assignments', async (req: AuthenticatedRequest, res) => {
 });
 
 // GET /assignments/calendar — calendar events for a month
-router.get('/assignments/calendar', async (req: AuthenticatedRequest, res) => {
+router.get('/assignments/calendar', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const { classId, month, year } = req.query as any;
     const filter: any = getOrgBranchFilter(req);
@@ -1064,7 +1198,7 @@ router.get('/assignments/calendar', async (req: AuthenticatedRequest, res) => {
 });
 
 // GET /assignments/:id — single
-router.get('/assignments/:id', async (req: AuthenticatedRequest, res) => {
+router.get('/assignments/:id', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const assignment = await ClassContentAssignment.findOne({
       _id: req.params.id,
@@ -1085,7 +1219,7 @@ router.get('/assignments/:id', async (req: AuthenticatedRequest, res) => {
 });
 
 // POST /assignments — create (single or bulk via classIds array)
-router.post('/assignments', validate(Joi.object({
+router.post('/assignments', checkPermission('lms', 'create'), validate(Joi.object({
   contentType: Joi.string().valid('lesson', 'assessment').required(),
   contentId: Joi.string().required(),
   classId: Joi.string(),
@@ -1144,7 +1278,7 @@ router.post('/assignments', validate(Joi.object({
 });
 
 // PUT /assignments/:id — update
-router.put('/assignments/:id', validate(Joi.object({
+router.put('/assignments/:id', checkPermission('lms', 'update'), validate(Joi.object({
   title: Joi.string().max(200),
   description: Joi.string().allow('', null),
   divisionIds: Joi.array().items(Joi.string()),
@@ -1179,7 +1313,7 @@ router.put('/assignments/:id', validate(Joi.object({
 });
 
 // DELETE /assignments/:id
-router.delete('/assignments/:id', async (req: AuthenticatedRequest, res) => {
+router.delete('/assignments/:id', checkPermission('lms', 'delete'), async (req: AuthenticatedRequest, res) => {
   try {
     const assignment = await ClassContentAssignment.findOneAndDelete({
       _id: req.params.id,
@@ -1195,7 +1329,7 @@ router.delete('/assignments/:id', async (req: AuthenticatedRequest, res) => {
 });
 
 // POST /assignments/:id/activate — manually activate a scheduled assignment
-router.post('/assignments/:id/activate', async (req: AuthenticatedRequest, res) => {
+router.post('/assignments/:id/activate', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   try {
     const assignment = await ClassContentAssignment.findOneAndUpdate(
       { _id: req.params.id, ...getOrgBranchFilter(req), status: 'scheduled' },
@@ -1212,7 +1346,7 @@ router.post('/assignments/:id/activate', async (req: AuthenticatedRequest, res) 
 });
 
 // POST /assignments/:id/complete — mark as completed
-router.post('/assignments/:id/complete', async (req: AuthenticatedRequest, res) => {
+router.post('/assignments/:id/complete', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   try {
     const assignment = await ClassContentAssignment.findOneAndUpdate(
       { _id: req.params.id, ...getOrgBranchFilter(req), status: 'active' },
@@ -1269,7 +1403,16 @@ router.post('/progress/track', validate(Joi.object({
 })), async (req: AuthenticatedRequest, res) => {
   try {
     const orgBranch = getOrgBranchForCreate(req);
-    const { studentId, contentId, chapterId, subjectId, classId, timeSpent, isCompleted, videoProgress, lastPosition } = req.body;
+    let { studentId } = req.body;
+    const { contentId, chapterId, subjectId, classId, timeSpent, isCompleted, videoProgress, lastPosition } = req.body;
+
+    // A student may only ever track progress on their own behalf
+    if (req.user!.role === 'student') {
+      if (!req.user!.studentId) {
+        return res.status(403).json({ success: false, message: 'No student profile is linked to this account' });
+      }
+      studentId = req.user!.studentId as string;
+    }
 
     const update: any = {
       $inc: { timeSpent: timeSpent || 0, accessCount: 1 },
@@ -1308,6 +1451,17 @@ router.post('/progress/track', validate(Joi.object({
 // GET /progress/student/:studentId — student's progress across subjects
 router.get('/progress/student/:studentId', async (req: AuthenticatedRequest, res) => {
   try {
+    if (req.user!.role === 'student') {
+      if (!req.user!.studentId || req.user!.studentId.toString() !== req.params.studentId) {
+        return res.status(403).json({ success: false, message: 'You can only view your own progress.' });
+      }
+    } else {
+      const isAdmin = ['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role);
+      const hasPermission = isAdmin || req.user!.permissions.some(p => p.module === 'lms' && p.actions.includes('read'));
+      if (!hasPermission) {
+        return res.status(403).json({ success: false, message: "You don't have permission to view LMS progress. Please contact your administrator." });
+      }
+    }
     const { classId, subjectId } = req.query as any;
     const filter: any = {
       studentId: new Types.ObjectId(req.params.studentId),
@@ -1377,7 +1531,7 @@ router.get('/progress/student/:studentId', async (req: AuthenticatedRequest, res
 });
 
 // GET /progress/class/:classId — class-level progress overview
-router.get('/progress/class/:classId', async (req: AuthenticatedRequest, res) => {
+router.get('/progress/class/:classId', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const { subjectId, chapterId } = req.query as any;
     const filter: any = {
@@ -1451,7 +1605,7 @@ router.get('/progress/class/:classId', async (req: AuthenticatedRequest, res) =>
 });
 
 // GET /progress/dashboard — teacher dashboard aggregate
-router.get('/progress/dashboard', async (req: AuthenticatedRequest, res) => {
+router.get('/progress/dashboard', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = getOrgBranchFilter(req);
     const { classId } = req.query as any;
@@ -1527,7 +1681,7 @@ router.get('/progress/dashboard', async (req: AuthenticatedRequest, res) => {
 // ════════════════════════════════════════════════════════════════════
 
 // GET /reports/class-performance — class performance across subjects/assessments
-router.get('/reports/class-performance', async (req: AuthenticatedRequest, res) => {
+router.get('/reports/class-performance', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const { classId, subjectId } = req.query as any;
     if (!classId) return res.status(400).json({ success: false, message: 'classId required' });
@@ -1606,7 +1760,7 @@ router.get('/reports/class-performance', async (req: AuthenticatedRequest, res) 
 });
 
 // GET /reports/student-activity — individual student activity
-router.get('/reports/student-activity', async (req: AuthenticatedRequest, res) => {
+router.get('/reports/student-activity', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const { studentId, classId, dateFrom, dateTo } = req.query as any;
     if (!studentId) return res.status(400).json({ success: false, message: 'studentId required' });
@@ -1660,7 +1814,7 @@ router.get('/reports/student-activity', async (req: AuthenticatedRequest, res) =
 });
 
 // GET /reports/content-engagement — per-content stats
-router.get('/reports/content-engagement', async (req: AuthenticatedRequest, res) => {
+router.get('/reports/content-engagement', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const { classId, subjectId, chapterId } = req.query as any;
     const filter: any = getOrgBranchFilter(req);
@@ -1707,7 +1861,7 @@ router.get('/reports/content-engagement', async (req: AuthenticatedRequest, res)
 // ════════════════════════════════════════════════════════════════════
 
 // POST /clone/subject-content — clone all chapters + content from one class/subject to another
-router.post('/clone/subject-content', validate(Joi.object({
+router.post('/clone/subject-content', checkPermission('lms', 'create'), validate(Joi.object({
   sourceClassId: Joi.string().required(),
   sourceSubjectId: Joi.string().required(),
   targetClassId: Joi.string().required(),
@@ -1826,7 +1980,7 @@ router.post('/clone/subject-content', validate(Joi.object({
 });
 
 // POST /clone/chapter — clone a single chapter (with content) to another class/subject
-router.post('/clone/chapter', validate(Joi.object({
+router.post('/clone/chapter', checkPermission('lms', 'create'), validate(Joi.object({
   chapterId: Joi.string().required(),
   targetClassId: Joi.string().required(),
   targetSubjectId: Joi.string().required()
@@ -1897,7 +2051,7 @@ router.post('/clone/chapter', validate(Joi.object({
 });
 
 // POST /rollover — copy all LMS content from current context to a new academic year class setup
-router.post('/rollover', validate(Joi.object({
+router.post('/rollover', checkPermission('lms', 'create'), validate(Joi.object({
   sourceClassId: Joi.string().required(),
   targetClassId: Joi.string().required(),
   subjectMappings: Joi.array().items(Joi.object({
@@ -2004,7 +2158,7 @@ router.post('/rollover', validate(Joi.object({
 // ════════════════════════════════════════════════════════════════════
 
 // GET /import/available — list org-level content (branchId=null) available for import
-router.get('/import/available', validateQuery(Joi.object({
+router.get('/import/available', checkPermission('lms', 'read'), validateQuery(Joi.object({
   classId: Joi.string(),
   subjectId: Joi.string(),
   page: Joi.number().integer().min(1),

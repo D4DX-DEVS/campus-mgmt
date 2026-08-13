@@ -187,6 +187,7 @@ export interface SubmissionAnswer {
 export interface StudentSubmission {
   _id: string;
   assessmentId: string | LmsAssessment;
+  assignmentId?: string | ClassContentAssignment;
   studentId: string | { _id: string; name: string; admissionNo: string; classId?: string };
   submissionType: 'mcq_answers' | 'text' | 'file' | 'mixed';
   answers: SubmissionAnswer[];
@@ -211,7 +212,11 @@ export interface StudentSubmission {
 export interface AssessmentSummary {
   assessment: { _id: string; title: string; totalMarks: number; passingMarks: number };
   summary: {
+    totalStudents: number;
     totalSubmissions: number;
+    attemptedStudentCount: number;
+    notAttemptedCount: number;
+    pendingCount: number;
     gradedCount: number;
     passedCount: number;
     failedCount: number;
@@ -219,6 +224,9 @@ export interface AssessmentSummary {
     highestScore: number;
     lowestScore: number;
     passRate: number;
+    avgTimeSpent: number;
+    maxAttemptNumber: number;
+    retakenStudentCount: number;
   };
   questionAnalysis: {
     questionNumber: number;
@@ -291,14 +299,29 @@ export const submissionApi = {
   },
   submit: async (data: {
     assessmentId: string;
+    assignmentId?: string;
     studentId: string;
     answers?: SubmissionAnswer[];
     textResponse?: string;
     submissionType?: string;
     startedAt?: string;
     timeSpent?: number;
+    files?: File[];
   }): Promise<SingleResponse<StudentSubmission>> => {
-    const response = await api.post('/lms/submissions', data);
+    const { files, ...rest } = data;
+    if (files && files.length > 0) {
+      const formData = new FormData();
+      Object.entries(rest).forEach(([key, value]) => {
+        if (value === undefined || value === null) return;
+        formData.append(key, key === 'answers' ? JSON.stringify(value) : String(value));
+      });
+      files.forEach(file => formData.append('files', file));
+      const response = await api.post('/lms/submissions', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      return response.data;
+    }
+    const response = await api.post('/lms/submissions', rest);
     return response.data;
   },
   grade: async (id: string, data: {
