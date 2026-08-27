@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 
@@ -45,6 +46,7 @@ export const EnhancedPagination = ({
             size="sm"
             onClick={() => onPageChange(currentPage - 1)}
             disabled={currentPage === 1}
+            aria-label="Previous page"
           >
             <ChevronLeft className="w-4 h-4 mr-1" />
             Previous
@@ -54,6 +56,7 @@ export const EnhancedPagination = ({
             size="sm"
             onClick={() => onPageChange(currentPage + 1)}
             disabled={currentPage === totalPages}
+            aria-label="Next page"
           >
             Next
             <ChevronRight className="w-4 h-4 ml-1" />
@@ -98,12 +101,12 @@ export const EnhancedPagination = ({
         
         {showItemsPerPage && onItemsPerPageChange && (
           <div className="flex items-center gap-2">
-            <span className="text-sm text-muted-foreground">Show:</span>
+            <Label htmlFor="data-table-page-size" className="text-sm font-normal text-muted-foreground">Show:</Label>
             <Select
               value={itemsPerPage.toString()}
               onValueChange={(value) => onItemsPerPageChange(parseInt(value))}
             >
-              <SelectTrigger className="w-20">
+              <SelectTrigger id="data-table-page-size" name="pageSize" aria-label="Items per page" className="w-20">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -124,6 +127,7 @@ export const EnhancedPagination = ({
           size="sm"
           onClick={() => onPageChange(1)}
           disabled={currentPage === 1}
+          aria-label="First page"
         >
           <ChevronsLeft className="w-4 h-4" />
         </Button>
@@ -133,6 +137,7 @@ export const EnhancedPagination = ({
           size="sm"
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage === 1}
+          aria-label="Previous page"
         >
           <ChevronLeft className="w-4 h-4" />
         </Button>
@@ -162,6 +167,7 @@ export const EnhancedPagination = ({
           size="sm"
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage === totalPages}
+          aria-label="Next page"
         >
           <ChevronRight className="w-4 h-4" />
         </Button>
@@ -171,6 +177,7 @@ export const EnhancedPagination = ({
           size="sm"
           onClick={() => onPageChange(totalPages)}
           disabled={currentPage === totalPages}
+          aria-label="Last page"
         >
           <ChevronsRight className="w-4 h-4" />
         </Button>

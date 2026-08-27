@@ -1,7 +1,8 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useId } from 'react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePicker, DateRangePicker } from '@/components/ui/date-picker';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -112,6 +113,8 @@ export const DataTable = ({
   children,
   actions
 }: DataTableProps) => {
+  const instanceId = useId();
+  const searchFieldId = `${instanceId}-search`;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [sort, setSort] = useState<SortState>(null);
@@ -192,9 +195,10 @@ export const DataTable = ({
   const renderChipFilter = (filter: FilterOption) => {
     const current = filterValues[filter.key] ?? '';
     return (
-      <div key={filter.key} className="flex flex-wrap items-center gap-1.5">
+      <div key={filter.key} className="flex flex-wrap items-center gap-1.5" role="group" aria-label={filter.label}>
         <button
           type="button"
+          aria-label={`All ${filter.label}`}
           aria-pressed={current === ''}
           onClick={() => setFilter(filter.key, '')}
           className={cn(
@@ -228,30 +232,33 @@ export const DataTable = ({
 
   const renderControlFilter = (filter: FilterOption) => {
     const value = filterValues[filter.key] || '';
+    const filterId = `${instanceId}-filter-${filter.key}`;
     switch (filter.type) {
       case 'select':
         return (
-          <Select
-            key={filter.key}
-            value={value || '__all__'}
-            onValueChange={(val) => setFilter(filter.key, val)}
-          >
-            <SelectTrigger className="h-8 w-auto min-w-[10rem] rounded-full bg-card text-xs">
-              <SelectValue placeholder={filter.placeholder || `All ${filter.label}`} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">{`All ${filter.label}`}</SelectItem>
-              {filter.options?.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div key={filter.key} className="flex items-center gap-2">
+            <Label htmlFor={filterId} className="sr-only">{filter.label}</Label>
+            <Select
+              value={value || '__all__'}
+              onValueChange={(val) => setFilter(filter.key, val)}
+            >
+              <SelectTrigger id={filterId} name={filter.key} className="h-8 w-auto min-w-[10rem] rounded-full bg-card text-xs">
+                <SelectValue placeholder={filter.placeholder || `All ${filter.label}`} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">{`All ${filter.label}`}</SelectItem>
+                {filter.options?.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         );
       case 'date':
         return (
-          <div key={filter.key} className="w-44">
+          <div key={filter.key} className="w-44" role="group" aria-label={filter.label}>
             <DatePicker
               value={value}
               onChange={(val) => setFilter(filter.key, val)}
@@ -261,7 +268,7 @@ export const DataTable = ({
         );
       case 'dateRange':
         return (
-          <div key={filter.key}>
+          <div key={filter.key} role="group" aria-label={filter.label}>
             <DateRangePicker
               fromValue={filterValues[`${filter.key}_from`] || ''}
               toValue={filterValues[`${filter.key}_to`] || ''}
@@ -272,26 +279,36 @@ export const DataTable = ({
         );
       case 'number':
         return (
-          <Input
-            key={filter.key}
-            type="number"
-            placeholder={filter.placeholder || filter.label}
-            value={value}
-            onChange={(e) => setFilter(filter.key, e.target.value)}
-            className="h-8 w-32 rounded-full bg-card text-xs"
-          />
+          <div key={filter.key}>
+            <Label htmlFor={filterId} className="sr-only">{filter.label}</Label>
+            <Input
+              id={filterId}
+              name={filter.key}
+              type="number"
+              autoComplete="off"
+              placeholder={filter.placeholder || filter.label}
+              value={value}
+              onChange={(e) => setFilter(filter.key, e.target.value)}
+              className="h-8 w-32 rounded-full bg-card text-xs"
+            />
+          </div>
         );
       case 'text':
       default:
         return (
-          <Input
-            key={filter.key}
-            type="text"
-            placeholder={filter.placeholder || filter.label}
-            value={value}
-            onChange={(e) => setFilter(filter.key, e.target.value)}
-            className="h-8 w-40 rounded-full bg-card text-xs"
-          />
+          <div key={filter.key}>
+            <Label htmlFor={filterId} className="sr-only">{filter.label}</Label>
+            <Input
+              id={filterId}
+              name={filter.key}
+              type="text"
+              autoComplete="off"
+              placeholder={filter.placeholder || filter.label}
+              value={value}
+              onChange={(e) => setFilter(filter.key, e.target.value)}
+              className="h-8 w-40 rounded-full bg-card text-xs"
+            />
+          </div>
         );
     }
   };
@@ -410,7 +427,7 @@ export const DataTable = ({
   };
 
   return (
-    <Card className="rounded-xl shadow-sm">
+    <Card className="min-w-0 rounded-xl shadow-sm">
       <CardHeader className="pb-4">
         <div className="flex flex-col gap-3">
           {title && <h2 className="text-lg font-semibold tracking-tight">{title}</h2>}
@@ -418,8 +435,13 @@ export const DataTable = ({
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             {(searchOpen || searchValue) && (
               <div className="relative flex-1 min-w-0">
+                <label htmlFor={searchFieldId} className="sr-only">{searchPlaceholder}</label>
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  id={searchFieldId}
+                  name="search"
+                  type="text"
+                  autoComplete="off"
                   autoFocus
                   placeholder={searchPlaceholder}
                   value={searchValue}
@@ -526,7 +548,7 @@ export const DataTable = ({
           </div>
 
           {showFilterBar && (
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2.5">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2.5" role="region" aria-label="Filters">
               {chipFilters.map(renderChipFilter)}
               {controlFilters.map(renderControlFilter)}
               {hasActiveFilters && (

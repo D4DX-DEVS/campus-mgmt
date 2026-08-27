@@ -8,6 +8,12 @@ import { validate, validateQuery } from '../middleware/validation';
 import { markAttendanceSchema, queryAttendanceSchema } from '../validations/attendance';
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import {
+  resolveTeacherStaff,
+  resolveTeacherAllocations,
+  teacherCanAccessClass,
+  TEACHER_FORBIDDEN,
+} from '../utils/teacherOwnership';
 
 const router = express.Router();
 
@@ -15,10 +21,27 @@ router.use(authenticate);
 
 // @desc    Mark / update attendance for a class on a date
 // @route   POST /api/attendance
-// @access  Teacher, Branch Admin+
+// @access  Teacher (own allocated classes), Branch Admin+
 router.post('/', checkPermission('attendance', 'create'), validate(markAttendanceSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const { date, classId, section, academicYear, records } = req.body;
+
+    // ── Teacher ownership check ──────────────────────────────────────────────
+    if (req.user!.role === 'teacher') {
+      const staff = await resolveTeacherStaff(req);
+      if (!staff) {
+        return res.status(403).json({
+          success: false,
+          message: 'Staff profile not found. Ensure your email matches your staff record.',
+        });
+      }
+      const allocations = await resolveTeacherAllocations(req, staff._id, academicYear);
+      if (!teacherCanAccessClass(allocations, classId)) {
+        return res.status(403).json(TEACHER_FORBIDDEN);
+      }
+    }
+    // ────────────────────────────────────────────────────────────────────────
+
     const orgBranch = getOrgBranchForCreate(req);
 
     const attendanceDate = new Date(date);
@@ -94,6 +117,22 @@ router.get('/', checkPermission('attendance', 'read'), validateQuery(queryAttend
   try {
     const { classId, section, date, month, year, studentId, sortBy = 'date', sortOrder = 'desc' } = req.query as any;
 
+    // ── Teacher ownership check ──────────────────────────────────────────────
+    if (req.user!.role === 'teacher' && classId) {
+      const staff = await resolveTeacherStaff(req);
+      if (!staff) {
+        return res.status(403).json({
+          success: false,
+          message: 'Staff profile not found. Ensure your email matches your staff record.',
+        });
+      }
+      const allocations = await resolveTeacherAllocations(req, staff._id);
+      if (!teacherCanAccessClass(allocations, classId)) {
+        return res.status(403).json(TEACHER_FORBIDDEN);
+      }
+    }
+    // ────────────────────────────────────────────────────────────────────────
+
     const filter: any = {};
     Object.assign(filter, getOrgBranchFilter(req));
 
@@ -151,6 +190,22 @@ router.get('/report/monthly', checkPermission('attendance', 'read'), async (req:
         message: 'classId, month, and year are required',
       });
     }
+
+    // ── Teacher ownership check ──────────────────────────────────────────────
+    if (req.user!.role === 'teacher') {
+      const staff = await resolveTeacherStaff(req);
+      if (!staff) {
+        return res.status(403).json({
+          success: false,
+          message: 'Staff profile not found. Ensure your email matches your staff record.',
+        });
+      }
+      const allocations = await resolveTeacherAllocations(req, staff._id);
+      if (!teacherCanAccessClass(allocations, classId)) {
+        return res.status(403).json(TEACHER_FORBIDDEN);
+      }
+    }
+    // ────────────────────────────────────────────────────────────────────────
 
     const filter: any = {};
     Object.assign(filter, getOrgBranchFilter(req));
@@ -241,6 +296,7 @@ router.get('/report/monthly', checkPermission('attendance', 'read'), async (req:
 // @desc    Get attendance stats overview
 // @route   GET /api/attendance/stats
 // @access  Private
+// NOTE: No class ownership input — stats are dashboard-level. Not restricted.
 router.get('/stats', checkPermission('attendance', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = {};

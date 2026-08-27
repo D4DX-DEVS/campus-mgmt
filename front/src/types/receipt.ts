@@ -94,3 +94,25 @@ export interface ReceiptData {
   monthsCount?: number;
   config: ReceiptConfig;
 }
+
+export interface InvoicePdfData {
+  invoiceNo: string;
+  invoiceDate: string;
+  dueDate: string;
+  studentName: string;
+  admissionNo: string;
+  className: string;
+  divisionName?: string;
+  academicYear: string;
+  feeMonth: string;
+  lineItems: Array<{ title: string; feeType?: string; amount: number; transportDistanceGroup?: string }>;
+  subtotal: number;
+  discountAmount?: number;
+  discountNote?: string;
+  totalAmount: number;
+  amountPaid?: number;
+  balanceDue?: number;
+  status: 'issued' | 'paid' | 'cancelled';
+  notes?: string;
+  config: ReceiptConfig;
+}

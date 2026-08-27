@@ -337,6 +337,7 @@ export interface IFeePayment {
   branchId: string;
   createdBy: string;
   createdAt: Date;
+  invoiceId?: string;
   academicYear?: string;
   feeMonth?: string;
   feeMonths?: string[];

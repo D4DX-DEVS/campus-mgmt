@@ -172,8 +172,17 @@ export interface LmsAssessment {
   questions: AssessmentQuestion[];
   settings: AssessmentSettings;
   status: 'draft' | 'published' | 'archived';
+  linkedExamId?: string | { _id: string; name: string; academicYear: string };
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PushToMarkSheetResult {
+  transferred: number;
+  skippedConflict: number;
+  skippedNotGraded: number;
+  skippedInvalidStudent: number;
+  skippedFinalized: number;
 }
 
 export interface SubmissionAnswer {
@@ -210,7 +219,7 @@ export interface StudentSubmission {
 }
 
 export interface AssessmentSummary {
-  assessment: { _id: string; title: string; totalMarks: number; passingMarks: number };
+  assessment: { _id: string; title: string; totalMarks: number; passingMarks: number; linkedExamId?: string };
   summary: {
     totalStudents: number;
     totalSubmissions: number;
@@ -282,6 +291,10 @@ export const assessmentApi = {
   },
   duplicate: async (id: string, data?: { classId?: string; subjectId?: string }) => {
     const response = await api.post(`/lms/assessments/${id}/duplicate`, data || {});
+    return response.data;
+  },
+  pushToMarkSheet: async (id: string): Promise<{ success: boolean; message: string; data: PushToMarkSheetResult }> => {
+    const response = await api.post(`/lms/assessments/${id}/push-to-marksheet`);
     return response.data;
   }
 };

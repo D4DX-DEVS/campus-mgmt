@@ -178,11 +178,15 @@ const SubjectManagement = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-4 md:space-y-6">
         <PageHeader title="Subjects" subtitle="Manage subjects and class assignments" icon={BookOpen}>
-          <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Add Subject</Button>
+          <Button onClick={openCreate} className="gap-2">
+            <Plus className="w-4 h-4" />
+            Add Subject
+          </Button>
         </PageHeader>
 
+        <div className="min-w-0">
         <DataTable
           searchPlaceholder="Search subjects..."
           searchValue={search}
@@ -213,8 +217,77 @@ const SubjectManagement = () => {
             message: "No subjects found"
           }}
         >
-          <div className="overflow-x-auto">
-            <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
+          <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
+
+          <div className="md:hidden space-y-3">
+            {paginatedSubjects.length > 0 && (
+              <div className="flex items-center gap-2 px-0.5">
+                <Checkbox
+                  checked={selection.allSelected(paginatedSubjects)}
+                  onCheckedChange={() => selection.toggleAll(paginatedSubjects)}
+                  aria-label="Select all"
+                />
+                <span className="text-sm text-muted-foreground">Select all</span>
+              </div>
+            )}
+            {paginatedSubjects.map((s) => (
+              <div
+                key={s._id}
+                className="min-w-0 rounded-lg border bg-background p-3 space-y-2.5"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="pt-0.5 shrink-0">
+                    <Checkbox
+                      checked={selection.isSelected(s)}
+                      onCheckedChange={() => selection.toggle(s)}
+                      aria-label={`Select ${s.name}`}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="font-semibold text-[15px] leading-snug break-words">{s.name}</p>
+                    <p className="text-sm text-muted-foreground break-words font-mono">
+                      Code: {s.code}
+                    </p>
+                    <p className="text-sm text-muted-foreground break-words">
+                      Classes: {getClassNames(s.classIds)}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Max Mark: {s.maxMark} · Pass Mark: {s.passMark}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Optional: {s.isOptional ? 'Yes' : 'No'}
+                    </p>
+                    <div className="pt-0.5 flex items-center gap-1.5">
+                      <span className="text-sm text-muted-foreground">Status:</span>
+                      <Badge variant={s.status === 'active' ? 'default' : 'secondary'}>{s.status}</Badge>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-10 w-10 p-0 shrink-0"
+                    onClick={() => openEdit(s)}
+                    aria-label={`Edit ${s.name}`}
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-10 w-10 p-0 shrink-0"
+                    onClick={() => handleDelete(s)}
+                    aria-label={`Delete ${s.name}`}
+                  >
+                    <Trash2 className="w-4 h-4 text-destructive" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden md:block min-w-0 overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b bg-muted/50">
@@ -254,29 +327,30 @@ const SubjectManagement = () => {
             </table>
           </div>
         </DataTable>
+        </div>
 
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent className="sm:max-w-[600px]">
             <DialogHeader>
               <DialogTitle>{editing ? 'Edit Subject' : 'Add Subject'}</DialogTitle>
             </DialogHeader>
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
+            <div className="space-y-4 min-w-0">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="min-w-0">
                   <Label>Subject Name *</Label>
                   <Input value={formData.name} onChange={e => setFormData(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Mathematics" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <Label>Subject Code *</Label>
                   <Input value={formData.code} onChange={e => setFormData(p => ({ ...p, code: e.target.value.toUpperCase() }))} placeholder="e.g. MATH" />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="min-w-0">
                   <Label>Max Mark</Label>
                   <Input type="number" value={formData.maxMark} onChange={e => setFormData(p => ({ ...p, maxMark: Number(e.target.value) }))} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <Label>Pass Mark</Label>
                   <Input type="number" value={formData.passMark} onChange={e => setFormData(p => ({ ...p, passMark: Number(e.target.value) }))} />
                 </div>
@@ -285,13 +359,13 @@ const SubjectManagement = () => {
                 <Checkbox checked={formData.isOptional} onCheckedChange={(checked) => setFormData(p => ({ ...p, isOptional: !!checked }))} />
                 <Label>Optional Subject</Label>
               </div>
-              <div>
+              <div className="min-w-0">
                 <Label>Applicable Classes</Label>
-                <div className="grid grid-cols-4 gap-2 mt-2 max-h-48 overflow-y-auto border rounded-md p-3">
+                <div className="grid grid-cols-2 gap-2 mt-2 max-h-48 overflow-y-auto border rounded-md p-3 sm:grid-cols-4">
                   {classes.map(cls => (
-                    <div key={cls._id} className="flex items-center space-x-2">
+                    <div key={cls._id} className="flex min-w-0 items-center space-x-2">
                       <Checkbox checked={formData.classIds.includes(cls._id)} onCheckedChange={() => toggleClass(cls._id)} />
-                      <Label className="text-sm font-normal">{cls.name}</Label>
+                      <Label className="text-sm font-normal break-words">{cls.name}</Label>
                     </div>
                   ))}
                 </div>

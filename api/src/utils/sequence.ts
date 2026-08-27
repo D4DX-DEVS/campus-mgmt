@@ -16,7 +16,7 @@ export const fiscalYearLabel = (date: Date = new Date()): string => {
  * Branch code keeps numbers globally unique (receiptNo/voucherNo indexes are global).
  */
 export const getNextNumber = async (
-  series: 'REC' | 'INC' | 'VCH',
+  series: 'REC' | 'INC' | 'VCH' | 'INV',
   branchId: string | undefined | null,
   date: Date = new Date()
 ): Promise<string> => {

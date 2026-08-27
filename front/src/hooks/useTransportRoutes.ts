@@ -6,10 +6,18 @@ import {
 } from '@/services/transportRouteService';
 import { useToast } from './use-toast';
 
-export const useTransportRoutes = (params?: TransportRouteQueryParams) => {
+export const useTransportRoutes = (params?: TransportRouteQueryParams, enabled: boolean = true) => {
   return useQuery({
     queryKey: ['transportRoutes', params],
-    queryFn: () => transportRouteService.getTransportRoutes(params)
+    queryFn: () => transportRouteService.getTransportRoutes(params),
+    enabled,
+    retry: (failureCount, error: any) => {
+      const status = error?.response?.status;
+      if (status === 401 || status === 403) {
+        return false;
+      }
+      return failureCount < 3;
+    },
   });
 };
 

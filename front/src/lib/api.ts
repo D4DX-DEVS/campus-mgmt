@@ -31,9 +31,13 @@ api.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
-    // Inject selected branch for org_admin branch-level context
+    // Inject selected branch for org_admin branch-level context.
+    // Guard: only inject for org_admin. Teachers and other branch-level users
+    // have their branch resolved from the JWT — injecting a stale org_admin
+    // selected_branch_id would trigger a 403 in the authenticate middleware.
     const selectedBranchId = localStorage.getItem('selected_branch_id');
-    if (selectedBranchId) {
+    const _authUser = JSON.parse(localStorage.getItem('auth_user') || '{}');
+    if (selectedBranchId && _authUser?.role === 'org_admin') {
       // Add branchId as query param — backend getOrgBranchFilter already supports this
       config.params = { ...config.params, branchId: selectedBranchId };
     }

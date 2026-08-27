@@ -333,7 +333,7 @@ router.delete('/:id', checkPermission('classes', 'delete'), async (req: Authenti
     }
 
     // Check if class has students
-    const studentsCount = await Student.countDocuments({ class: req.params.id });
+    const studentsCount = await Student.countDocuments({ classId: req.params.id });
     if (studentsCount > 0) {
       const response: ApiResponse = {
         success: false,

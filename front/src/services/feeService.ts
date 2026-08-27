@@ -51,6 +51,7 @@ export interface CreateFeePaymentData {
   feeMonths?: string[];
   discountAmount?: number;
   discountNote?: string;
+  invoiceId?: string;
 }
 
 export interface CreateBulkFeePaymentData {
@@ -179,6 +180,58 @@ export interface MonthlyDueStudentsResponse {
   pagination: DuesPagination;
 }
 
+export interface OutstandingQueryParams {
+  feeMonth: string;
+  academicYear?: string;
+  classId?: string;
+  section?: string;
+  feeType?: string;
+  search?: string;
+  dueStatus?: 'due' | 'overdue' | 'paid' | 'outstanding' | 'all';
+  page?: number;
+  limit?: number;
+  branchId?: string;
+}
+
+export type OutstandingRowStatus = 'due' | 'overdue' | 'paid';
+
+export interface OutstandingRow {
+  studentId: string;
+  studentName: string;
+  admissionNo: string;
+  classId?: string;
+  className: string;
+  divisionName?: string;
+  academicYear: string;
+  feeMonth: string;
+  feeStructureId: string;
+  title: string;
+  feeType: string;
+  totalFee: number;
+  amountPaid: number;
+  amountDue: number;
+  dueDate: string;
+  status: OutstandingRowStatus;
+  invoiceId?: string;
+  invoiceNo?: string;
+  invoiceStatus?: string;
+}
+
+export interface OutstandingResponse {
+  academicYear: string | null;
+  month: string;
+  status?: 'ok' | 'no_academic_year' | 'not_applicable';
+  message?: string;
+  rows: OutstandingRow[];
+  summary: {
+    totalOutstanding: number;
+    studentsWithDue: number;
+    overdueStudents: number;
+    dueThisMonth: number;
+  };
+  pagination: DuesPagination;
+}
+
 export const feeService = {
   // Get all fee payments
   getFeePayments: async (params?: FeeQueryParams) => {
@@ -230,6 +283,11 @@ export const feeService = {
 
   getMonthlyDueStudents: async (params: { feeMonth: string; classId?: string; branchId?: string; academicYear?: string; section?: string; view?: 'pending' | 'paid'; page?: number; limit?: number; search?: string }) => {
     const response = await apiClient.get<MonthlyDueStudentsResponse>('/fees/monthly-due-students', params);
+    return response.data;
+  },
+
+  getOutstanding: async (params: OutstandingQueryParams) => {
+    const response = await apiClient.get<OutstandingResponse>('/fees/outstanding', params);
     return response.data;
   }
 };

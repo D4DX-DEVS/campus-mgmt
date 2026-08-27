@@ -7,18 +7,24 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Progress } from '@/components/ui/progress';
-import { ArrowLeft, Loader2, Users, Target, TrendingUp, Award, Clock, RotateCcw, UserX } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { ArrowLeft, Loader2, Users, Target, TrendingUp, Award, Clock, RotateCcw, UserX, FileSpreadsheet, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
-import { submissionApi, AssessmentSummary } from '@/services/lmsService';
+import { useConfirmation } from '@/hooks/useConfirmation';
+import { submissionApi, assessmentApi, AssessmentSummary, PushToMarkSheetResult } from '@/services/lmsService';
 
 const AssessmentResults = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
+  const { confirm, ConfirmationComponent } = useConfirmation();
 
   const [summary, setSummary] = useState<AssessmentSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [pushing, setPushing] = useState(false);
+  const [pushResult, setPushResult] = useState<PushToMarkSheetResult | null>(null);
+  const [resultOpen, setResultOpen] = useState(false);
 
   useEffect(() => {
     if (id) loadSummary();
@@ -34,6 +40,30 @@ const AssessmentResults = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handlePushToMarkSheet = () => {
+    if (!id) return;
+    confirm(
+      {
+        title: 'Push to Mark Sheet',
+        description: 'This transfers graded scores into the linked exam\'s mark sheet, scaled to the subject\'s mark scale. Blank entries are filled in; marks a teacher already entered by hand are left untouched.',
+        confirmText: 'Push Scores',
+        variant: 'default',
+      },
+      async () => {
+        setPushing(true);
+        try {
+          const res = await assessmentApi.pushToMarkSheet(id);
+          setPushResult(res.data);
+          setResultOpen(true);
+        } catch (err: any) {
+          toast({ title: 'Error', description: err.response?.data?.message || "Couldn't push scores. Please try again.", variant: 'destructive' });
+        } finally {
+          setPushing(false);
+        }
+      }
+    );
   };
 
   if (loading) {
@@ -71,6 +101,12 @@ const AssessmentResults = () => {
             icon={Award}
             className="flex-1"
           />
+          {assessment.linkedExamId && stats.gradedCount > 0 && (
+            <Button onClick={handlePushToMarkSheet} disabled={pushing}>
+              {pushing ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileSpreadsheet className="w-4 h-4 mr-2" />}
+              Push to Mark Sheet
+            </Button>
+          )}
         </div>
 
         {/* Summary Cards */}
@@ -239,6 +275,53 @@ const AssessmentResults = () => {
           </Table>
         </Card>
       </div>
+
+      {/* Push-to-MarkSheet result */}
+      <Dialog open={resultOpen} onOpenChange={setResultOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-green-600" />
+              Mark Sheet Updated
+            </DialogTitle>
+            <DialogDescription>Results of the score transfer to the linked exam's mark sheet.</DialogDescription>
+          </DialogHeader>
+          {pushResult && (
+            <div className="space-y-2 text-sm">
+              <div className="flex items-center justify-between p-2 rounded-lg bg-green-50 dark:bg-green-900/20">
+                <span>Transferred</span>
+                <Badge className="bg-green-100 text-green-700">{pushResult.transferred}</Badge>
+              </div>
+              <div className="flex items-center justify-between p-2 rounded-lg bg-muted/40">
+                <span>Not graded yet (skipped)</span>
+                <Badge variant="outline">{pushResult.skippedNotGraded}</Badge>
+              </div>
+              {pushResult.skippedConflict > 0 && (
+                <div className="flex items-center justify-between p-2 rounded-lg bg-orange-50 dark:bg-orange-900/20">
+                  <span className="flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5 text-orange-500" /> Manually-entered marks left untouched</span>
+                  <Badge className="bg-orange-100 text-orange-700">{pushResult.skippedConflict}</Badge>
+                </div>
+              )}
+              {pushResult.skippedFinalized > 0 && (
+                <div className="flex items-center justify-between p-2 rounded-lg bg-red-50 dark:bg-red-900/20">
+                  <span className="flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5 text-red-500" /> Sheet already finalized</span>
+                  <Badge className="bg-red-100 text-red-700">{pushResult.skippedFinalized}</Badge>
+                </div>
+              )}
+              {pushResult.skippedInvalidStudent > 0 && (
+                <div className="flex items-center justify-between p-2 rounded-lg bg-muted/40">
+                  <span>Student record could not be resolved</span>
+                  <Badge variant="outline">{pushResult.skippedInvalidStudent}</Badge>
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button onClick={() => setResultOpen(false)}>Done</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <ConfirmationComponent />
     </AppLayout>
   );
 };

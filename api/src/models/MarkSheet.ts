@@ -7,6 +7,7 @@ export interface IMarkEntry {
   mark: number | null;
   grade: string;
   remarks?: string;
+  sourceSubmissionId?: string;
 }
 
 export interface IMarkSheet {
@@ -58,6 +59,10 @@ const MarkEntrySchema = new Schema<IMarkEntry>({
   remarks: {
     type: String,
     trim: true
+  },
+  sourceSubmissionId: {
+    type: Schema.Types.ObjectId as any,
+    ref: 'StudentSubmission'
   }
 }, { _id: false });
 

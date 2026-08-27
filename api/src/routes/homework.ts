@@ -6,6 +6,13 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import {
+  resolveTeacherStaff,
+  resolveTeacherAllocations,
+  teacherCanAccessClass,
+  TEACHER_FORBIDDEN,
+  TEACHER_STAFF_NOT_FOUND,
+} from '../utils/teacherOwnership';
 
 const router = express.Router();
 router.use(authenticate);
@@ -38,6 +45,17 @@ const querySchema = Joi.object({
 // @access  homework:create (teachers, VPs, admins)
 router.post('/', checkPermission('homework', 'create'), validate(createSchema), async (req: AuthenticatedRequest, res) => {
   try {
+    // ── Teacher ownership check ──────────────────────────────────────────────
+    if (req.user!.role === 'teacher') {
+      const staff = await resolveTeacherStaff(req);
+      if (!staff) return res.status(403).json(TEACHER_STAFF_NOT_FOUND);
+      const allocations = await resolveTeacherAllocations(req, staff._id);
+      if (!teacherCanAccessClass(allocations, req.body.classId, req.body.divisionId || undefined)) {
+        return res.status(403).json(TEACHER_FORBIDDEN);
+      }
+    }
+    // ────────────────────────────────────────────────────────────────────────
+
     const orgBranch = getOrgBranchForCreate(req);
 
     const homework = await Homework.create({
@@ -144,6 +162,17 @@ router.put('/:id', checkPermission('homework', 'update'), validate(createSchema)
     const isAdmin = ['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role);
     const isCreator = hw.assignedBy.toString() === req.user!._id.toString();
     if (!isAdmin && !isCreator) return res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
+
+    // ── Teacher ownership check on updated class target ──────────────────────
+    if (req.user!.role === 'teacher') {
+      const staff = await resolveTeacherStaff(req);
+      if (!staff) return res.status(403).json(TEACHER_STAFF_NOT_FOUND);
+      const allocations = await resolveTeacherAllocations(req, staff._id);
+      if (!teacherCanAccessClass(allocations, req.body.classId, req.body.divisionId || undefined)) {
+        return res.status(403).json(TEACHER_FORBIDDEN);
+      }
+    }
+    // ─────────────────────────────────────────────────────────────────────────
 
     Object.assign(hw, req.body);
     hw.classId = new Types.ObjectId(req.body.classId);

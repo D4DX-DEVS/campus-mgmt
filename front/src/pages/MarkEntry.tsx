@@ -23,7 +23,7 @@ interface StudentRow {
   studentId: string;
   studentName: string;
   admissionNo: string;
-  marks: Record<string, { mark: number | null; grade: string }>;
+  marks: Record<string, { mark: number | null; grade: string; fromLms?: boolean }>;
 }
 
 const MarkEntryPage = () => {
@@ -145,13 +145,14 @@ const MarkEntryPage = () => {
 
       // Build student rows with marks from existing sheets
       const rows: StudentRow[] = studentList.map((s: any) => {
-        const marks: Record<string, { mark: number | null; grade: string }> = {};
+        const marks: Record<string, { mark: number | null; grade: string; fromLms?: boolean }> = {};
         for (const sub of subjects) {
           const sheet = sheets.find((sh: MarkSheet) => sh.subjectId === sub._id);
           const entry = sheet?.entries.find((e: MarkEntry) => e.studentId === s._id);
           marks[sub._id] = {
             mark: entry?.mark ?? null,
-            grade: entry?.grade || ''
+            grade: entry?.grade || '',
+            fromLms: !!entry?.sourceSubmissionId
           };
         }
         return {
@@ -187,7 +188,7 @@ const MarkEntryPage = () => {
         ...s,
         marks: {
           ...s.marks,
-          [subjectId]: { ...s.marks[subjectId], mark: isNaN(mark as number) ? null : mark }
+          [subjectId]: { ...s.marks[subjectId], mark: isNaN(mark as number) ? null : mark, fromLms: false }
         }
       };
     }));
@@ -467,17 +468,27 @@ const MarkEntryPage = () => {
                               </TableCell>
                               {subjects.map(sub => (
                                 <TableCell key={sub._id} className="text-center p-1">
-                                  <Input
-                                    type="text"
-                                    inputMode="numeric"
-                                    className="w-20 mx-auto text-center h-8 print:border-0 print:shadow-none [appearance:textfield]"
-                                    value={student.marks[sub._id]?.mark ?? ''}
-                                    onChange={e => {
-                                      const v = e.target.value;
-                                      if (v === '' || /^\d*$/.test(v)) updateMark(student.studentId, sub._id, v);
-                                    }}
-                                    placeholder="-"
-                                  />
+                                  <div className="relative w-20 mx-auto">
+                                    <Input
+                                      type="text"
+                                      inputMode="numeric"
+                                      className="w-20 text-center h-8 print:border-0 print:shadow-none [appearance:textfield]"
+                                      value={student.marks[sub._id]?.mark ?? ''}
+                                      onChange={e => {
+                                        const v = e.target.value;
+                                        if (v === '' || /^\d*$/.test(v)) updateMark(student.studentId, sub._id, v);
+                                      }}
+                                      placeholder="-"
+                                    />
+                                    {student.marks[sub._id]?.fromLms && (
+                                      <span
+                                        className="absolute -top-1.5 -right-1.5 text-[9px] leading-none px-1 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 print:hidden"
+                                        title="Filled in from an LMS assessment"
+                                      >
+                                        LMS
+                                      </span>
+                                    )}
+                                  </div>
                                 </TableCell>
                               ))}
                               <TableCell className="text-center font-semibold">{total || '-'}</TableCell>

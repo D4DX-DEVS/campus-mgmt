@@ -18,6 +18,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { classesApi, Class } from '@/services/classes';
 import { subjectApi, Subject } from '@/services/subjectService';
+import { examApi, Exam } from '@/services/examService';
 import { chapterApi, Chapter, assessmentApi, LmsAssessment, AssessmentQuestion, AssessmentSettings, questionPoolApi, QuestionPool } from '@/services/lmsService';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 
@@ -64,6 +65,7 @@ const AssessmentBuilder = () => {
   const [classes, setClasses] = useState<Class[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [exams, setExams] = useState<Exam[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -72,6 +74,7 @@ const AssessmentBuilder = () => {
   const [classId, setClassId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [chapterId, setChapterId] = useState('');
+  const [linkedExamId, setLinkedExamId] = useState('');
   const [instructions, setInstructions] = useState('');
   const [passingMarks, setPassingMarks] = useState(0);
   const [duration, setDuration] = useState<number | ''>('');
@@ -87,7 +90,7 @@ const AssessmentBuilder = () => {
   const [poolImportDifficulty, setPoolImportDifficulty] = useState<string>('');
   const [poolLoading, setPoolLoading] = useState(false);
 
-  useEffect(() => { loadClasses(); }, []);
+  useEffect(() => { loadClasses(); loadExams(); }, []);
 
   useEffect(() => {
     if (classId) {
@@ -118,6 +121,15 @@ const AssessmentBuilder = () => {
     } catch { /* ignore */ }
   };
 
+  // Exam records aren't scoped to a class/subject in this system, so we can't filter the list
+  // further than "not cancelled" — the teacher picks the right one manually.
+  const loadExams = async () => {
+    try {
+      const res = await examApi.getAll({ limit: 100, sortBy: 'startDate', sortOrder: 'desc' });
+      setExams((res.data || []).filter(e => e.status !== 'cancelled'));
+    } catch { /* ignore */ }
+  };
+
   const loadSubjects = async () => {
     try {
       const res = await subjectApi.getAll({ limit: 100, classId, status: 'active' });
@@ -142,6 +154,7 @@ const AssessmentBuilder = () => {
       setClassId(typeof a.classId === 'string' ? a.classId : a.classId._id);
       setSubjectId(typeof a.subjectId === 'string' ? a.subjectId : a.subjectId._id);
       setChapterId(a.chapterId ? (typeof a.chapterId === 'string' ? a.chapterId : a.chapterId._id) : '');
+      setLinkedExamId(a.linkedExamId ? (typeof a.linkedExamId === 'string' ? a.linkedExamId : a.linkedExamId._id) : '');
       setInstructions(a.instructions || '');
       setPassingMarks(a.passingMarks);
       setDuration(a.duration || '');
@@ -312,6 +325,7 @@ const AssessmentBuilder = () => {
         classId,
         subjectId,
         chapterId: chapterId || undefined,
+        linkedExamId: linkedExamId || undefined,
         instructions,
         passingMarks,
         duration: duration || undefined,
@@ -326,7 +340,7 @@ const AssessmentBuilder = () => {
       } else {
         const res = await assessmentApi.create(payload);
         toast({ title: 'Created', description: publish ? 'Assessment published' : 'Assessment created' });
-        navigate(`/lms/assessments/${res.data._id}`, { replace: true });
+        navigate(`/lms/assessments/builder/${res.data._id}`, { replace: true });
         return;
       }
     } catch (err: any) {
@@ -429,6 +443,19 @@ const AssessmentBuilder = () => {
                 <Label>Duration (minutes)</Label>
                 <Input type="number" min={0} value={duration} onChange={e => setDuration(e.target.value ? parseInt(e.target.value) : '')} placeholder="No limit" />
               </div>
+            </div>
+            <div className="grid gap-2">
+              <Label>Linked Exam (optional)</Label>
+              <Select value={linkedExamId || '__none__'} onValueChange={v => setLinkedExamId(v === '__none__' ? '' : v)}>
+                <SelectTrigger><SelectValue placeholder="No linked exam" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Not linked</SelectItem>
+                  {exams.map(ex => <SelectItem key={ex._id} value={ex._id}>{ex.name} ({ex.academicYear})</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Link this assessment to an exam to push graded scores into that exam's mark sheet from the results page.
+              </p>
             </div>
             <div className="grid gap-2">
               <Label>Instructions</Label>

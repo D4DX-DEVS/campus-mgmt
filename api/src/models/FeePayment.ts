@@ -221,6 +221,11 @@ const FeePaymentSchema = new Schema<IFeePayment>({
     ref: 'User',
     required: true
   },
+  invoiceId: {
+    type: Schema.Types.ObjectId as any,
+    ref: 'Invoice',
+    default: undefined
+  },
   academicYear: {
     type: String,
     trim: true
@@ -254,5 +259,6 @@ FeePaymentSchema.index({ status: 1 });
 FeePaymentSchema.index({ academicYear: 1, branchId: 1 });
 FeePaymentSchema.index({ feeMonth: 1 });
 FeePaymentSchema.index({ feeMonths: 1 });
+FeePaymentSchema.index({ invoiceId: 1 }, { sparse: true });
 
 export const FeePayment = mongoose.model<IFeePayment>('FeePayment', FeePaymentSchema);

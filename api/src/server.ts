@@ -87,6 +87,7 @@ import formRoutes from './routes/forms';
 import chatRoutes from './routes/chat';
 import paymentRoutes from './routes/payments';
 import couponRoutes from './routes/coupons';
+import invoiceRoutes from './routes/invoices';
 import publicPaymentRoutes from './routes/publicPayments';
 import roleRoutes from './routes/roles';
 import aiRoutes from './routes/ai';
@@ -298,6 +299,7 @@ app.use('/api/forms', formRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/coupons', couponRoutes);
+app.use('/api/invoices', invoiceRoutes);
 app.use('/api/public/pay', publicPaymentRoutes);
 app.use('/api/ai', aiRoutes);
 

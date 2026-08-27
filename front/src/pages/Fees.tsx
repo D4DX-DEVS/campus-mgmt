@@ -17,11 +17,15 @@ import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/ui/data-table';
 import { EnhancedPagination } from '@/components/ui/enhanced-pagination';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ArrowLeft, ArrowRight, CalendarDays, CircleOff, Clock3, Download, FileSpreadsheet, Loader2, MoreHorizontal, Pencil, Plus, Receipt, Search, Share2, User, Users, Wallet, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, CircleOff, Clock3, Download, FileSpreadsheet, FileText, Loader2, MoreHorizontal, Pencil, Plus, Receipt, Search, Share2, User, Users, Wallet, Zap } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { useCancelFeePayment, useCreateBulkFeePayment, useCreateFeePayment, useFeePayments, useFeeStats, usePaidFeeStructureIds, usePaidStudentIds, useUpdateFeePayment, usePreviousYearDueStudents, useMonthlyDueStudents } from '@/hooks/useFees';
+import { useCancelFeePayment, useCreateBulkFeePayment, useCreateFeePayment, useFeePayments, useFeeStats, usePaidFeeStructureIds, usePaidStudentIds, useUpdateFeePayment, usePreviousYearDueStudents } from '@/hooks/useFees';
 import { useStudents } from '@/hooks/useStudents';
 import { useAuth } from '@/contexts/AuthContext';
+import { userHasAccess } from '@/utils/accessControl';
+import { FeeDueTab } from '@/pages/fees/FeeDueTab';
+import { InvoicesTab } from '@/pages/fees/InvoicesTab';
+import type { FeeCollectPrefill } from '@/pages/fees/types';
 import { useBranchContext } from '@/contexts/BranchContext';
 import { useBranch, useBranches } from '@/hooks/useBranches';
 import { useClasses } from '@/hooks/useClasses';
@@ -523,6 +527,8 @@ function BulkStudentFeeCard({
 const Fees = () => {
   const { toast } = useToast();
   const { user } = useAuth();
+  const canCreateFees = userHasAccess(user, { module: 'fees', action: 'create' });
+  const canUpdateFees = userHasAccess(user, { module: 'fees', action: 'update' });
   const { branches: contextBranches, selectedBranchId: contextSelectedBranchId, switchBranch } = useBranchContext();
   const [platformSelectedBranchId, setPlatformSelectedBranchId] = useState('all');
 
@@ -606,104 +612,6 @@ const Fees = () => {
   // Reset to first page when filters change
   useEffect(() => { setPrevDuesPage(1); }, [prevDuesClassId, prevDuesSearch]);
 
-  // Monthly dues tab state
-  const [monthlyDuesMonth, setMonthlyDuesMonth] = useState(defaultMonth);
-  const [monthlyDuesAcademicYear, setMonthlyDuesAcademicYear] = useState('');
-  const [monthlyDuesClassId, setMonthlyDuesClassId] = useState('all');
-  const [monthlyDuesDivisionName, setMonthlyDuesDivisionName] = useState('all');
-  const [monthlyDuesSearch, setMonthlyDuesSearch] = useState('');
-  const [monthlyDuesView, setMonthlyDuesView] = useState<'pending' | 'paid'>('pending');
-  const [monthlyDuesPage, setMonthlyDuesPage] = useState(1);
-  const MONTHLY_DUES_PAGE_SIZE = 10;
-
-  useEffect(() => {
-    if (defaultAcademicYear && !monthlyDuesAcademicYear) {
-      setMonthlyDuesAcademicYear(defaultAcademicYear);
-    }
-  }, [defaultAcademicYear]);
-
-  const monthlyDuesClassIdParam = monthlyDuesClassId !== 'all' ? monthlyDuesClassId : undefined;
-  const { data: monthlyDuesDivisionsResponse } = useDivisionsByClass(monthlyDuesClassIdParam || '');
-  const monthlyDuesDivisions = monthlyDuesDivisionsResponse?.data || [];
-
-  // Reset division when class changes
-  useEffect(() => { setMonthlyDuesDivisionName('all'); }, [monthlyDuesClassId]);
-
-  // Reset to first page when filters or view change
-  useEffect(() => { setMonthlyDuesPage(1); }, [
-    monthlyDuesMonth, monthlyDuesAcademicYear, monthlyDuesClassId,
-    monthlyDuesDivisionName, monthlyDuesSearch, monthlyDuesView,
-  ]);
-
-  const { data: monthlyDuesResponse, isLoading: monthlyDuesLoading } = useMonthlyDueStudents({
-    feeMonth: monthlyDuesMonth,
-    classId: monthlyDuesClassIdParam,
-    branchId: effectiveBranchId || undefined,
-    academicYear: monthlyDuesAcademicYear || undefined,
-    section: monthlyDuesDivisionName !== 'all' ? monthlyDuesDivisionName : undefined,
-    view: monthlyDuesView,
-    page: monthlyDuesPage,
-    limit: MONTHLY_DUES_PAGE_SIZE,
-    search: monthlyDuesSearch.trim() || undefined,
-  });
-  const monthlyDuesMeta = monthlyDuesResponse?.data;
-  const monthlyDuesStudents = monthlyDuesView === 'pending' ? (monthlyDuesMeta?.pending || []) : (monthlyDuesMeta?.paid || []);
-
-  const handleExportMonthlyDues = async () => {
-    const isPending = monthlyDuesView === 'pending';
-    const res = await feeService.getMonthlyDueStudents({
-      feeMonth: monthlyDuesMonth,
-      classId: monthlyDuesClassIdParam,
-      branchId: effectiveBranchId || undefined,
-      academicYear: monthlyDuesAcademicYear || undefined,
-      section: monthlyDuesDivisionName !== 'all' ? monthlyDuesDivisionName : undefined,
-      view: monthlyDuesView,
-      page: 1,
-      limit: 10000,
-      search: monthlyDuesSearch.trim() || undefined,
-    });
-    const list = isPending ? (res?.data?.pending || []) : (res?.data?.paid || []);
-    if (list.length === 0) return;
-    exportToExcel({
-      filename: `monthly_${isPending ? 'dues' : 'paid'}_${monthlyDuesMonth}_${monthlyDuesMeta?.academicYear || 'unknown'}`,
-      sheetName: isPending ? 'Monthly Dues' : 'Monthly Paid',
-      data: list,
-      columns: [
-        { key: 'admissionNo', label: 'Admission No' },
-        { key: 'studentName', label: 'Student Name' },
-        { key: 'class', label: 'Class' },
-        { key: 'section', label: 'Section' },
-        { key: 'guardianName', label: 'Guardian Name' },
-        { key: 'guardianPhone', label: 'Guardian Phone' },
-        ...(isPending ? [
-          {
-            key: 'unpaidFees',
-            label: 'Unpaid Fees',
-            formatter: (fees: any[]) =>
-              (fees || []).map((f: any) => `${f.title}: ${formatFeeAmount(f.discountedAmount || f.amount)}`).join(', '),
-          },
-          {
-            key: 'totalDueAmount',
-            label: 'Total Due',
-            formatter: (v: number) => formatFeeAmount(v),
-          },
-        ] : [
-          {
-            key: 'paidFees',
-            label: 'Paid Fees',
-            formatter: (fees: any[]) =>
-              (fees || []).map((f: any) => `${f.title}: ${formatFeeAmount(f.amount)}`).join(', '),
-          },
-          {
-            key: 'totalPaid',
-            label: 'Total Paid',
-            formatter: (v: number) => formatFeeAmount(v),
-          },
-        ]),
-      ],
-    });
-  };
-
   const handleExportPrevDues = async () => {
     const res = await feeService.getPreviousYearDueStudents({
       classId: prevDuesClassIdParam,
@@ -780,6 +688,10 @@ const Fees = () => {
   // Advance / multi-month payment state
   const [qAdvanceMode, setQAdvanceMode] = useState(false);
   const [qAdvanceToMonth, setQAdvanceToMonth] = useState('');
+  const [qInvoiceId, setQInvoiceId] = useState<string | undefined>();
+  const [qInvoiceNo, setQInvoiceNo] = useState<string | undefined>();
+  const [qInvoiceLineItems, setQInvoiceLineItems] = useState<FeeItemPayload[] | null>(null);
+  const [qPrefillFeeIds, setQPrefillFeeIds] = useState<string[] | null>(null);
 
   // Set defaults when academic years load
   useEffect(() => {
@@ -864,6 +776,18 @@ const Fees = () => {
     return () => { cancelled = true; };
   }, [qSelectedStudent?._id, qSelectedStudent?.classId, effectiveBranchId]);
 
+  useEffect(() => {
+    if (!qPrefillFeeIds) return;
+    if (qInvoiceLineItems && qInvoiceLineItems.length > 0) {
+      setQSelectedFeeIds(qInvoiceLineItems.map((item) => item.feeStructureId));
+      setQPrefillFeeIds(null);
+      return;
+    }
+    if (qFees.length === 0) return;
+    setQSelectedFeeIds(qPrefillFeeIds.filter((id) => qFees.some((fee) => fee._id === id)));
+    setQPrefillFeeIds(null);
+  }, [qFees, qPrefillFeeIds, qInvoiceLineItems]);
+
   // Compute the ordered list of covered months for advance payments
   const qCoveredMonths = useMemo((): string[] => {
     if (!qAdvanceMode || !qFeeMonth || !qAdvanceToMonth) return qFeeMonth ? [qFeeMonth] : [];
@@ -884,6 +808,9 @@ const Fees = () => {
   const qMonthCount = qCoveredMonths.length > 0 ? qCoveredMonths.length : 1;
 
   const qMonthlySubtotal = useMemo(() => {
+    if (qInvoiceLineItems && qInvoiceLineItems.length > 0) {
+      return qInvoiceLineItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+    }
     return qSelectedFeeIds.reduce((sum, feeId) => {
       const fee = qFees.find((f) => f._id === feeId);
       if (!fee) return sum;
@@ -894,7 +821,7 @@ const Fees = () => {
       }
       return sum + getDiscountedFeeAmount(fee);
     }, 0);
-  }, [qSelectedFeeIds, qTransportGroups, qFees]);
+  }, [qSelectedFeeIds, qTransportGroups, qFees, qInvoiceLineItems]);
 
   const qDiscountValue = useMemo(() => {
     const parsed = parseFloat(qDiscountAmount);
@@ -949,15 +876,23 @@ const Fees = () => {
       toast({ title: 'Error', description: 'Select a student first', variant: 'destructive' });
       return;
     }
-    if (qSelectedFeeIds.length === 0) {
-      toast({ title: 'Error', description: 'Select at least one fee item', variant: 'destructive' });
-      return;
+
+    let items: FeeItemPayload[] = [];
+    if (qInvoiceId && qInvoiceLineItems && qInvoiceLineItems.length > 0) {
+      items = qInvoiceLineItems;
+    } else {
+      if (qSelectedFeeIds.length === 0) {
+        toast({ title: 'Error', description: 'Select at least one fee item', variant: 'destructive' });
+        return;
+      }
+      const built = buildFeeItems(qFees, qSelectedFeeIds, qTransportGroups);
+      if (built.error) {
+        toast({ title: 'Error', description: built.error, variant: 'destructive' });
+        return;
+      }
+      items = built.items;
     }
-    const { items, error } = buildFeeItems(qFees, qSelectedFeeIds, qTransportGroups);
-    if (error) {
-      toast({ title: 'Error', description: error, variant: 'destructive' });
-      return;
-    }
+
     try {
       await createPaymentMutation.mutateAsync({
         studentId: qSelectedStudent._id,
@@ -966,16 +901,34 @@ const Fees = () => {
         paymentDate: qPaymentDate || undefined,
         remarks: qRemarks.trim() || undefined,
         academicYear: qAcademicYear || undefined,
-        feeMonth: qCoveredMonths[0] || qFeeMonth || undefined,
-        feeMonths: qCoveredMonths.length > 1 ? qCoveredMonths : undefined,
+        feeMonth: qInvoiceId ? qFeeMonth : (qCoveredMonths[0] || qFeeMonth || undefined),
+        feeMonths: qInvoiceId ? undefined : (qCoveredMonths.length > 1 ? qCoveredMonths : undefined),
         discountAmount: qDiscountValue > 0 ? qDiscountValue : undefined,
         discountNote: qDiscountNote.trim() || undefined,
+        invoiceId: qInvoiceId,
       });
       rememberRecentStudents([qSelectedStudent]);
       prepareNextQuickCollection();
     } catch {
       // handled by mutation hook
     }
+  };
+
+  const openQuickCollectFromPrefill = (prefill: FeeCollectPrefill) => {
+    setQAcademicYear(prefill.academicYear);
+    setQFeeMonth(prefill.feeMonth);
+    setQAdvanceMode(false);
+    setQAdvanceToMonth('');
+    setQSelectedStudent(prefill.student);
+    setQInvoiceId(prefill.invoiceId);
+    setQInvoiceNo(prefill.invoiceNo);
+    setQInvoiceLineItems(prefill.lineItems || null);
+    setQDiscountAmount(prefill.discountAmount ? String(prefill.discountAmount) : '');
+    setQDiscountNote(prefill.discountNote || '');
+    setQPrefillFeeIds(prefill.feeStructureIds);
+    setQSelectedFeeIds(prefill.feeStructureIds);
+    setQuickStep(prefill.invoiceId ? 'payment' : 'fees');
+    setIsQuickPickerOpen(true);
   };
 
   const handleSelectStudent = (student: StudentOption) => {
@@ -999,6 +952,10 @@ const Fees = () => {
     setQClassId('all');
     setQDivisionName('all');
     setQPreset('all');
+    setQInvoiceId(undefined);
+    setQInvoiceNo(undefined);
+    setQInvoiceLineItems(null);
+    setQPrefillFeeIds(null);
   };
 
   const prepareNextQuickCollection = () => {
@@ -1013,6 +970,10 @@ const Fees = () => {
     setQAdvanceToMonth('');
     setQPaymentDate(new Date().toISOString().split('T')[0]);
     setQStudentSearch('');
+    setQInvoiceId(undefined);
+    setQInvoiceNo(undefined);
+    setQInvoiceLineItems(null);
+    setQPrefillFeeIds(null);
   };
 
   const hasQuickDraft = Boolean(qSelectedStudent || qSelectedFeeIds.length > 0 || qRemarks.trim());
@@ -1874,7 +1835,7 @@ const Fees = () => {
 
         {/* Main content with tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="h-auto w-full max-w-3xl flex-wrap justify-start gap-1 rounded-xl">
+          <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-xl">
             <TabsTrigger value="quick" className="gap-2">
               <Zap className="h-4 w-4" />
               Quick Collect
@@ -1883,13 +1844,17 @@ const Fees = () => {
               <Users className="h-4 w-4" />
               Bulk Collect
             </TabsTrigger>
+            <TabsTrigger value="dues" className="gap-2">
+              <CalendarDays className="h-4 w-4" />
+              Fee Due
+            </TabsTrigger>
+            <TabsTrigger value="invoices" className="gap-2">
+              <FileText className="h-4 w-4" />
+              Invoices
+            </TabsTrigger>
             <TabsTrigger value="history" className="gap-2">
               <Receipt className="h-4 w-4" />
-              History
-            </TabsTrigger>
-            <TabsTrigger value="monthly-dues" className="gap-2">
-              <CalendarDays className="h-4 w-4" />
-              Monthly Dues
+              Payment History
             </TabsTrigger>
             <TabsTrigger value="prev-dues" className="gap-2">
               <FileSpreadsheet className="h-4 w-4" />
@@ -1901,12 +1866,18 @@ const Fees = () => {
             setIsQuickPickerOpen(open);
             if (!open) {
               setQuickStep('student');
+              if (qInvoiceId) {
+                setQInvoiceId(undefined);
+                setQInvoiceNo(undefined);
+                setQInvoiceLineItems(null);
+                setQPrefillFeeIds(null);
+              }
             }
           }}>
             <DialogContent className="max-w-5xl overflow-hidden p-0 sm:h-[88vh]">
               <form onSubmit={handleQuickSubmit} className="flex h-full min-h-0 flex-col">
                 <DialogHeader className="border-b px-5 py-4">
-                  <DialogTitle>Quick Collect</DialogTitle>
+                  <DialogTitle>{qInvoiceNo ? `Record Payment · ${qInvoiceNo}` : 'Quick Collect'}</DialogTitle>
                   <DialogDescription>
                     Select student, choose fees, then confirm payment details in three clear steps.
                   </DialogDescription>
@@ -2119,8 +2090,14 @@ const Fees = () => {
                             <CardTitle className="text-base">Payment Details</CardTitle>
                           </CardHeader>
                           <CardContent className="space-y-4">
+                            {qInvoiceNo && (
+                              <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-sm">
+                                Paying invoice <span className="font-mono font-medium">{qInvoiceNo}</span>. Amount must match the invoice in full.
+                              </div>
+                            )}
                             {renderPaymentFields(qAcademicYear, setQAcademicYear, qFeeMonth, setQFeeMonth, qPaymentMethod, setQPaymentMethod, qRemarks, setQRemarks, qPaymentDate, setQPaymentDate)}
                             {/* Advance / multi-month payment */}
+                            {!qInvoiceId && (
                             <div className="rounded-lg border p-3 space-y-3">
                               <div className="flex items-center justify-between">
                                 <div>
@@ -2175,6 +2152,7 @@ const Fees = () => {
                                 </div>
                               )}
                             </div>
+                            )}
                           </CardContent>
                         </Card>
 
@@ -2193,6 +2171,7 @@ const Fees = () => {
                                   value={qDiscountAmount}
                                   onChange={(e) => setQDiscountAmount(e.target.value)}
                                   placeholder="0.000"
+                                  disabled={Boolean(qInvoiceId)}
                                 />
                               </div>
                               <div className="space-y-1.5">
@@ -2201,6 +2180,7 @@ const Fees = () => {
                                   value={qDiscountNote}
                                   onChange={(e) => setQDiscountNote(e.target.value)}
                                   placeholder="e.g. Sibling concession, scholarship"
+                                  disabled={Boolean(qInvoiceId)}
                                 />
                               </div>
                             </div>
@@ -2228,7 +2208,14 @@ const Fees = () => {
                             <CardTitle className="text-base">Fee Summary</CardTitle>
                           </CardHeader>
                           <CardContent className="space-y-2 text-sm">
-                            {qSelectedFeeIds.map((feeId) => {
+                            {(qInvoiceLineItems && qInvoiceLineItems.length > 0
+                              ? qInvoiceLineItems.map((item) => (
+                                <div key={item.feeStructureId} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
+                                  <span className="min-w-0 truncate">{item.title}</span>
+                                  <span className="font-medium">{formatFeeAmount(item.amount)}</span>
+                                </div>
+                              ))
+                              : qSelectedFeeIds.map((feeId) => {
                               const fee = qFees.find((item) => item._id === feeId);
                               if (!fee) {
                                 return null;
@@ -2248,7 +2235,7 @@ const Fees = () => {
                                   <span className="font-medium">{formatFeeAmount(amount)}</span>
                                 </div>
                               );
-                            })}
+                            }))}
                             <div className="flex items-center justify-between gap-3 rounded-lg border-t pt-2 font-semibold">
                               <span>{qMonthCount > 1 ? `Monthly Subtotal (× ${qMonthCount} months)` : 'Fee Total'}</span>
                               <span>{qMonthCount > 1 ? `${formatFeeAmount(qMonthlySubtotal)} × ${qMonthCount} = ${formatFeeAmount(qTotal)}` : formatFeeAmount(qTotal)}</span>
@@ -2275,7 +2262,7 @@ const Fees = () => {
                 <div className="sticky bottom-0 z-10 shrink-0 border-t bg-background px-5 py-3">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-2">
-                      {quickStep !== 'student' && (
+                      {quickStep !== 'student' && !qInvoiceId && (
                         <Button type="button" variant="outline" onClick={() => setQuickStep(quickStep === 'payment' ? 'fees' : 'student')}>
                           <ArrowLeft className="mr-2 h-4 w-4" />
                           Back
@@ -2300,7 +2287,7 @@ const Fees = () => {
                         </Button>
                       )}
                       {quickStep === 'payment' && (
-                        <Button type="submit" disabled={isSubmitting || qSelectedFeeIds.length === 0}>
+                        <Button type="submit" disabled={isSubmitting || (qInvoiceLineItems ? qInvoiceLineItems.length === 0 : qSelectedFeeIds.length === 0)}>
                           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                           Record Payment
                         </Button>
@@ -2825,283 +2812,31 @@ const Fees = () => {
             </DataTable>
           </TabsContent>
 
-          {/* Monthly Dues Tab */}
-          <TabsContent value="monthly-dues" className="mt-6">
-            <div className="space-y-4">
-              {/* Header row */}
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h2 className="text-lg font-semibold">Monthly Fee Status</h2>
-                  {monthlyDuesMeta?.summary && (
-                    <p className="text-sm text-muted-foreground">
-                      {monthlyDuesMonth} {monthlyDuesMeta.academicYear}
-                      {' · '}
-                      <span className="font-medium">{monthlyDuesMeta.summary.pendingCount}</span> pending
-                      {' · '}
-                      <span className="font-medium">{monthlyDuesMeta.summary.paidCount}</span> paid
-                      {' · '}
-                      Due: <span className="font-medium text-destructive">{formatFeeAmount(monthlyDuesMeta.summary.totalDueAmount)}</span>
-                    </p>
-                  )}
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="gap-2"
-                  disabled={!monthlyDuesMeta?.pagination?.total}
-                  onClick={handleExportMonthlyDues}
-                >
-                  <Download className="h-4 w-4" />
-                  Export Excel
-                </Button>
-              </div>
+          {/* Fee Due / Outstanding */}
+          <TabsContent value="dues" className="mt-6">
+            <FeeDueTab
+              formatFeeAmount={formatFeeAmount}
+              classes={classes}
+              academicYears={academicYears}
+              effectiveBranchId={effectiveBranchId}
+              defaultAcademicYear={defaultAcademicYear}
+              defaultMonth={defaultMonth}
+              canCreate={canCreateFees}
+              onRecordPayment={openQuickCollectFromPrefill}
+            />
+          </TabsContent>
 
-              {/* Filters */}
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center flex-wrap">
-                <Select value={monthlyDuesMonth} onValueChange={setMonthlyDuesMonth}>
-                  <SelectTrigger className="sm:w-[160px]">
-                    <SelectValue placeholder="Select month" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {MONTHS.map((m) => (
-                      <SelectItem key={m} value={m}>{m}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Select value={monthlyDuesAcademicYear} onValueChange={setMonthlyDuesAcademicYear}>
-                  <SelectTrigger className="sm:w-[160px]">
-                    <SelectValue placeholder="Academic year" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {academicYears.map((y) => (
-                      <SelectItem key={y._id} value={y.name}>{y.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Select value={monthlyDuesClassId} onValueChange={setMonthlyDuesClassId}>
-                  <SelectTrigger className="sm:w-[180px]">
-                    <SelectValue placeholder="All classes" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All classes</SelectItem>
-                    {classes.map((c: any) => (
-                      <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                {monthlyDuesClassIdParam && monthlyDuesDivisions.length > 0 && (
-                  <Select value={monthlyDuesDivisionName} onValueChange={setMonthlyDuesDivisionName}>
-                    <SelectTrigger className="sm:w-[160px]">
-                      <SelectValue placeholder="All divisions" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All divisions</SelectItem>
-                      {monthlyDuesDivisions.map((d: any) => (
-                        <SelectItem key={d._id} value={d.name}>{d.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-
-                <div className="relative flex-1 sm:max-w-xs">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    value={monthlyDuesSearch}
-                    onChange={(e) => setMonthlyDuesSearch(e.target.value)}
-                    className="pl-9"
-                    placeholder="Search by name or admission no"
-                  />
-                </div>
-              </div>
-
-              {/* Status banners for special cases */}
-              {!monthlyDuesLoading && monthlyDuesMeta?.status === 'not_started' && (
-                <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50">
-                  <CalendarDays className="h-8 w-8 text-amber-500" />
-                  <p className="text-sm font-medium text-amber-700">{monthlyDuesMeta.message}</p>
-                  <p className="text-xs text-amber-600">Dues will appear from the following month onwards.</p>
-                </div>
-              )}
-
-              {!monthlyDuesLoading && monthlyDuesMeta?.status === 'not_applicable' && (
-                <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50">
-                  <CircleOff className="h-8 w-8 text-muted-foreground" />
-                  <p className="text-sm font-medium text-muted-foreground">{monthlyDuesMeta.message}</p>
-                  <p className="text-xs text-muted-foreground">Select a month within the {monthlyDuesMeta.academicYear} academic year.</p>
-                </div>
-              )}
-
-              {!monthlyDuesLoading && monthlyDuesMeta?.status === 'no_academic_year' && (
-                <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50">
-                  <CircleOff className="h-8 w-8 text-muted-foreground" />
-                  <p className="text-sm text-muted-foreground">No academic year found. Please configure an academic year first.</p>
-                </div>
-              )}
-
-              {/* Summary cards — only show when status is ok */}
-              {monthlyDuesMeta?.status === 'ok' && monthlyDuesMeta?.summary && (
-                <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
-                  <Card>
-                    <CardHeader className="p-3 pb-1"><CardTitle className="text-xs font-medium text-muted-foreground">Total Students</CardTitle></CardHeader>
-                    <CardContent className="p-3 pt-0"><div className="text-lg font-bold">{monthlyDuesMeta.summary.totalStudents}</div></CardContent>
-                  </Card>
-                  <Card>
-                    <CardHeader className="p-3 pb-1"><CardTitle className="text-xs font-medium text-muted-foreground">Pending</CardTitle></CardHeader>
-                    <CardContent className="p-3 pt-0"><div className="text-lg font-bold text-destructive">{monthlyDuesMeta.summary.pendingCount}</div></CardContent>
-                  </Card>
-                  <Card>
-                    <CardHeader className="p-3 pb-1"><CardTitle className="text-xs font-medium text-muted-foreground">Paid</CardTitle></CardHeader>
-                    <CardContent className="p-3 pt-0"><div className="text-lg font-bold text-green-600">{monthlyDuesMeta.summary.paidCount}</div></CardContent>
-                  </Card>
-                  <Card>
-                    <CardHeader className="p-3 pb-1"><CardTitle className="text-xs font-medium text-muted-foreground">Total Due</CardTitle></CardHeader>
-                    <CardContent className="p-3 pt-0"><div className="text-lg font-bold text-destructive">{formatFeeAmount(monthlyDuesMeta.summary.totalDueAmount)}</div></CardContent>
-                  </Card>
-                </div>
-              )}
-
-              {/* Pending / Paid toggle — only show when status is ok */}
-              {monthlyDuesMeta?.status === 'ok' && (
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant={monthlyDuesView === 'pending' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setMonthlyDuesView('pending')}
-                >
-                  Pending ({monthlyDuesMeta?.summary?.pendingCount || 0})
-                </Button>
-                <Button
-                  type="button"
-                  variant={monthlyDuesView === 'paid' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setMonthlyDuesView('paid')}
-                >
-                  Paid ({monthlyDuesMeta?.summary?.paidCount || 0})
-                </Button>
-              </div>
-              )}
-
-              {/* Table — only show when status is ok */}
-              {monthlyDuesLoading ? (
-                <div className="flex h-40 items-center justify-center">
-                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                </div>
-              ) : monthlyDuesMeta?.status === 'ok' && monthlyDuesStudents.length === 0 ? (
-                <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border bg-muted/20">
-                  <Users className="h-8 w-8 text-muted-foreground" />
-                  <p className="text-sm text-muted-foreground">
-                    No {monthlyDuesView === 'pending' ? 'pending' : 'paid'} students for {monthlyDuesMonth}
-                  </p>
-                </div>
-              ) : monthlyDuesMeta?.status === 'ok' && monthlyDuesView === 'pending' ? (
-                <div className="rounded-xl border overflow-hidden">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b bg-muted/40">
-                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Student</th>
-                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Class</th>
-                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Guardian</th>
-                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Unpaid Fees</th>
-                          <th className="px-4 py-3 text-right font-medium text-muted-foreground">Total Due</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {monthlyDuesStudents.map((student: any) => (
-                          <tr key={student.studentId} className="hover:bg-muted/20 transition-colors">
-                            <td className="px-4 py-3">
-                              <p className="font-medium">{student.studentName}</p>
-                              <p className="text-xs text-muted-foreground">{student.admissionNo}</p>
-                            </td>
-                            <td className="px-4 py-3">
-                              <p>{student.class}</p>
-                              {student.section && <p className="text-xs text-muted-foreground">{student.section}</p>}
-                            </td>
-                            <td className="px-4 py-3">
-                              {student.guardianName && <p className="text-xs">{student.guardianName}</p>}
-                              {student.guardianPhone && <p className="text-xs text-muted-foreground">{student.guardianPhone}</p>}
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="flex flex-wrap gap-1">
-                                {student.unpaidFees.map((fee: any) => (
-                                  <Badge key={fee.feeStructureId} variant="secondary" className="text-xs">
-                                    {fee.title}: {formatFeeAmount(fee.discountedAmount)}
-                                  </Badge>
-                                ))}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 text-right font-semibold text-destructive">
-                              {formatFeeAmount(student.totalDueAmount)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              ) : monthlyDuesMeta?.status === 'ok' && monthlyDuesView === 'paid' ? (
-                <div className="rounded-xl border overflow-hidden">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b bg-muted/40">
-                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Student</th>
-                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Class</th>
-                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Guardian</th>
-                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Paid Fees</th>
-                          <th className="px-4 py-3 text-right font-medium text-muted-foreground">Total Paid</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {monthlyDuesStudents.map((student: any) => (
-                          <tr key={student.studentId} className="hover:bg-muted/20 transition-colors">
-                            <td className="px-4 py-3">
-                              <p className="font-medium">{student.studentName}</p>
-                              <p className="text-xs text-muted-foreground">{student.admissionNo}</p>
-                            </td>
-                            <td className="px-4 py-3">
-                              <p>{student.class}</p>
-                              {student.section && <p className="text-xs text-muted-foreground">{student.section}</p>}
-                            </td>
-                            <td className="px-4 py-3">
-                              {student.guardianName && <p className="text-xs">{student.guardianName}</p>}
-                              {student.guardianPhone && <p className="text-xs text-muted-foreground">{student.guardianPhone}</p>}
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="flex flex-wrap gap-1">
-                                {student.paidFees.map((fee: any) => (
-                                  <Badge key={fee.feeStructureId} variant="outline" className="text-xs border-green-200 bg-green-50 text-green-700">
-                                    {fee.title}: {formatFeeAmount(fee.amount)}
-                                  </Badge>
-                                ))}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 text-right font-semibold text-green-600">
-                              {formatFeeAmount(student.totalPaid)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              ) : null}
-
-              {monthlyDuesMeta?.status === 'ok' && monthlyDuesMeta.pagination && monthlyDuesMeta.pagination.total > 0 && (
-                <EnhancedPagination
-                  simple
-                  currentPage={monthlyDuesMeta.pagination.page}
-                  totalPages={monthlyDuesMeta.pagination.pages}
-                  totalItems={monthlyDuesMeta.pagination.total}
-                  itemsPerPage={monthlyDuesMeta.pagination.limit}
-                  onPageChange={setMonthlyDuesPage}
-                />
-              )}
-            </div>
+          <TabsContent value="invoices" className="mt-6">
+            <InvoicesTab
+              formatFeeAmount={formatFeeAmount}
+              classes={classes}
+              academicYears={academicYears}
+              effectiveBranchId={effectiveBranchId}
+              defaultAcademicYear={defaultAcademicYear}
+              canCreate={canCreateFees}
+              canUpdate={canUpdateFees}
+              onRecordPayment={openQuickCollectFromPrefill}
+            />
           </TabsContent>
 
           {/* Previous Year Due Students Tab */}

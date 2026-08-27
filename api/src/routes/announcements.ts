@@ -7,6 +7,13 @@ import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest } from '../types';
 import { getOrgBranchForCreate } from '../utils/orgFilter';
 import { Student } from '../models/Student';
+import {
+  resolveTeacherStaff,
+  resolveTeacherAllocations,
+  teacherCanAccessClass,
+  TEACHER_FORBIDDEN,
+  TEACHER_STAFF_NOT_FOUND,
+} from '../utils/teacherOwnership';
 
 const router = express.Router();
 router.use(authenticate);
@@ -59,6 +66,18 @@ router.post('/', validate(createSchema), async (req: AuthenticatedRequest, res) 
     if (targetScope === 'organization' && !['platform_admin', 'org_admin'].includes(role)) {
       return res.status(403).json({ success: false, message: 'Only organization admins can send organization-wide announcements' });
     }
+
+    // ── Teacher class ownership check ─────────────────────────────────────────
+    // When a teacher targets a specific class/division they must be allocated to it.
+    if (role === 'teacher' && req.body.targetClassId) {
+      const staff = await resolveTeacherStaff(req);
+      if (!staff) return res.status(403).json(TEACHER_STAFF_NOT_FOUND);
+      const allocations = await resolveTeacherAllocations(req, staff._id);
+      if (!teacherCanAccessClass(allocations, req.body.targetClassId, req.body.targetDivisionId || undefined)) {
+        return res.status(403).json(TEACHER_FORBIDDEN);
+      }
+    }
+    // ─────────────────────────────────────────────────────────────────────────
 
     const orgBranch = getOrgBranchForCreate(req);
     const announcement = await Announcement.create({
@@ -243,6 +262,17 @@ router.put('/:id', validate(createSchema), async (req: AuthenticatedRequest, res
     const isAdmin = ['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role);
     const isCreator = ann.createdBy.toString() === req.user!._id.toString();
     if (!isAdmin && !isCreator) return res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
+
+    // ── Teacher class ownership check on updated target ───────────────────────
+    if (req.user!.role === 'teacher' && req.body.targetClassId) {
+      const staff = await resolveTeacherStaff(req);
+      if (!staff) return res.status(403).json(TEACHER_STAFF_NOT_FOUND);
+      const allocations = await resolveTeacherAllocations(req, staff._id);
+      if (!teacherCanAccessClass(allocations, req.body.targetClassId, req.body.targetDivisionId || undefined)) {
+        return res.status(403).json(TEACHER_FORBIDDEN);
+      }
+    }
+    // ─────────────────────────────────────────────────────────────────────────
 
     ann.title = req.body.title;
     ann.message = req.body.message;

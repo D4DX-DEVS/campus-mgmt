@@ -29,6 +29,7 @@ const Classes = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [selectedBranchId, setSelectedBranchId] = useState('all');
+  const [viewingClass, setViewingClass] = useState<any>(null);
   const { toast } = useToast();
   const { user } = useAuth();
   const { confirm, ConfirmationComponent } = useConfirmation();
@@ -61,6 +62,10 @@ const Classes = () => {
 
   // Check if user has classes create permission (admins bypass)
   const hasClassesCreatePermission = userHasModulePermission(user, 'classes', 'create');
+  const hasClassesUpdatePermission = userHasModulePermission(user, 'classes', 'update');
+  const hasClassesDeletePermission = userHasModulePermission(user, 'classes', 'delete');
+  const showBranchUi = user?.role !== 'teacher';
+  const showClassActions = hasClassesUpdatePermission || hasClassesDeletePermission;
 
   // API hooks
   const { data: classesResponse, isLoading, error } = useClasses({
@@ -163,6 +168,16 @@ const Classes = () => {
     setIsDialogOpen(true);
   };
 
+  const renderStatusBadge = (status: string) => (
+    <span className={`text-xs px-2 py-1 rounded-full ${
+      status === 'active'
+        ? 'bg-green-100 text-green-800'
+        : 'bg-gray-100 text-gray-800'
+    }`}>
+      {status}
+    </span>
+  );
+
   const handleDelete = (id: string, className: string) => {
     confirm(
       {
@@ -205,19 +220,26 @@ const Classes = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-6">
-        <PageHeader title="Classes Management" subtitle="Manage class structures and academic years" icon={GraduationCap}>
-          {hasClassesCreatePermission && (
+      <div className="min-w-0 space-y-4 md:space-y-6">
+        <PageHeader
+          title="Classes Management"
+          subtitle="Manage class structures and academic years"
+          icon={GraduationCap}
+          className="min-w-0 [&_h1]:text-xl md:[&_h1]:text-2xl [&_h1+div]:text-xs md:[&_h1+div]:text-sm"
+        >
+          {(hasClassesCreatePermission || hasClassesUpdatePermission) && (
             <Dialog open={isDialogOpen} onOpenChange={(open) => {
               setIsDialogOpen(open);
               if (!open) resetForm();
             }}>
+              {hasClassesCreatePermission && (
               <DialogTrigger asChild>
                 <Button className="gap-2">
                   <Plus className="w-4 h-4" />
                   Add Class
                 </Button>
               </DialogTrigger>
+              )}
             <DialogContent className="max-w-md">
               <DialogHeader>
                 <DialogTitle>{editingClass ? 'Edit Class' : 'Add New Class'}</DialogTitle>
@@ -328,10 +350,10 @@ const Classes = () => {
           )}
         </PageHeader>
 
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-4">
-              <div className="relative flex-1">
+        <Card className="min-w-0">
+          <CardHeader className="p-3 sm:p-4 md:p-6">
+            <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-center md:gap-4">
+              <div className="relative min-w-0 w-full md:w-auto md:flex-1 md:basis-0">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
                 <Input
                   placeholder="Search by class name or academic year..."
@@ -340,10 +362,11 @@ const Classes = () => {
                     setSearchTerm(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="pl-10"
+                  className="h-10 w-full min-w-0 pl-10"
                 />
               </div>
-              <div className="w-[220px]">
+              {showBranchUi && (
+              <div className="w-full md:w-[220px] md:flex-none md:shrink-0">
                 <Select
                   value={selectedBranchId}
                   onValueChange={(value) => {
@@ -351,7 +374,7 @@ const Classes = () => {
                     setCurrentPage(1);
                   }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="h-10 w-full min-w-0">
                     <SelectValue placeholder="Filter by branch" />
                   </SelectTrigger>
                   <SelectContent>
@@ -368,9 +391,10 @@ const Classes = () => {
                   </SelectContent>
                 </Select>
               </div>
+              )}
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-3 pt-0 sm:p-4 sm:pt-0 md:p-6 md:pt-0">
             {isLoading ? (
               <div className="flex justify-center py-12">
                 <Loader2 className="w-8 h-8 animate-spin" />
@@ -398,54 +422,150 @@ const Classes = () => {
                   </div>
                 ) : (
                   <>
-                    <div className="overflow-x-auto">
+            {hasClassesDeletePermission && (
             <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
+            )}
+
+                    <div className="md:hidden space-y-3">
+                      {hasClassesDeletePermission && (
+                        <div className="flex items-center gap-2 px-0.5">
+                          <Checkbox
+                            checked={selection.allSelected(classes)}
+                            onCheckedChange={() => selection.toggleAll(classes)}
+                            aria-label="Select all"
+                          />
+                          <span className="text-sm text-muted-foreground">Select all</span>
+                        </div>
+                      )}
+                      {classes.map(classItem => (
+                        <div
+                          key={classItem._id}
+                          className="min-w-0 rounded-lg border bg-background p-3 space-y-2.5"
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            {hasClassesDeletePermission && (
+                              <div className="pt-0.5 shrink-0">
+                                <Checkbox
+                                  checked={selection.isSelected(classItem)}
+                                  onCheckedChange={() => selection.toggle(classItem)}
+                                  aria-label={`Select ${classItem.name}`}
+                                />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="font-semibold text-[15px] leading-snug break-words">
+                                {classItem.name}
+                              </p>
+                              <p className="mt-1 text-sm text-muted-foreground break-words">
+                                Academic Year: {classItem.academicYear}
+                              </p>
+                              {showBranchUi && (
+                                <p className="mt-0.5 text-sm text-muted-foreground break-words">
+                                  Branch: {getBranchName(classItem.branchId) || '—'}
+                                </p>
+                              )}
+                              <div className="mt-1.5 flex items-center gap-1.5">
+                                <span className="text-sm text-muted-foreground">Status:</span>
+                                {renderStatusBadge(classItem.status)}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-10 min-w-0"
+                              onClick={() => setViewingClass(classItem)}
+                            >
+                              View Details
+                            </Button>
+                            {hasClassesUpdatePermission && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-10 w-10 p-0 shrink-0"
+                                onClick={() => handleEdit(classItem)}
+                                aria-label={`Edit ${classItem.name}`}
+                              >
+                                <Edit className="w-4 h-4" />
+                              </Button>
+                            )}
+                            {hasClassesDeletePermission && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-10 w-10 p-0 shrink-0"
+                                onClick={() => handleDelete(classItem._id, classItem.name)}
+                                disabled={deleteClassMutation.isPending}
+                                aria-label={`Delete ${classItem.name}`}
+                              >
+                                {deleteClassMutation.isPending ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <Trash2 className="w-4 h-4" />
+                                )}
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="hidden md:block overflow-x-auto">
                       <table className="w-full border-collapse">
                         <thead>
                           <tr className="border-b bg-muted/50">
-                            <th className="w-10 p-3"><Checkbox checked={selection.allSelected(classes)} onCheckedChange={() => selection.toggleAll(classes)} aria-label="Select all" /></th>
-                  <th className="text-left p-3 font-semibold">Class Name</th>
-                            <th className="text-left p-3 font-semibold">Academic Year</th>
-                            <th className="text-left p-3 font-semibold">Branch</th>
-                            <th className="text-left p-3 font-semibold">Status</th>
-                            <th className="text-left p-3 font-semibold">Created Date</th>
-                            <th className="text-right p-3 font-semibold">Actions</th>
+                            {hasClassesDeletePermission && (
+                            <th className="w-10 whitespace-nowrap p-3"><Checkbox checked={selection.allSelected(classes)} onCheckedChange={() => selection.toggleAll(classes)} aria-label="Select all" /></th>
+                            )}
+                  <th className="whitespace-nowrap text-left p-3 font-semibold">Class Name</th>
+                            <th className="whitespace-nowrap text-left p-3 font-semibold">Academic Year</th>
+                            {showBranchUi && (
+                            <th className="whitespace-nowrap text-left p-3 font-semibold">Branch</th>
+                            )}
+                            <th className="whitespace-nowrap text-left p-3 font-semibold">Status</th>
+                            <th className="whitespace-nowrap text-left p-3 font-semibold">Created Date</th>
+                            {showClassActions && (
+                            <th className="whitespace-nowrap text-right p-3 font-semibold">Actions</th>
+                            )}
                           </tr>
                         </thead>
                         <tbody>
                           {classes.map(classItem => (
                             <tr key={classItem._id} className="border-b hover:bg-muted/30">
-                    <td className="w-10 p-3" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(classItem)} onCheckedChange={() => selection.toggle(classItem)} aria-label="Select row" /></td>
-                              <td className="p-3">
+                    {hasClassesDeletePermission && (
+                    <td className="w-10 whitespace-nowrap p-3" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(classItem)} onCheckedChange={() => selection.toggle(classItem)} aria-label="Select row" /></td>
+                    )}
+                              <td className="whitespace-nowrap p-3">
                                 <span className="font-semibold">{classItem.name}</span>
                               </td>
-                              <td className="p-3">
+                              <td className="whitespace-nowrap p-3">
                                 <span className="text-sm">{classItem.academicYear}</span>
                               </td>
-                              <td className="p-3">
+                              {showBranchUi && (
+                              <td className="whitespace-nowrap p-3">
                                 <span className="text-sm text-muted-foreground">
                                   {getBranchName(classItem.branchId) || '—'}
                                 </span>
                               </td>
-                              <td className="p-3">
-                                <span className={`text-xs px-2 py-1 rounded-full ${
-                                  classItem.status === 'active' 
-                                    ? 'bg-green-100 text-green-800' 
-                                    : 'bg-gray-100 text-gray-800'
-                                }`}>
-                                  {classItem.status}
-                                </span>
+                              )}
+                              <td className="whitespace-nowrap p-3">
+                                {renderStatusBadge(classItem.status)}
                               </td>
-                              <td className="p-3">
+                              <td className="whitespace-nowrap p-3">
                                 <span className="text-sm text-muted-foreground">
                                   {new Date(classItem.createdAt).toLocaleDateString()}
                                 </span>
                               </td>
-                              <td className="p-3">
+                              {showClassActions && (
+                              <td className="whitespace-nowrap p-3">
                                 <div className="flex gap-2 justify-end">
+                                  {hasClassesUpdatePermission && (
                                   <Button size="sm" variant="outline" onClick={() => handleEdit(classItem)}>
                                     <Edit className="w-4 h-4" />
                                   </Button>
+                                  )}
+                                  {hasClassesDeletePermission && (
                                   <Button 
                                     size="sm" 
                                     variant="outline" 
@@ -458,8 +578,10 @@ const Classes = () => {
                                       <Trash2 className="w-4 h-4" />
                                     )}
                                   </Button>
+                                  )}
                                 </div>
                               </td>
+                              )}
                             </tr>
                           ))}
                         </tbody>
@@ -467,7 +589,7 @@ const Classes = () => {
                     </div>
                     
                     {pagination && pagination.totalPages > 1 && (
-                      <div className="flex justify-center gap-2 mt-6">
+                      <div className="flex flex-wrap justify-center items-center gap-2 mt-4 md:mt-6">
                         <Button
                           variant="outline"
                           onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
@@ -475,7 +597,7 @@ const Classes = () => {
                         >
                           Previous
                         </Button>
-                        <span className="flex items-center px-4">
+                        <span className="flex items-center px-2 text-sm md:px-4">
                           Page {currentPage} of {pagination.totalPages}
                         </span>
                         <Button
@@ -494,6 +616,61 @@ const Classes = () => {
           </CardContent>
         </Card>
       </div>
+      <Dialog open={!!viewingClass} onOpenChange={(open) => { if (!open) setViewingClass(null); }}>
+        <DialogContent className="max-w-md mx-2">
+          <DialogHeader>
+            <DialogTitle>Class Details</DialogTitle>
+            <DialogDescription>
+              {viewingClass?.name || 'View class information'}
+            </DialogDescription>
+          </DialogHeader>
+          {viewingClass && (
+            <div className="space-y-3 text-sm min-w-0">
+              <div>
+                <span className="text-muted-foreground">Class Name</span>
+                <p className="font-medium break-words">{viewingClass.name}</p>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Academic Year</span>
+                <p className="font-medium break-words">{viewingClass.academicYear}</p>
+              </div>
+              {showBranchUi && (
+                <div>
+                  <span className="text-muted-foreground">Branch</span>
+                  <p className="font-medium break-words">{getBranchName(viewingClass.branchId) || '—'}</p>
+                </div>
+              )}
+              <div>
+                <span className="text-muted-foreground">Status</span>
+                <div className="mt-1">{renderStatusBadge(viewingClass.status)}</div>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Created Date</span>
+                <p className="font-medium">
+                  {viewingClass.createdAt ? new Date(viewingClass.createdAt).toLocaleDateString() : '—'}
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <Button variant="outline" className="h-10" onClick={() => setViewingClass(null)}>
+                  Close
+                </Button>
+                {hasClassesUpdatePermission && (
+                  <Button
+                    className="h-10"
+                    onClick={() => {
+                      const classToEdit = viewingClass;
+                      setViewingClass(null);
+                      handleEdit(classToEdit);
+                    }}
+                  >
+                    Edit
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
       <ConfirmationComponent />
     </AppLayout>
   );

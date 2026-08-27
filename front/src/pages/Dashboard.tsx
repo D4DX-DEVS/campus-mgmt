@@ -633,7 +633,7 @@ const TeacherDashboard = () => {
   const quickActions = [
     { label: 'My Schedule', path: '/my-schedule', icon: Calendar, description: 'View your class timetable', color: 'text-blue-600' },
     { label: 'Mark Attendance', path: '/attendance', icon: Users, description: 'Mark student attendance', color: 'text-green-600' },
-    { label: 'LMS Content', path: '/lms/content', icon: BookOpen, description: 'Manage lessons & content', color: 'text-purple-600' },
+    { label: 'LMS Content', path: '/lms/chapters', icon: BookOpen, description: 'Manage lessons & content', color: 'text-purple-600' },
     { label: 'Assessments', path: '/lms/assessments', icon: ClipboardList, description: 'Create quizzes & assignments', color: 'text-indigo-600' },
     { label: 'Homework', path: '/homework', icon: NotebookPen, description: 'Assign daily homework', color: 'text-teal-600' },
     { label: 'Announcements', path: '/announcements', icon: Megaphone, description: 'Post announcements', color: 'text-yellow-600' },
@@ -643,7 +643,7 @@ const TeacherDashboard = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         <PageHeader
           title="Teacher Dashboard"
           icon={LayoutDashboard}
@@ -663,20 +663,22 @@ const TeacherDashboard = () => {
             <CardTitle>Quick Actions</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
               {quickActions.map((action) => {
                 const Icon = action.icon;
                 return (
                   <Button
                     key={action.path}
                     variant="outline"
-                    className="p-6 h-auto flex-col items-start gap-3 hover:bg-accent"
+                    className="h-full min-w-0 w-full flex-col items-start gap-3 whitespace-normal p-3 sm:p-6 hover:bg-accent"
                     onClick={() => navigate(action.path)}
                   >
-                    <Icon className={`w-6 h-6 ${action.color}`} />
-                    <div className="text-left">
-                      <p className="text-sm font-medium">{action.label}</p>
-                      <p className="text-xs text-muted-foreground">{action.description}</p>
+                    <Icon className={`w-6 h-6 shrink-0 ${action.color}`} />
+                    <div className="min-w-0 w-full text-left">
+                      <p className="text-sm font-medium break-words">{action.label}</p>
+                      <p className="text-xs text-muted-foreground whitespace-normal break-words">
+                        {action.description}
+                      </p>
                     </div>
                   </Button>
                 );

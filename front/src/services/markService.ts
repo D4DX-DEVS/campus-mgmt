@@ -7,6 +7,7 @@ export interface MarkEntry {
   mark: number | null;
   grade: string;
   remarks?: string;
+  sourceSubmissionId?: string;
 }
 
 export interface MarkSheet {

@@ -2,6 +2,7 @@ import express from 'express';
 import { Types } from 'mongoose';
 import Joi from 'joi';
 import { TeacherAllocation } from '../models/TeacherAllocation';
+import { Staff } from '../models/Staff';
 import { authenticate, authorize } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest } from '../types';
@@ -44,9 +45,16 @@ router.get('/', validateQuery(querySchema), async (req: AuthenticatedRequest, re
     const filter: any = {};
     Object.assign(filter, getOrgBranchFilter(req));
 
-    // Teacher can only see their own allocations
+    // Teacher can only see their own allocations. TeacherAllocation.teacherId stores the
+    // teacher's Staff _id (not their User _id), so resolve their Staff record first —
+    // same lookup already used by GET /timetables/my-schedule.
     if (req.user!.role === 'teacher') {
-      filter.teacherId = new Types.ObjectId(req.user!._id);
+      const staff = await Staff.findOne({
+        email: req.user!.email,
+        branchId: req.user!.branchId,
+        status: 'active',
+      }).lean() as any;
+      filter.teacherId = staff ? staff._id : null;
     } else if (teacherId && Types.ObjectId.isValid(teacherId)) {
       filter.teacherId = new Types.ObjectId(teacherId);
     }
@@ -75,7 +83,19 @@ router.get('/', validateQuery(querySchema), async (req: AuthenticatedRequest, re
 // @access  Teacher
 router.get('/my', async (req: AuthenticatedRequest, res) => {
   try {
-    const filter: any = { teacherId: new Types.ObjectId(req.user!._id) };
+    // TeacherAllocation.teacherId stores the teacher's Staff _id (not their User _id),
+    // so resolve their Staff record first — same lookup used by GET /timetables/my-schedule.
+    const staff = await Staff.findOne({
+      email: req.user!.email,
+      branchId: req.user!.branchId,
+      status: 'active',
+    }).lean() as any;
+
+    if (!staff) {
+      return res.status(404).json({ success: false, message: 'Staff profile not found. Ensure your email matches your staff record.' });
+    }
+
+    const filter: any = { teacherId: staff._id };
     Object.assign(filter, getOrgBranchFilter(req));
 
     const items = await TeacherAllocation.find(filter).sort({ className: 1, subjectName: 1 }).lean();

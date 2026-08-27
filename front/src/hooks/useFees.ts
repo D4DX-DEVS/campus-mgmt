@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { feeService, FeeQueryParams, CreateBulkFeePaymentData, CreateFeePaymentData, PaidStudentIdsParams, UpdateFeePaymentData, CancelFeePaymentData } from '@/services/feeService';
+import { feeService, FeeQueryParams, CreateBulkFeePaymentData, CreateFeePaymentData, PaidStudentIdsParams, UpdateFeePaymentData, CancelFeePaymentData, OutstandingQueryParams } from '@/services/feeService';
+import { invoiceService, CreateInvoiceData, InvoiceListParams } from '@/services/invoiceService';
 import { useToast } from '@/hooks/use-toast';
 
 // Query keys
@@ -12,6 +13,9 @@ export const feeKeys = {
   stats: () => [...feeKeys.all, 'stats'] as const,
   previousYearDues: (params: { classId?: string; branchId?: string; page?: number; limit?: number; search?: string }) => [...feeKeys.all, 'previous-year-dues', params] as const,
   monthlyDues: (params: { feeMonth: string; classId?: string; branchId?: string; academicYear?: string; section?: string; view?: 'pending' | 'paid'; page?: number; limit?: number; search?: string }) => [...feeKeys.all, 'monthly-dues', params] as const,
+  outstanding: (params: OutstandingQueryParams) => [...feeKeys.all, 'outstanding', params] as const,
+  invoices: (params: InvoiceListParams) => [...feeKeys.all, 'invoices', params] as const,
+  invoice: (id: string) => [...feeKeys.all, 'invoice', id] as const,
 };
 
 // Get fee payments with pagination and filters
@@ -157,5 +161,68 @@ export const useMonthlyDueStudents = (params: { feeMonth: string; classId?: stri
     queryFn: () => feeService.getMonthlyDueStudents(params),
     enabled: !!params.feeMonth,
     staleTime: 5 * 60 * 1000,
+  });
+};
+
+export const useOutstandingFees = (params: OutstandingQueryParams) => {
+  return useQuery({
+    queryKey: feeKeys.outstanding(params),
+    queryFn: () => feeService.getOutstanding(params),
+    enabled: !!params.feeMonth,
+    staleTime: 60 * 1000,
+  });
+};
+
+export const useInvoices = (params?: InvoiceListParams) => {
+  return useQuery({
+    queryKey: feeKeys.invoices(params || {}),
+    queryFn: () => invoiceService.getInvoices(params),
+    staleTime: 60 * 1000,
+  });
+};
+
+export const useCreateInvoice = () => {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: (data: CreateInvoiceData) => invoiceService.createInvoice(data),
+    onSuccess: (response) => {
+      queryClient.invalidateQueries({ queryKey: feeKeys.all });
+      toast({
+        title: 'Invoice generated',
+        description: response.message || `Invoice ${(response.data as any)?.invoiceNo} created`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Error',
+        description: error.response?.data?.message || 'Something went wrong while generating the invoice.',
+        variant: 'destructive',
+      });
+    },
+  });
+};
+
+export const useCancelInvoice = () => {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => invoiceService.cancelInvoice(id, reason),
+    onSuccess: (response) => {
+      queryClient.invalidateQueries({ queryKey: feeKeys.all });
+      toast({
+        title: 'Invoice cancelled',
+        description: response.message || 'Invoice cancelled successfully',
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Error',
+        description: error.response?.data?.message || 'Something went wrong while cancelling the invoice.',
+        variant: 'destructive',
+      });
+    },
   });
 };

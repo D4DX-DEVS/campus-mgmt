@@ -14,12 +14,30 @@ import { Branch } from '../models/Branch';
 import { Subject } from '../models/Subject';
 import { ActivityLog } from '../models/ActivityLog';
 import { QuestionPool } from '../models/QuestionPool';
+import { Exam } from '../models/Exam';
+import { MarkSheet } from '../models/MarkSheet';
+import { Class } from '../models/Class';
 import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 import { doSpacesService } from '../services/doSpacesService';
+import {
+  applyTeacherClassSubjectFilter,
+  authorizeTeacherMyAllocations,
+  groupAllocationsByClass,
+  groupAllocationsBySubject,
+  resolveTeacherAllocations,
+  resolveTeacherOwnership,
+  resolveTeacherStaff,
+  teacherCanAccessClass,
+  teacherCanAccessSubject,
+  teacherCanMutateLmsContent,
+  TEACHER_FORBIDDEN,
+  TEACHER_STAFF_NOT_FOUND,
+  TeacherContext,
+} from '../utils/teacherOwnership';
 
 const router = express.Router();
 router.use(authenticate);
@@ -36,6 +54,173 @@ function getLmsReadFilter(req: AuthenticatedRequest): Record<string, any> {
   }
   return base;
 }
+
+function refId(value: any): string {
+  if (!value) return '';
+  if (typeof value === 'object' && value._id) return String(value._id);
+  return String(value);
+}
+
+async function getLmsTeacherAllocations(
+  req: AuthenticatedRequest,
+  res: express.Response
+): Promise<{ denied: true } | { allocations: TeacherContext['allocations'] | null }> {
+  const ctx = await resolveTeacherOwnership(req);
+  if (ctx.kind === 'not_teacher') return { allocations: null };
+  if (ctx.kind === 'staff_not_found') {
+    res.status(403).json(TEACHER_STAFF_NOT_FOUND);
+    return { denied: true };
+  }
+  return { allocations: ctx.allocations };
+}
+
+function teacherForbiddenIfUnauthorized(
+  allocations: TeacherContext['allocations'] | null,
+  classId: any,
+  subjectId: any,
+  res: express.Response
+): boolean {
+  if (!allocations) return false;
+  if (!teacherCanAccessSubject(allocations, refId(classId), refId(subjectId))) {
+    res.status(403).json(TEACHER_FORBIDDEN);
+    return true;
+  }
+  return false;
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// TEACHER LMS — My Allocations
+// Access is derived from Staff + TeacherAllocation (never from client IDs).
+// ══════════════════════════════════════════════════════════════════════
+
+// GET /api/lms/teacher/my-allocations
+router.get('/teacher/my-allocations', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const staff = req.user!.role === 'teacher' ? await resolveTeacherStaff(req) : null;
+    const auth = authorizeTeacherMyAllocations(req.user!.role, staff);
+    if (!auth.ok) return res.status(auth.status).json(auth.body);
+    if (!staff) return res.status(403).json(TEACHER_STAFF_NOT_FOUND);
+
+    const academicYear =
+      typeof req.query.academicYear === 'string' && req.query.academicYear && req.query.academicYear !== 'all'
+        ? req.query.academicYear
+        : undefined;
+
+    const allocations = await resolveTeacherAllocations(req, staff._id, academicYear);
+    res.json({ success: true, data: allocations });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// GET /api/lms/teacher/my-classes
+router.get('/teacher/my-classes', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const staff = req.user!.role === 'teacher' ? await resolveTeacherStaff(req) : null;
+    const auth = authorizeTeacherMyAllocations(req.user!.role, staff);
+    if (!auth.ok) return res.status(auth.status).json(auth.body);
+    if (!staff) return res.status(403).json(TEACHER_STAFF_NOT_FOUND);
+
+    const academicYear =
+      typeof req.query.academicYear === 'string' && req.query.academicYear && req.query.academicYear !== 'all'
+        ? req.query.academicYear
+        : undefined;
+
+    const allocations = await resolveTeacherAllocations(req, staff._id, academicYear);
+    const classIds = [...new Set(allocations.map((a) => a.classId))];
+    const divisionIds = [...new Set(allocations.map((a) => a.divisionId).filter((id): id is string => !!id))];
+
+    const orgFilter = getOrgBranchFilter(req);
+
+    const [classDocs, divisionDocs] = await Promise.all([
+      classIds.length
+        ? Class.find({ _id: { $in: classIds }, ...orgFilter }).select('name academicYear').lean()
+        : Promise.resolve([] as any[]),
+      divisionIds.length
+        ? Division.find({ _id: { $in: divisionIds }, ...orgFilter }).select('name').lean()
+        : Promise.resolve([] as any[]),
+    ]);
+
+    const classMeta = Object.fromEntries(
+      classDocs.map((c: any) => [String(c._id), { name: c.name as string, academicYear: c.academicYear as string }])
+    );
+    const divisionMeta = Object.fromEntries(
+      divisionDocs.map((d: any) => [String(d._id), { name: d.name as string }])
+    );
+
+    res.json({ success: true, data: groupAllocationsByClass(allocations, classMeta, divisionMeta) });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// GET /api/lms/teacher/my-subjects
+router.get('/teacher/my-subjects', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const staff = req.user!.role === 'teacher' ? await resolveTeacherStaff(req) : null;
+    const auth = authorizeTeacherMyAllocations(req.user!.role, staff);
+    if (!auth.ok) return res.status(auth.status).json(auth.body);
+    if (!staff) return res.status(403).json(TEACHER_STAFF_NOT_FOUND);
+
+    const academicYear =
+      typeof req.query.academicYear === 'string' && req.query.academicYear && req.query.academicYear !== 'all'
+        ? req.query.academicYear
+        : undefined;
+
+    const allocations = await resolveTeacherAllocations(req, staff._id, academicYear);
+    const classIds = [...new Set(allocations.map((a) => a.classId))];
+    const divisionIds = [...new Set(allocations.map((a) => a.divisionId).filter((id): id is string => !!id))];
+    const allocatedSubjectIds = [...new Set(allocations.map((a) => a.subjectId).filter((id): id is string => !!id))];
+    const classTeacherClassIds = [...new Set(allocations.filter((a) => a.isClassTeacher).map((a) => a.classId))];
+
+    const orgFilter = getOrgBranchFilter(req);
+
+    const subjectOr: any[] = [];
+    if (allocatedSubjectIds.length) subjectOr.push({ _id: { $in: allocatedSubjectIds } });
+    if (classTeacherClassIds.length) subjectOr.push({ classIds: { $in: classTeacherClassIds } });
+
+    const [classDocs, divisionDocs, subjectDocs] = await Promise.all([
+      classIds.length
+        ? Class.find({ _id: { $in: classIds }, ...orgFilter }).select('name academicYear').lean()
+        : Promise.resolve([] as any[]),
+      divisionIds.length
+        ? Division.find({ _id: { $in: divisionIds }, ...orgFilter }).select('name').lean()
+        : Promise.resolve([] as any[]),
+      subjectOr.length
+        ? Subject.find({ status: 'active', ...orgFilter, $or: subjectOr }).select('name code classIds').lean()
+        : Promise.resolve([] as any[]),
+    ]);
+
+    const classMeta = Object.fromEntries(
+      classDocs.map((c: any) => [String(c._id), { name: c.name as string, academicYear: c.academicYear as string }])
+    );
+    const divisionMeta = Object.fromEntries(
+      divisionDocs.map((d: any) => [String(d._id), { name: d.name as string }])
+    );
+    const subjectMeta = Object.fromEntries(
+      subjectDocs.map((s: any) => [String(s._id), { name: s.name as string, code: s.code as string }])
+    );
+
+    const classTeacherSet = new Set(classTeacherClassIds);
+    const classSubjectIds: Record<string, string[]> = {};
+    for (const s of subjectDocs as any[]) {
+      const subjectId = String(s._id);
+      for (const rawClassId of s.classIds || []) {
+        const classId = String(rawClassId);
+        if (!classTeacherSet.has(classId)) continue;
+        if (!classSubjectIds[classId]) classSubjectIds[classId] = [];
+        if (!classSubjectIds[classId].includes(subjectId)) classSubjectIds[classId].push(subjectId);
+      }
+    }
+
+    res.json({
+      success: true,
+      data: groupAllocationsBySubject(allocations, subjectMeta, classMeta, divisionMeta, classSubjectIds),
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
 
 // ── Multer config for content file uploads ──
 const storage = multer.memoryStorage();
@@ -88,6 +273,9 @@ const chapterQuerySchema = Joi.object({
 
 // GET /api/lms/chapters
 router.get('/chapters', checkPermission('lms', 'read'), validateQuery(chapterQuerySchema), async (req: AuthenticatedRequest, res) => {
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const { page = 1, limit = 50, search = '', subjectId = '', classId = '', status = '', sortBy = 'chapterNumber', sortOrder = 'asc' } = req.query as QueryParams;
   const filter: any = {};
   Object.assign(filter, getLmsReadFilter(req));
@@ -100,6 +288,7 @@ router.get('/chapters', checkPermission('lms', 'read'), validateQuery(chapterQue
   if (subjectId && Types.ObjectId.isValid(subjectId)) filter.subjectId = new Types.ObjectId(subjectId);
   if (classId && Types.ObjectId.isValid(classId)) filter.classId = new Types.ObjectId(classId);
   if (status) filter.status = status;
+  if (teacher.allocations) applyTeacherClassSubjectFilter(filter, teacher.allocations);
 
   const skip = (Number(page) - 1) * Number(limit);
   const sortOptions: any = { [sortBy as string]: sortOrder === 'asc' ? 1 : -1 };
@@ -123,17 +312,25 @@ router.get('/chapters', checkPermission('lms', 'read'), validateQuery(chapterQue
 // GET /api/lms/chapters/:id
 router.get('/chapters/:id', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getLmsReadFilter(req));
   const chapter = await Chapter.findOne(filter)
     .populate('subjectId', 'name code')
     .populate('classId', 'name');
   if (!chapter) return res.status(404).json({ success: false, message: 'Not found' });
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, chapter.classId, chapter.subjectId, res)) return;
   res.json({ success: true, data: chapter });
 });
 
 // POST /api/lms/chapters
 router.post('/chapters', checkPermission('lms', 'create'), validate(chapterCreateSchema), async (req: AuthenticatedRequest, res) => {
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, req.body.classId, req.body.subjectId, res)) return;
+
   const orgBranch = getOrgBranchForCreate(req);
   const chapter = await Chapter.create({ ...req.body, createdBy: req.user!._id, ...orgBranch });
 
@@ -153,8 +350,15 @@ router.post('/chapters', checkPermission('lms', 'create'), validate(chapterCreat
 // PUT /api/lms/chapters/:id
 router.put('/chapters/:id', checkPermission('lms', 'update'), validate(chapterUpdateSchema), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
+  const existing = await Chapter.findOne(filter);
+  if (!existing) return res.status(404).json({ success: false, message: 'Not found' });
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, existing.classId, existing.subjectId, res)) return;
+
   const chapter = await Chapter.findOneAndUpdate(filter, req.body, { new: true, runValidators: true });
   if (!chapter) return res.status(404).json({ success: false, message: 'Not found' });
   res.json({ success: true, message: 'Chapter updated', data: chapter });
@@ -163,8 +367,15 @@ router.put('/chapters/:id', checkPermission('lms', 'update'), validate(chapterUp
 // DELETE /api/lms/chapters/:id
 router.delete('/chapters/:id', checkPermission('lms', 'delete'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
+  const existing = await Chapter.findOne(filter);
+  if (!existing) return res.status(404).json({ success: false, message: 'Not found' });
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, existing.classId, existing.subjectId, res)) return;
+
   const chapter = await Chapter.findOneAndDelete(filter);
   if (!chapter) return res.status(404).json({ success: false, message: 'Not found' });
 
@@ -179,7 +390,19 @@ router.put('/chapters-reorder', checkPermission('lms', 'update'), async (req: Au
   const { items } = req.body; // [{ _id, chapterNumber }]
   if (!Array.isArray(items)) return res.status(400).json({ success: false, message: 'items array required' });
 
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const orgBranch = getOrgBranchFilter(req);
+  if (teacher.allocations) {
+    const ids = items.filter((item: any) => Types.ObjectId.isValid(item._id)).map((item: any) => item._id);
+    const docs = await Chapter.find({ _id: { $in: ids }, ...orgBranch }).select('classId subjectId');
+    for (const doc of docs) {
+      if (teacherForbiddenIfUnauthorized(teacher.allocations, doc.classId, doc.subjectId, res)) return;
+    }
+    if (docs.length !== ids.length) return res.status(403).json(TEACHER_FORBIDDEN);
+  }
+
   const ops = items.map((item: { _id: string; chapterNumber: number }) => ({
     updateOne: {
       filter: { _id: new Types.ObjectId(item._id), ...orgBranch },
@@ -241,6 +464,9 @@ const contentQuerySchema = Joi.object({
 
 // GET /api/lms/content
 router.get('/content', checkPermission('lms', 'read'), validateQuery(contentQuerySchema), async (req: AuthenticatedRequest, res) => {
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const { page = 1, limit = 50, search = '', chapterId = '', subjectId = '', classId = '', contentType = '', status = '', sortBy = 'sortOrder', sortOrder = 'asc' } = req.query as QueryParams;
   const filter: any = {};
   Object.assign(filter, getLmsReadFilter(req));
@@ -255,6 +481,7 @@ router.get('/content', checkPermission('lms', 'read'), validateQuery(contentQuer
   if (classId && Types.ObjectId.isValid(classId)) filter.classId = new Types.ObjectId(classId);
   if (contentType) filter.contentType = contentType;
   if (status) filter.status = status;
+  if (teacher.allocations) applyTeacherClassSubjectFilter(filter, teacher.allocations);
 
   const skip = (Number(page) - 1) * Number(limit);
   const sortOptions: any = { [sortBy as string]: sortOrder === 'asc' ? 1 : -1 };
@@ -279,6 +506,9 @@ router.get('/content', checkPermission('lms', 'read'), validateQuery(contentQuer
 // GET /api/lms/content/:id
 router.get('/content/:id', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getLmsReadFilter(req));
   const content = await LessonContent.findOne(filter)
@@ -286,6 +516,7 @@ router.get('/content/:id', checkPermission('lms', 'read'), async (req: Authentic
     .populate('subjectId', 'name code')
     .populate('classId', 'name');
   if (!content) return res.status(404).json({ success: false, message: 'Not found' });
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, content.classId, content.subjectId, res)) return;
   res.json({ success: true, data: content });
 });
 
@@ -306,6 +537,15 @@ router.post('/content', checkPermission('lms', 'create'), (req, res, next) => {
 
   const { error } = contentCreateSchema.validate(data, { stripUnknown: true });
   if (error) return res.status(400).json({ success: false, message: error.details[0].message });
+
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+  if (teacher.allocations) {
+    const chapter = await Chapter.findOne({ _id: data.chapterId, ...getLmsReadFilter(req) });
+    if (!chapter) return res.status(404).json({ success: false, message: 'Not found' });
+    if (teacherForbiddenIfUnauthorized(teacher.allocations, chapter.classId, chapter.subjectId, res)) return;
+    if (teacherForbiddenIfUnauthorized(teacher.allocations, data.classId, data.subjectId, res)) return;
+  }
 
   const orgBranch = getOrgBranchForCreate(req);
 
@@ -357,6 +597,9 @@ router.put('/content/:id', checkPermission('lms', 'update'), (req, res, next) =>
 }, async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
 
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const data = { ...req.body };
   if (typeof data.tags === 'string') {
     try { data.tags = JSON.parse(data.tags); } catch { data.tags = data.tags.split(',').map((t: string) => t.trim()).filter(Boolean); }
@@ -382,6 +625,23 @@ router.put('/content/:id', checkPermission('lms', 'update'), (req, res, next) =>
 
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
+  const existing = await LessonContent.findOne(filter);
+  if (!existing) return res.status(404).json({ success: false, message: 'Not found' });
+
+  if (teacher.allocations) {
+    const intended = {
+      classId: data.classId ? String(data.classId) : undefined,
+      subjectId: data.subjectId ? String(data.subjectId) : undefined,
+    };
+    if (!teacherCanMutateLmsContent(
+      teacher.allocations,
+      { classId: refId(existing.classId), subjectId: refId(existing.subjectId) },
+      intended
+    )) {
+      return res.status(403).json(TEACHER_FORBIDDEN);
+    }
+  }
+
   const content = await LessonContent.findOneAndUpdate(filter, data, { new: true, runValidators: true });
   if (!content) return res.status(404).json({ success: false, message: 'Not found' });
   res.json({ success: true, message: 'Content updated', data: content });
@@ -390,8 +650,15 @@ router.put('/content/:id', checkPermission('lms', 'update'), (req, res, next) =>
 // DELETE /api/lms/content/:id
 router.delete('/content/:id', checkPermission('lms', 'delete'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
+  const existing = await LessonContent.findOne(filter);
+  if (!existing) return res.status(404).json({ success: false, message: 'Not found' });
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, existing.classId, existing.subjectId, res)) return;
+
   const content = await LessonContent.findOneAndDelete(filter);
   if (!content) return res.status(404).json({ success: false, message: 'Not found' });
   res.json({ success: true, message: 'Content deleted' });
@@ -400,8 +667,15 @@ router.delete('/content/:id', checkPermission('lms', 'delete'), async (req: Auth
 // POST /api/lms/content/:id/publish
 router.post('/content/:id/publish', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
+  const existing = await LessonContent.findOne(filter);
+  if (!existing) return res.status(404).json({ success: false, message: 'Not found' });
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, existing.classId, existing.subjectId, res)) return;
+
   const content = await LessonContent.findOneAndUpdate(filter, { status: 'published' }, { new: true });
   if (!content) return res.status(404).json({ success: false, message: 'Not found' });
   res.json({ success: true, message: 'Content published', data: content });
@@ -412,7 +686,19 @@ router.put('/content-reorder', checkPermission('lms', 'update'), async (req: Aut
   const { items } = req.body;
   if (!Array.isArray(items)) return res.status(400).json({ success: false, message: 'items array required' });
 
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const orgBranch = getOrgBranchFilter(req);
+  if (teacher.allocations) {
+    const ids = items.filter((item: any) => Types.ObjectId.isValid(item._id)).map((item: any) => item._id);
+    const docs = await LessonContent.find({ _id: { $in: ids }, ...orgBranch }).select('classId subjectId');
+    for (const doc of docs) {
+      if (teacherForbiddenIfUnauthorized(teacher.allocations, doc.classId, doc.subjectId, res)) return;
+    }
+    if (docs.length !== ids.length) return res.status(403).json(TEACHER_FORBIDDEN);
+  }
+
   const ops = items.map((item: { _id: string; sortOrder: number }) => ({
     updateOne: {
       filter: { _id: new Types.ObjectId(item._id), ...orgBranch },
@@ -425,11 +711,15 @@ router.put('/content-reorder', checkPermission('lms', 'update'), async (req: Aut
 
 // GET /api/lms/stats — Summary per class/subject
 router.get('/stats', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = {};
   Object.assign(filter, getLmsReadFilter(req));
   const { classId, subjectId } = req.query as QueryParams;
   if (classId && Types.ObjectId.isValid(classId)) filter.classId = new Types.ObjectId(classId);
   if (subjectId && Types.ObjectId.isValid(subjectId)) filter.subjectId = new Types.ObjectId(subjectId);
+  if (teacher.allocations) applyTeacherClassSubjectFilter(filter, teacher.allocations);
 
   const [totalChapters, totalContent, publishedContent, draftContent] = await Promise.all([
     Chapter.countDocuments(filter),
@@ -500,6 +790,7 @@ const assessmentCreateSchema = Joi.object({
   questions: Joi.array().items(questionSchema).default([]),
   settings: assessmentSettingsSchema.default(),
   status: Joi.string().valid('draft', 'published', 'archived').default('draft'),
+  linkedExamId: Joi.string().optional().allow('', null),
   branchId: Joi.string().optional()
 });
 
@@ -514,6 +805,7 @@ const assessmentUpdateSchema = Joi.object({
   settings: assessmentSettingsSchema.optional(),
   status: Joi.string().valid('draft', 'published', 'archived').optional(),
   chapterId: Joi.string().optional().allow('', null),
+  linkedExamId: Joi.string().optional().allow('', null),
   branchId: Joi.string().optional().allow('')
 });
 
@@ -533,6 +825,9 @@ const assessmentQuerySchema = Joi.object({
 
 // GET /api/lms/assessments
 router.get('/assessments', checkPermission('lms', 'read'), validateQuery(assessmentQuerySchema), async (req: AuthenticatedRequest, res) => {
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const { page = 1, limit = 50, search = '', subjectId = '', classId = '', chapterId = '', status = '', sortBy = 'createdAt', sortOrder = 'desc' } = req.query as QueryParams;
   const assessmentType = (req.query as any).assessmentType || '';
   const filter: any = {};
@@ -548,6 +843,7 @@ router.get('/assessments', checkPermission('lms', 'read'), validateQuery(assessm
   if (chapterId && Types.ObjectId.isValid(chapterId)) filter.chapterId = new Types.ObjectId(chapterId);
   if (assessmentType) filter.assessmentType = assessmentType;
   if (status) filter.status = status;
+  if (teacher.allocations) applyTeacherClassSubjectFilter(filter, teacher.allocations);
 
   const skip = (Number(page) - 1) * Number(limit);
   const sortOptions: any = { [sortBy as string]: sortOrder === 'asc' ? 1 : -1 };
@@ -572,6 +868,9 @@ router.get('/assessments', checkPermission('lms', 'read'), validateQuery(assessm
 // GET /api/lms/assessments/:id
 router.get('/assessments/:id', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getLmsReadFilter(req));
   const assessment = await LmsAssessment.findOne(filter)
@@ -579,6 +878,7 @@ router.get('/assessments/:id', checkPermission('lms', 'read'), async (req: Authe
     .populate('classId', 'name')
     .populate('chapterId', 'name chapterNumber');
   if (!assessment) return res.status(404).json({ success: false, message: 'Not found' });
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, assessment.classId, assessment.subjectId, res)) return;
   res.json({ success: true, data: assessment });
 });
 
@@ -607,6 +907,10 @@ router.get('/assessments/:id/student', async (req: AuthenticatedRequest, res) =>
 
 // POST /api/lms/assessments
 router.post('/assessments', checkPermission('lms', 'create'), validate(assessmentCreateSchema), async (req: AuthenticatedRequest, res) => {
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, req.body.classId, req.body.subjectId, res)) return;
+
   const orgBranch = getOrgBranchForCreate(req);
   const data = { ...req.body };
 
@@ -617,6 +921,18 @@ router.post('/assessments', checkPermission('lms', 'create'), validate(assessmen
 
   // Clean empty chapterId
   if (!data.chapterId) delete data.chapterId;
+
+  // A linked exam must belong to the same organization/branch this assessment is being created in
+  if (!data.linkedExamId) {
+    delete data.linkedExamId;
+  } else if (!Types.ObjectId.isValid(data.linkedExamId)) {
+    return res.status(400).json({ success: false, message: 'The provided linked exam ID is not valid.' });
+  } else {
+    const linkedExam = await Exam.findOne({ _id: data.linkedExamId, ...orgBranch });
+    if (!linkedExam) {
+      return res.status(400).json({ success: false, message: 'Linked exam was not found in your organization/branch.' });
+    }
+  }
 
   const assessment = await LmsAssessment.create({ ...data, createdBy: req.user!._id, ...orgBranch });
 
@@ -636,8 +952,18 @@ router.post('/assessments', checkPermission('lms', 'create'), validate(assessmen
 // PUT /api/lms/assessments/:id
 router.put('/assessments/:id', checkPermission('lms', 'update'), validate(assessmentUpdateSchema), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = { _id: req.params.id };
-  Object.assign(filter, getOrgBranchFilter(req));
+  const orgBranch = getOrgBranchFilter(req);
+  Object.assign(filter, orgBranch);
+
+  // Fetch existing document for ownership check before applying the update
+  const existing = await LmsAssessment.findOne(filter).select('classId subjectId');
+  if (!existing) return res.status(404).json({ success: false, message: 'Not found' });
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, existing.classId, existing.subjectId, res)) return;
+
   const data = { ...req.body };
 
   // Auto-calculate totalMarks
@@ -645,6 +971,18 @@ router.put('/assessments/:id', checkPermission('lms', 'update'), validate(assess
     data.totalMarks = data.questions.reduce((sum: number, q: any) => sum + (q.marks || 0), 0);
   }
   if (data.chapterId === '' || data.chapterId === null) data.chapterId = undefined;
+
+  if (data.linkedExamId === '' || data.linkedExamId === null) {
+    data.linkedExamId = undefined;
+  } else if (data.linkedExamId !== undefined) {
+    if (!Types.ObjectId.isValid(data.linkedExamId)) {
+      return res.status(400).json({ success: false, message: 'The provided linked exam ID is not valid.' });
+    }
+    const linkedExam = await Exam.findOne({ _id: data.linkedExamId, ...orgBranch });
+    if (!linkedExam) {
+      return res.status(400).json({ success: false, message: 'Linked exam was not found in your organization/branch.' });
+    }
+  }
 
   const assessment = await LmsAssessment.findOneAndUpdate(filter, data, { new: true, runValidators: true });
   if (!assessment) return res.status(404).json({ success: false, message: 'Not found' });
@@ -654,8 +992,17 @@ router.put('/assessments/:id', checkPermission('lms', 'update'), validate(assess
 // DELETE /api/lms/assessments/:id
 router.delete('/assessments/:id', checkPermission('lms', 'delete'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
+
+  // Fetch for ownership check before deleting
+  const existing = await LmsAssessment.findOne(filter).select('classId subjectId');
+  if (!existing) return res.status(404).json({ success: false, message: 'Not found' });
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, existing.classId, existing.subjectId, res)) return;
+
   const assessment = await LmsAssessment.findOneAndDelete(filter);
   if (!assessment) return res.status(404).json({ success: false, message: 'Not found' });
   // Also delete submissions for this assessment
@@ -666,10 +1013,14 @@ router.delete('/assessments/:id', checkPermission('lms', 'delete'), async (req: 
 // POST /api/lms/assessments/:id/publish
 router.post('/assessments/:id/publish', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
   const assessment = await LmsAssessment.findOne(filter);
   if (!assessment) return res.status(404).json({ success: false, message: 'Not found' });
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, assessment.classId, assessment.subjectId, res)) return;
   if (assessment.questions.length === 0 && assessment.assessmentType !== 'assignment') {
     return res.status(400).json({ success: false, message: 'Cannot publish assessment with no questions' });
   }
@@ -681,10 +1032,16 @@ router.post('/assessments/:id/publish', checkPermission('lms', 'update'), async 
 // POST /api/lms/assessments/:id/duplicate
 router.post('/assessments/:id/duplicate', checkPermission('lms', 'create'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
   const original = await LmsAssessment.findOne(filter);
   if (!original) return res.status(404).json({ success: false, message: 'Not found' });
+
+  // Verify ownership of the source assessment
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, original.classId, original.subjectId, res)) return;
 
   const orgBranch = getOrgBranchForCreate(req);
   const clone = original.toObject();
@@ -694,13 +1051,197 @@ router.post('/assessments/:id/duplicate', checkPermission('lms', 'create'), asyn
   clone.createdBy = req.user!._id;
   Object.assign(clone, orgBranch);
 
-  // Override class/subject if provided in body
+  // Override class/subject if provided in body — validate against allocation too
   if (req.body.classId) clone.classId = req.body.classId;
   if (req.body.subjectId) clone.subjectId = req.body.subjectId;
+  // Validate the destination class/subject after any override
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, clone.classId, clone.subjectId, res)) return;
 
   const newAssessment = await LmsAssessment.create(clone);
   res.status(201).json({ success: true, message: 'Assessment duplicated', data: newAssessment });
 });
+
+// POST /api/lms/assessments/:id/push-to-marksheet — merge graded LMS scores into the linked Exam's MarkSheet(s)
+router.post(
+  '/assessments/:id/push-to-marksheet',
+  checkPermission('lms', 'read'),
+  checkPermission('marks', 'update'),
+  async (req: AuthenticatedRequest, res) => {
+    if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+
+    // Everything below is resolved server-side from the assessment and the requester's own
+    // org/branch context — the request body is never trusted for classId/subjectId/divisionId/studentId.
+    const orgBranch = getOrgBranchForCreate(req);
+
+    const assessment = await LmsAssessment.findOne({ _id: req.params.id, ...getLmsReadFilter(req) });
+    if (!assessment) return res.status(404).json({ success: false, message: 'Assessment was not found.' });
+    if (!assessment.linkedExamId) {
+      return res.status(400).json({ success: false, message: 'This assessment is not linked to an exam.' });
+    }
+    if (!assessment.totalMarks || assessment.totalMarks <= 0) {
+      return res.status(400).json({ success: false, message: 'Assessment has no total marks configured — cannot scale scores.' });
+    }
+
+    // The linked exam must belong to the requester's own organization/branch — this is what
+    // prevents pushing into an unrelated tenant's exam even if the assessment itself is org-level shared content.
+    const exam = await Exam.findOne({ _id: assessment.linkedExamId, ...orgBranch });
+    if (!exam) {
+      return res.status(400).json({ success: false, message: 'Linked exam was not found in your organization/branch.' });
+    }
+
+    const [subject, cls] = await Promise.all([
+      Subject.findOne({ _id: assessment.subjectId, organizationId: orgBranch.organizationId }),
+      Class.findById(assessment.classId)
+    ]);
+    if (!subject) return res.status(400).json({ success: false, message: 'Subject for this assessment was not found.' });
+    if (!cls) return res.status(400).json({ success: false, message: 'Class for this assessment was not found.' });
+
+    // Only graded submissions belonging to the requester's own tenant scope are eligible
+    const gradedSubmissions = await StudentSubmission.find({
+      assessmentId: assessment._id,
+      status: 'graded',
+      ...orgBranch
+    }).lean();
+
+    const notGradedCount = await StudentSubmission.countDocuments({
+      assessmentId: assessment._id,
+      status: { $ne: 'graded' },
+      ...orgBranch
+    });
+
+    const result = { transferred: 0, skippedConflict: 0, skippedNotGraded: notGradedCount, skippedInvalidStudent: 0, skippedFinalized: 0 };
+
+    if (gradedSubmissions.length === 0) {
+      return res.json({ success: true, message: 'No graded submissions to transfer', data: result });
+    }
+
+    // A retaken assessment can have more than one graded submission per student — keep only the
+    // highest-scoring attempt per student.
+    const bestByStudent = new Map<string, typeof gradedSubmissions[number]>();
+    for (const sub of gradedSubmissions) {
+      const key = sub.studentId.toString();
+      const existing = bestByStudent.get(key);
+      if (!existing || (sub.totalMarksAwarded || 0) > (existing.totalMarksAwarded || 0)) {
+        bestByStudent.set(key, sub);
+      }
+    }
+
+    // Resolve authoritative student + division info from the database (never trust the client)
+    const studentIds = Array.from(bestByStudent.keys());
+    const students = await Student.find({ _id: { $in: studentIds }, ...orgBranch }).select('name admissionNo classId section').lean();
+    const studentMap = new Map(students.map(s => [s._id.toString(), s]));
+
+    const divisions = await Division.find({ classId: assessment.classId, ...orgBranch }).select('name').lean();
+    const divisionByName = new Map(divisions.map(d => [d.name, d]));
+
+    // Group eligible students by resolved divisionId (undefined = whole-class sheet, no division split)
+    const groups = new Map<string, { divisionId?: any; divisionName?: string; students: { student: any; submission: typeof gradedSubmissions[number] }[] }>();
+    for (const [studentId, submission] of bestByStudent) {
+      const student = studentMap.get(studentId);
+      if (!student || student.classId.toString() !== assessment.classId.toString()) {
+        result.skippedInvalidStudent++;
+        continue;
+      }
+      const division = student.section ? divisionByName.get(student.section) : undefined;
+      const groupKey = division ? division._id.toString() : '__none__';
+      if (!groups.has(groupKey)) {
+        groups.set(groupKey, { divisionId: division?._id, divisionName: division?.name, students: [] });
+      }
+      groups.get(groupKey)!.students.push({ student, submission });
+    }
+
+    for (const group of groups.values()) {
+      const sheetFilter: any = {
+        examId: exam._id,
+        subjectId: assessment.subjectId,
+        classId: assessment.classId,
+        ...orgBranch
+      };
+      if (group.divisionId) sheetFilter.divisionId = group.divisionId;
+
+      // Atomically ensure exactly one MarkSheet document exists for this key — never creates duplicates
+      let sheet = await MarkSheet.findOneAndUpdate(
+        sheetFilter,
+        {
+          $setOnInsert: {
+            ...sheetFilter,
+            examName: exam.name,
+            subjectName: subject.name,
+            className: cls.name,
+            divisionName: group.divisionName,
+            academicYear: exam.academicYear,
+            maxMark: subject.maxMark,
+            passMark: subject.passMark,
+            entries: [],
+            isFinalized: false,
+            createdBy: req.user!._id
+          }
+        },
+        { new: true, upsert: true, runValidators: true }
+      );
+
+      if (sheet.isFinalized) {
+        result.skippedFinalized += group.students.length;
+        continue;
+      }
+
+      let changed = false;
+      for (const { student, submission } of group.students) {
+        // Scale the LMS score onto the subject's mark scale — never copy raw LMS marks directly
+        const scaledMark = Math.round(((submission.totalMarksAwarded || 0) / assessment.totalMarks) * subject.maxMark);
+
+        const idx = sheet.entries.findIndex(e => e.studentId.toString() === student._id.toString());
+        if (idx === -1) {
+          sheet.entries.push({
+            studentId: student._id,
+            studentName: student.name,
+            admissionNo: student.admissionNo,
+            mark: scaledMark,
+            grade: '',
+            sourceSubmissionId: submission._id
+          } as any);
+          result.transferred++;
+          changed = true;
+          continue;
+        }
+
+        const entry = sheet.entries[idx];
+        const isBlank = entry.mark === null || entry.mark === undefined;
+        // Any entry that already carries a sourceSubmissionId was itself LMS-authored (never
+        // manually typed), so it's always safe to refresh — this is what lets a re-push pick up
+        // a re-grade or a better retake attempt without re-checking the exact submission id.
+        const wasLmsAuthored = !!entry.sourceSubmissionId;
+        if (isBlank || wasLmsAuthored) {
+          entry.mark = scaledMark;
+          entry.sourceSubmissionId = submission._id as any;
+          result.transferred++;
+          changed = true;
+        } else {
+          // Existing value has no LMS provenance and isn't blank — treat as manually entered
+          // and never overwrite it.
+          result.skippedConflict++;
+        }
+      }
+
+      if (changed) {
+        sheet.updatedBy = req.user!._id as any;
+        await sheet.save();
+      }
+    }
+
+    await ActivityLog.create({
+      userId: req.user!._id,
+      userName: req.user!.name,
+      userRole: req.user!.role,
+      action: 'update',
+      module: 'marks',
+      details: `Pushed LMS assessment "${assessment.title}" scores to mark sheet for exam "${exam.name}" (${result.transferred} transferred, ${result.skippedConflict} conflicts, ${result.skippedFinalized} finalized-skipped)`,
+      ...orgBranch
+    });
+
+    res.json({ success: true, message: `Transferred ${result.transferred} score(s)`, data: result });
+  }
+);
 
 // ══════════════════════════════════════════════════════════════════════
 // SUBMISSION ROUTES
@@ -972,6 +1513,9 @@ router.post('/submissions', (req, res, next) => {
 // POST /api/lms/submissions/:id/grade — teacher grades a submission
 router.post('/submissions/:id/grade', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
   const submission = await StudentSubmission.findOne(filter);
@@ -982,9 +1526,10 @@ router.post('/submissions/:id/grade', checkPermission('lms', 'update'), async (r
 
   const { answers, feedback, totalMarksAwarded } = req.body;
 
-  // Get assessment for totalMarks
+  // Get assessment for totalMarks and ownership check
   const assessment = await LmsAssessment.findById(submission.assessmentId);
   if (!assessment) return res.status(404).json({ success: false, message: 'Assessment was not found.' });
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, assessment.classId, assessment.subjectId, res)) return;
 
   // Update answers with grades if provided
   if (Array.isArray(answers)) {
@@ -1011,8 +1556,21 @@ router.post('/submissions/:id/grade', checkPermission('lms', 'update'), async (r
 // POST /api/lms/submissions/:id/return — return for revision
 router.post('/submissions/:id/return', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
+
+  // Fetch submission to resolve assessment for ownership check
+  const submissionDoc = await StudentSubmission.findOne(filter).select('assessmentId');
+  if (!submissionDoc) return res.status(404).json({ success: false, message: 'Not found' });
+  if (teacher.allocations) {
+    const assessmentForReturn = await LmsAssessment.findById(submissionDoc.assessmentId).select('classId subjectId');
+    if (!assessmentForReturn) return res.status(404).json({ success: false, message: 'Assessment was not found.' });
+    if (teacherForbiddenIfUnauthorized(teacher.allocations, assessmentForReturn.classId, assessmentForReturn.subjectId, res)) return;
+  }
+
   const submission = await StudentSubmission.findOneAndUpdate(
     filter,
     { status: 'returned', feedback: req.body.feedback || 'Returned for revision' },
@@ -1025,6 +1583,9 @@ router.post('/submissions/:id/return', checkPermission('lms', 'update'), async (
 // GET /api/lms/submissions/assessment-summary/:assessmentId — summary for teacher
 router.get('/submissions/assessment-summary/:assessmentId', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   if (!Types.ObjectId.isValid(req.params.assessmentId)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
+  const teacher = await getLmsTeacherAllocations(req, res);
+  if ('denied' in teacher) return;
+
   const assessmentObjId = new Types.ObjectId(req.params.assessmentId);
   const orgBranch = getOrgBranchFilter(req);
 
@@ -1035,6 +1596,7 @@ router.get('/submissions/assessment-summary/:assessmentId', checkPermission('lms
   ]);
 
   if (!assessment) return res.status(404).json({ success: false, message: 'Assessment was not found.' });
+  if (teacherForbiddenIfUnauthorized(teacher.allocations, assessment.classId, assessment.subjectId, res)) return;
 
   const totalStudents = await Student.countDocuments({ classId: assessment.classId, status: 'active', ...orgBranch });
 
@@ -1074,7 +1636,7 @@ router.get('/submissions/assessment-summary/:assessmentId', checkPermission('lms
   res.json({
     success: true,
     data: {
-      assessment: { _id: assessment._id, title: assessment.title, totalMarks: assessment.totalMarks, passingMarks: assessment.passingMarks },
+      assessment: { _id: assessment._id, title: assessment.title, totalMarks: assessment.totalMarks, passingMarks: assessment.passingMarks, linkedExamId: assessment.linkedExamId },
       summary: {
         totalStudents,
         totalSubmissions,
@@ -1133,6 +1695,9 @@ const assignmentValidation = Joi.object({
 // GET /assignments — list with filters
 router.get('/assignments', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
+    const teacher = await getLmsTeacherAllocations(req, res);
+    if ('denied' in teacher) return;
+
     const { classId, contentType, status, search, page = '1', limit = '20' } = req.query as any;
     const filter: any = getOrgBranchFilter(req);
 
@@ -1140,6 +1705,20 @@ router.get('/assignments', checkPermission('lms', 'read'), async (req: Authentic
     if (contentType && contentType !== '__all__') filter.contentType = contentType;
     if (status && status !== '__all__') filter.status = status;
     if (search) filter.title = { $regex: search, $options: 'i' };
+
+    // Teacher: restrict list to allocated classes only
+    if (teacher.allocations) {
+      if (classId) {
+        // A specific classId was requested — verify it is in the teacher's allocation
+        if (!teacherCanAccessClass(teacher.allocations, classId as string)) {
+          return res.status(403).json(TEACHER_FORBIDDEN);
+        }
+      } else {
+        // No classId filter supplied — restrict to all allocated classIds
+        const allocatedClassIds = [...new Set(teacher.allocations.map((a) => a.classId))];
+        filter.classId = { $in: allocatedClassIds.map((id) => new Types.ObjectId(id)) };
+      }
+    }
 
     const pageNum = Math.max(1, parseInt(page));
     const limitNum = limit != null ? parseInt(limit) : 20;
@@ -1169,10 +1748,22 @@ router.get('/assignments', checkPermission('lms', 'read'), async (req: Authentic
 // GET /assignments/calendar — calendar events for a month
 router.get('/assignments/calendar', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
+    const teacher = await getLmsTeacherAllocations(req, res);
+    if ('denied' in teacher) return;
+
     const { classId, month, year } = req.query as any;
     const filter: any = getOrgBranchFilter(req);
 
-    if (classId) filter.classId = new Types.ObjectId(classId);
+    if (classId) {
+      if (teacher.allocations && !teacherCanAccessClass(teacher.allocations, classId as string)) {
+        return res.status(403).json(TEACHER_FORBIDDEN);
+      }
+      filter.classId = new Types.ObjectId(classId);
+    } else if (teacher.allocations) {
+      // No classId — restrict to allocated classes
+      const allocatedClassIds = [...new Set(teacher.allocations.map((a) => a.classId))];
+      filter.classId = { $in: allocatedClassIds.map((id) => new Types.ObjectId(id)) };
+    }
 
     // Build date range for the month
     const m = parseInt(month) - 1; // JS months are 0-indexed
@@ -1200,6 +1791,9 @@ router.get('/assignments/calendar', checkPermission('lms', 'read'), async (req: 
 // GET /assignments/:id — single
 router.get('/assignments/:id', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
+    const teacher = await getLmsTeacherAllocations(req, res);
+    if ('denied' in teacher) return;
+
     const assignment = await ClassContentAssignment.findOne({
       _id: req.params.id,
       ...getOrgBranchFilter(req)
@@ -1211,6 +1805,9 @@ router.get('/assignments/:id', checkPermission('lms', 'read'), async (req: Authe
 
     if (!assignment) {
       return res.status(404).json({ success: false, message: 'Assignment was not found.' });
+    }
+    if (teacher.allocations && !teacherCanAccessClass(teacher.allocations, String((assignment as any).classId?._id || (assignment as any).classId))) {
+      return res.status(403).json(TEACHER_FORBIDDEN);
     }
     res.json({ success: true, message: 'Assignment fetched', data: assignment });
   } catch (error: any) {
@@ -1239,10 +1836,23 @@ router.post('/assignments', checkPermission('lms', 'create'), validate(Joi.objec
   description: Joi.string().allow('', null)
 }).or('classId', 'classIds')), async (req: AuthenticatedRequest, res) => {
   try {
+    const teacher = await getLmsTeacherAllocations(req, res);
+    if ('denied' in teacher) return;
+
     const orgBranch = getOrgBranchForCreate(req);
     const { classIds, classId, contentType, contentId, title, description, divisionIds, availableFrom, availableUntil, dueDate, scheduleType, recurringConfig } = req.body;
 
     const targetClassIds = classIds || [classId];
+
+    // Teacher: verify all target classes are in allocation
+    if (teacher.allocations) {
+      for (const cId of targetClassIds) {
+        if (!teacherCanAccessClass(teacher.allocations, String(cId))) {
+          return res.status(403).json(TEACHER_FORBIDDEN);
+        }
+      }
+    }
+
     const now = new Date();
     const isImmediate = scheduleType === 'immediate' || new Date(availableFrom) <= now;
 
@@ -1295,6 +1905,21 @@ router.put('/assignments/:id', checkPermission('lms', 'update'), validate(Joi.ob
   }).allow(null)
 }).min(1)), async (req: AuthenticatedRequest, res) => {
   try {
+    const teacher = await getLmsTeacherAllocations(req, res);
+    if ('denied' in teacher) return;
+
+    // Fetch existing assignment for ownership check
+    const existingAssignment = await ClassContentAssignment.findOne({
+      _id: req.params.id,
+      ...getOrgBranchFilter(req)
+    }).select('classId');
+    if (!existingAssignment) {
+      return res.status(404).json({ success: false, message: 'Assignment was not found.' });
+    }
+    if (teacher.allocations && !teacherCanAccessClass(teacher.allocations, String(existingAssignment.classId))) {
+      return res.status(403).json(TEACHER_FORBIDDEN);
+    }
+
     const assignment = await ClassContentAssignment.findOneAndUpdate(
       { _id: req.params.id, ...getOrgBranchFilter(req) },
       { $set: req.body },
@@ -1315,6 +1940,20 @@ router.put('/assignments/:id', checkPermission('lms', 'update'), validate(Joi.ob
 // DELETE /assignments/:id
 router.delete('/assignments/:id', checkPermission('lms', 'delete'), async (req: AuthenticatedRequest, res) => {
   try {
+    const teacher = await getLmsTeacherAllocations(req, res);
+    if ('denied' in teacher) return;
+
+    const existing = await ClassContentAssignment.findOne({
+      _id: req.params.id,
+      ...getOrgBranchFilter(req)
+    }).select('classId');
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Assignment was not found.' });
+    }
+    if (teacher.allocations && !teacherCanAccessClass(teacher.allocations, String(existing.classId))) {
+      return res.status(403).json(TEACHER_FORBIDDEN);
+    }
+
     const assignment = await ClassContentAssignment.findOneAndDelete({
       _id: req.params.id,
       ...getOrgBranchFilter(req)
@@ -1331,6 +1970,20 @@ router.delete('/assignments/:id', checkPermission('lms', 'delete'), async (req: 
 // POST /assignments/:id/activate — manually activate a scheduled assignment
 router.post('/assignments/:id/activate', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   try {
+    const teacher = await getLmsTeacherAllocations(req, res);
+    if ('denied' in teacher) return;
+
+    const existing = await ClassContentAssignment.findOne({
+      _id: req.params.id,
+      ...getOrgBranchFilter(req)
+    }).select('classId status');
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Assignment not found or already active' });
+    }
+    if (teacher.allocations && !teacherCanAccessClass(teacher.allocations, String(existing.classId))) {
+      return res.status(403).json(TEACHER_FORBIDDEN);
+    }
+
     const assignment = await ClassContentAssignment.findOneAndUpdate(
       { _id: req.params.id, ...getOrgBranchFilter(req), status: 'scheduled' },
       { $set: { status: 'active', isPublished: true } },
@@ -1348,6 +2001,20 @@ router.post('/assignments/:id/activate', checkPermission('lms', 'update'), async
 // POST /assignments/:id/complete — mark as completed
 router.post('/assignments/:id/complete', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   try {
+    const teacher = await getLmsTeacherAllocations(req, res);
+    if ('denied' in teacher) return;
+
+    const existing = await ClassContentAssignment.findOne({
+      _id: req.params.id,
+      ...getOrgBranchFilter(req)
+    }).select('classId status');
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Assignment not found or not active' });
+    }
+    if (teacher.allocations && !teacherCanAccessClass(teacher.allocations, String(existing.classId))) {
+      return res.status(403).json(TEACHER_FORBIDDEN);
+    }
+
     const assignment = await ClassContentAssignment.findOneAndUpdate(
       { _id: req.params.id, ...getOrgBranchFilter(req), status: 'active' },
       { $set: { status: 'completed' } },
@@ -1533,6 +2200,12 @@ router.get('/progress/student/:studentId', async (req: AuthenticatedRequest, res
 // GET /progress/class/:classId — class-level progress overview
 router.get('/progress/class/:classId', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
+    const teacher = await getLmsTeacherAllocations(req, res);
+    if ('denied' in teacher) return;
+    if (teacher.allocations && !teacherCanAccessClass(teacher.allocations, req.params.classId)) {
+      return res.status(403).json(TEACHER_FORBIDDEN);
+    }
+
     const { subjectId, chapterId } = req.query as any;
     const filter: any = {
       classId: new Types.ObjectId(req.params.classId),
@@ -1685,6 +2358,12 @@ router.get('/reports/class-performance', checkPermission('lms', 'read'), async (
   try {
     const { classId, subjectId } = req.query as any;
     if (!classId) return res.status(400).json({ success: false, message: 'classId required' });
+
+    const teacher = await getLmsTeacherAllocations(req, res);
+    if ('denied' in teacher) return;
+    if (teacher.allocations && !teacherCanAccessClass(teacher.allocations, classId as string)) {
+      return res.status(403).json(TEACHER_FORBIDDEN);
+    }
 
     const orgFilter = getOrgBranchFilter(req);
 

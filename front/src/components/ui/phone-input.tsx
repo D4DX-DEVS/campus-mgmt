@@ -8,6 +8,8 @@ interface PhoneInputProps {
   placeholder?: string;
   required?: boolean;
   id?: string;
+  name?: string;
+  autoComplete?: string;
 }
 
 const countryCodes = [
@@ -91,7 +93,9 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
   onChange,
   placeholder = "Enter phone number",
   required = false,
-  id
+  id,
+  name,
+  autoComplete,
 }) => {
   // Parse existing value to extract country code and number
   const parsePhoneValue = (phoneValue: string) => {
@@ -126,9 +130,14 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
   };
 
   return (
-    <div className="flex gap-2">
+    <div className="flex w-full min-w-0 items-stretch gap-2">
       <Select value={countryCode} onValueChange={handleCountryCodeChange}>
-        <SelectTrigger className="w-32">
+        <SelectTrigger
+          id={id ? `${id}-country` : undefined}
+          name={name ? `${name}Country` : undefined}
+          aria-label="Country code"
+          className="h-10 w-[7.25rem] shrink-0 sm:w-32"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -144,12 +153,14 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
       </Select>
       <Input
         id={id}
+        name={name}
         type="tel"
+        autoComplete={autoComplete}
         value={number}
         onChange={handleNumberChange}
         placeholder={placeholder}
         required={required}
-        className="flex-1"
+        className="h-10 min-w-0 flex-1"
       />
     </div>
   );

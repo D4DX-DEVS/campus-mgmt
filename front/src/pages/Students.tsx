@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -93,7 +93,14 @@ const Students = () => {
   });
 
   // API hooks for classes and divisions
-  const { data: branchesResponse } = useBranches();
+  const isAdminRole = user?.role === 'platform_admin' || user?.role === 'org_admin';
+  const canCreateStudent = userHasAccess(user, { module: 'students', action: 'create' });
+  const canUpdateStudent = userHasAccess(user, { module: 'students', action: 'update' });
+  const canDeleteStudent = userHasAccess(user, { module: 'students', action: 'delete' });
+  const showBranchFilter = user?.role !== 'teacher';
+  const canReadTransportRoutes = userHasAccess(user, { module: 'transport_routes', action: 'read' });
+  const canAddRoute = userHasAccess(user, { module: 'transport_routes', action: 'create' });
+  const { data: branchesResponse } = useBranches(isAdminRole);
   const branches = branchesResponse?.data || [];
   const getBranchName = (branchId: string) => {
     const branch = branches.find((b: any) => (b.id || b._id) === branchId);
@@ -110,11 +117,21 @@ const Students = () => {
   // - Creating (super_admin): no branch restriction — show all routes
   const formBranchId = editingStudent?.branchId || ((user?.role !== 'platform_admin' && user?.role !== 'org_admin') ? user?.branchId : undefined);
 
-  const { data: transportRoutesResponse } = useTransportRoutes({
-    status: 'active',
-    limit: 100,
-    ...(formBranchId ? { branchId: formBranchId } : {})
-  });
+  // Load routes only while Add/Edit Student is open AND the user can read
+  // transport_routes. Teachers lack that permission, so they must not call the API.
+  // Params are memoized so typing in the form does not recreate the query key.
+  const transportRouteParams = useMemo(
+    () => ({
+      status: 'active' as const,
+      limit: 100,
+      ...(formBranchId ? { branchId: formBranchId } : {}),
+    }),
+    [formBranchId]
+  );
+  const { data: transportRoutesResponse } = useTransportRoutes(
+    transportRouteParams,
+    isDialogOpen && canReadTransportRoutes
+  );
 
   const classes = classesResponse?.data || [];
   const divisions = divisionsResponse?.data || [];
@@ -122,8 +139,6 @@ const Students = () => {
   const transportRoutes = transportRoutesResponse?.data || [];
 
   const createTransportRouteMutation = useCreateTransportRoute();
-  const isAdminRole = user?.role === 'platform_admin' || user?.role === 'org_admin';
-  const canAddRoute = userHasAccess(user, { module: 'classes', action: 'create' });
   const [routeQuickAddOpen, setRouteQuickAddOpen] = useState(false);
   const selectedBranchId = (filterValues as any).branch;
   const branchOptions = (branches.length > 0
@@ -175,12 +190,14 @@ const Students = () => {
 
   // Filter configuration
   const filterOptions = [
-    {
-      key: 'branch',
-      label: 'Branch',
-      type: 'select' as const,
-      options: branchOptions
-    },
+    ...(showBranchFilter
+      ? [{
+          key: 'branch',
+          label: 'Branch',
+          type: 'select' as const,
+          options: branchOptions
+        }]
+      : []),
     {
       key: 'class',
       label: 'Class',
@@ -393,7 +410,7 @@ const Students = () => {
       name: student.name,
       class: student.classId || student.class,
       section: student.section,
-      dateOfBirth: student.dateOfBirth.split('T')[0],
+      dateOfBirth: student.dateOfBirth ? student.dateOfBirth.split('T')[0] : '',
       dateOfAdmission: student.dateOfAdmission ? student.dateOfAdmission.split('T')[0] : '',
       fatherName: student.fatherName || student.guardianName || '',
       fatherPhone: student.fatherPhone || student.guardianPhone || '',
@@ -572,10 +589,10 @@ const Students = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-4 md:space-y-6">
         <PageHeader title="Students Management" subtitle="Manage student records and information" icon={Users}>
-          <div className="flex gap-2">
-            {selectedStudents.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {canUpdateStudent && selectedStudents.length > 0 && (
               <Button 
                 variant="outline" 
                 className="gap-2"
@@ -585,38 +602,46 @@ const Students = () => {
                 Promote ({selectedStudents.length})
               </Button>
             )}
-            <Button
-              variant="outline"
-              className="gap-2"
-              onClick={() => setIsImportDialogOpen(true)}
-            >
-              <Upload className="w-4 h-4" />
-              Import
-            </Button>
+            {canCreateStudent && (
+              <Button
+                variant="outline"
+                className="gap-2"
+                onClick={() => setIsImportDialogOpen(true)}
+              >
+                <Upload className="w-4 h-4" />
+                Import
+              </Button>
+            )}
+            {(canCreateStudent || canUpdateStudent) && (
             <Dialog open={isDialogOpen} onOpenChange={(open) => {
               setIsDialogOpen(open);
               if (!open) resetForm();
             }}>
+              {canCreateStudent && (
               <DialogTrigger asChild>
                 <Button className="gap-2">
                 <Plus className="w-4 h-4" />
                 Add Student
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>{editingStudent ? 'Edit Student' : 'Add New Student'}</DialogTitle>
-                <DialogDescription>
+              )}
+            <DialogContent className="mx-0 flex w-[calc(100%-1rem)] max-h-[90dvh] max-w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden p-0 sm:w-full sm:max-w-2xl">
+              <DialogHeader className="shrink-0 space-y-1 px-4 pb-3 pr-12 pt-4 text-left sm:px-6">
+                <DialogTitle className="text-base sm:text-lg">{editingStudent ? 'Edit Student' : 'Add New Student'}</DialogTitle>
+                <DialogDescription className="text-xs sm:text-sm">
                   {editingStudent ? 'Update student information' : 'Enter student details to add them to the system'}
                 </DialogDescription>
               </DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
+              <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+                <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-3 sm:px-6 sm:py-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 [&>*]:min-w-0">
                   <div className="space-y-2">
-                    <Label htmlFor="admissionNo">Admission No *</Label>
+                    <Label htmlFor="student-admissionNo">Admission No *</Label>
                     <div className="relative">
                       <Input
-                        id="admissionNo"
+                        id="student-admissionNo"
+                        name="admissionNo"
+                        autoComplete="off"
                         value={formData.admissionNo}
                         readOnly
                         placeholder={!editingStudent ? 'Auto-generated after class selection' : ''}
@@ -629,21 +654,23 @@ const Students = () => {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="name">Full Name *</Label>
+                    <Label htmlFor="student-name">Full Name *</Label>
                     <Input
-                      id="name"
+                      id="student-name"
+                      name="name"
+                      autoComplete="name"
                       value={formData.name}
                       onChange={e => setFormData({ ...formData, name: e.target.value })}
                       required
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="class">Class *</Label>
+                    <Label htmlFor="student-class">Class *</Label>
                     <Select
                       value={formData.class}
                       onValueChange={(value) => setFormData({ ...formData, class: value, section: '' })}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="student-class" name="class">
                         <SelectValue placeholder="Select class" />
                       </SelectTrigger>
                       <SelectContent>
@@ -659,9 +686,11 @@ const Students = () => {
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="branch">Branch</Label>
+                    <Label htmlFor="student-branch">Branch</Label>
                     <Input
-                      id="branch"
+                      id="student-branch"
+                      name="branch"
+                      autoComplete="off"
                       value={selectedClassBranchName}
                       readOnly
                       placeholder="Auto-filled from class"
@@ -669,13 +698,13 @@ const Students = () => {
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="section">Division/Section *</Label>
+                    <Label htmlFor="student-section">Division/Section *</Label>
                     <Select
                       value={formData.section}
                       onValueChange={(value) => setFormData({ ...formData, section: value })}
                       disabled={!formData.class || divisionsLoading}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="student-section" name="section">
                         <SelectValue placeholder={
                           !formData.class 
                             ? "Select class first" 
@@ -715,38 +744,46 @@ const Students = () => {
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="dateOfBirth">Date of Birth *</Label>
+                    <Label htmlFor="student-dateOfBirth">Date of Birth *</Label>
                     <Input
-                      id="dateOfBirth"
+                      id="student-dateOfBirth"
+                      name="dateOfBirth"
                       type="date"
+                      autoComplete="bday"
                       value={formData.dateOfBirth}
                       onChange={e => setFormData({ ...formData, dateOfBirth: e.target.value })}
                       required
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="dateOfAdmission">Date of Admission *</Label>
+                    <Label htmlFor="student-dateOfAdmission">Date of Admission *</Label>
                     <Input
-                      id="dateOfAdmission"
+                      id="student-dateOfAdmission"
+                      name="dateOfAdmission"
                       type="date"
+                      autoComplete="off"
                       value={formData.dateOfAdmission}
                       onChange={e => setFormData({ ...formData, dateOfAdmission: e.target.value })}
                       required
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="fatherName">Father's Name *</Label>
+                    <Label htmlFor="student-fatherName">Father's Name *</Label>
                     <Input
-                      id="fatherName"
+                      id="student-fatherName"
+                      name="fatherName"
+                      autoComplete="section-father name"
                       value={formData.fatherName}
                       onChange={e => setFormData({ ...formData, fatherName: e.target.value })}
                       required
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="fatherPhone">Father's Phone *</Label>
+                    <Label htmlFor="student-fatherPhone">Father's Phone *</Label>
                     <PhoneInput
-                      id="fatherPhone"
+                      id="student-fatherPhone"
+                      name="fatherPhone"
+                      autoComplete="section-father tel"
                       value={formData.fatherPhone}
                       onChange={(value) => setFormData({ ...formData, fatherPhone: value })}
                       placeholder="Enter phone number"
@@ -754,65 +791,77 @@ const Students = () => {
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="fatherEmail">Father's Email</Label>
+                    <Label htmlFor="student-fatherEmail">Father's Email</Label>
                     <Input
-                      id="fatherEmail"
+                      id="student-fatherEmail"
+                      name="fatherEmail"
                       type="email"
+                      autoComplete="section-father email"
                       value={formData.fatherEmail}
                       onChange={e => setFormData({ ...formData, fatherEmail: e.target.value })}
                     />
                   </div>
-                  <div className="col-span-2 space-y-2">
-                    <Label htmlFor="fatherJobCompany">Father's Job & Company</Label>
+                  <div className="col-span-1 space-y-2 sm:col-span-2">
+                    <Label htmlFor="student-fatherJobCompany">Father's Job & Company</Label>
                     <Input
-                      id="fatherJobCompany"
+                      id="student-fatherJobCompany"
+                      name="fatherJobCompany"
+                      autoComplete="section-father organization"
                       placeholder="e.g., Software Engineer at ABC Corp"
                       value={formData.fatherJobCompany}
                       onChange={e => setFormData({ ...formData, fatherJobCompany: e.target.value })}
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="motherName">Mother's Name</Label>
+                    <Label htmlFor="student-motherName">Mother's Name</Label>
                     <Input
-                      id="motherName"
+                      id="student-motherName"
+                      name="motherName"
+                      autoComplete="section-mother name"
                       value={formData.motherName}
                       onChange={e => setFormData({ ...formData, motherName: e.target.value })}
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="motherPhone">Mother's Phone</Label>
+                    <Label htmlFor="student-motherPhone">Mother's Phone</Label>
                     <PhoneInput
-                      id="motherPhone"
+                      id="student-motherPhone"
+                      name="motherPhone"
+                      autoComplete="section-mother tel"
                       value={formData.motherPhone}
                       onChange={(value) => setFormData({ ...formData, motherPhone: value })}
                       placeholder="Enter phone number"
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="motherEmail">Mother's Email</Label>
+                    <Label htmlFor="student-motherEmail">Mother's Email</Label>
                     <Input
-                      id="motherEmail"
+                      id="student-motherEmail"
+                      name="motherEmail"
                       type="email"
+                      autoComplete="section-mother email"
                       value={formData.motherEmail}
                       onChange={e => setFormData({ ...formData, motherEmail: e.target.value })}
                     />
                   </div>
-                  <div className="col-span-2 space-y-2">
-                    <Label htmlFor="motherJobCompany">Mother's Job & Company</Label>
+                  <div className="col-span-1 space-y-2 sm:col-span-2">
+                    <Label htmlFor="student-motherJobCompany">Mother's Job & Company</Label>
                     <Input
-                      id="motherJobCompany"
+                      id="student-motherJobCompany"
+                      name="motherJobCompany"
+                      autoComplete="section-mother organization"
                       placeholder="e.g., Teacher at XYZ School"
                       value={formData.motherJobCompany}
                       onChange={e => setFormData({ ...formData, motherJobCompany: e.target.value })}
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="gender">Gender *</Label>
+                    <Label htmlFor="student-gender">Gender *</Label>
                     <Select
                       value={formData.gender}
                       onValueChange={(value: 'male' | 'female') => setFormData({ ...formData, gender: value })}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="student-gender" name="gender">
                         <SelectValue placeholder="Select gender" />
                       </SelectTrigger>
                       <SelectContent>
@@ -822,12 +871,12 @@ const Students = () => {
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="transport">Transport</Label>
+                    <Label htmlFor="student-transport">Transport</Label>
                     <Select
                       value={formData.transport}
                       onValueChange={(value: 'school' | 'own' | 'none') => setFormData({ ...formData, transport: value })}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="student-transport" name="transport">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -838,9 +887,9 @@ const Students = () => {
                     </Select>
                   </div>
                   {formData.transport === 'school' && (
-                    <div className="space-y-2">
+                    <div className="col-span-1 space-y-2 sm:col-span-2">
                       <div className="flex items-center justify-between">
-                        <Label htmlFor="transportRoute">Transport Route</Label>
+                        <Label htmlFor="student-transportRoute">Transport Route</Label>
                         {canAddRoute && (
                           <Button
                             type="button"
@@ -857,7 +906,7 @@ const Students = () => {
                         value={formData.transportRoute}
                         onValueChange={(value) => setFormData({ ...formData, transportRoute: value })}
                       >
-                        <SelectTrigger>
+                        <SelectTrigger id="student-transportRoute" name="transportRoute">
                           <SelectValue placeholder="Select transport route" />
                         </SelectTrigger>
                         <SelectContent>
@@ -880,23 +929,28 @@ const Students = () => {
                     </div>
                   )}
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="address">Address *</Label>
+                <div className="mt-3 space-y-2 sm:mt-4">
+                  <Label htmlFor="student-address">Address *</Label>
                   <Textarea
-                    id="address"
+                    id="student-address"
+                    name="address"
+                    autoComplete="street-address"
                     value={formData.address}
                     onChange={e => setFormData({ ...formData, address: e.target.value })}
                     required
                     rows={3}
                     placeholder="Enter full address"
+                    className="w-full"
                   />
                 </div>
-                <div className="flex gap-2 justify-end">
-                  <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
+                </div>
+                <div className="flex shrink-0 flex-col-reverse gap-2 border-t bg-background px-4 py-3 sm:flex-row sm:justify-end sm:px-6">
+                  <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => setIsDialogOpen(false)}>
                     Cancel
                   </Button>
                   <Button 
-                    type="submit" 
+                    type="submit"
+                    className="w-full sm:w-auto"
                     disabled={createStudentMutation.isPending || updateStudentMutation.isPending}
                   >
                     {(createStudentMutation.isPending || updateStudentMutation.isPending) && (
@@ -908,13 +962,15 @@ const Students = () => {
               </form>
             </DialogContent>
           </Dialog>
+            )}
         </div>
         </PageHeader>
 
+      <div className="min-w-0">
       <DataTable
           searchPlaceholder="Search by name, admission no, or guardian name..."
           searchValue={searchTerm}
-          onSearchChange={setSearchTerm}
+          onSearchChange={(value) => { setSearchTerm(value); setCurrentPage(1); }}
           filters={filterOptions}
           filterValues={filterValues}
           onFilterChange={handleFilterChange}
@@ -946,16 +1002,144 @@ const Students = () => {
             message: "No students found"
           }}
         >
-          <div className="overflow-x-auto">
+          <div className="md:hidden space-y-3">
+            {canUpdateStudent && students.length > 0 && (
+              <div className="flex items-center gap-2 px-0.5">
+                <Checkbox
+                  checked={selectedStudents.length === students.length && students.length > 0}
+                  onCheckedChange={handleSelectAll}
+                  aria-label="Select all"
+                />
+                <span className="text-sm text-muted-foreground">Select all</span>
+              </div>
+            )}
+            {students.map((student: any) => (
+              <div
+                key={student._id}
+                className="min-w-0 rounded-lg border bg-background p-3 space-y-2.5"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  {canUpdateStudent && (
+                  <div className="pt-0.5 shrink-0">
+                    <Checkbox
+                      checked={selectedStudents.some(s => s._id === student._id)}
+                      onCheckedChange={(checked) => handleSelectStudent(student, checked as boolean)}
+                      aria-label={`Select ${student.name}`}
+                    />
+                  </div>
+                  )}
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="font-semibold text-[15px] leading-snug break-words">{student.name}</p>
+                    <p className="text-sm text-muted-foreground break-words">
+                      Admission No: {student.admissionNo}
+                    </p>
+                    <p className="text-sm text-muted-foreground break-words">
+                      Class: {student.class}-{student.section}
+                    </p>
+                    <p className="text-sm text-muted-foreground break-words">
+                      Father: {student.fatherName || student.guardianName || '—'}
+                    </p>
+                    <p className="text-sm text-muted-foreground break-words">
+                      Phone: {student.fatherPhone || student.guardianPhone || '—'}
+                    </p>
+                    <p className="text-sm text-muted-foreground capitalize">
+                      Gender: {student.gender || '—'}
+                    </p>
+                    <p className="text-sm text-muted-foreground capitalize">
+                      Transport: {student.transport || '—'}
+                    </p>
+                    <div className="pt-0.5 flex items-center gap-1.5">
+                      <span className="text-sm text-muted-foreground">Status:</span>
+                      {getStudentStatusBadge(student.status)}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-10 min-w-0"
+                    onClick={() => setViewingStudent(student)}
+                  >
+                    View Details
+                  </Button>
+                  {canUpdateStudent && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-10 w-10 p-0 shrink-0"
+                    onClick={() => handleEdit(student)}
+                    aria-label={`Edit ${student.name}`}
+                  >
+                    <Edit className="w-4 h-4" />
+                  </Button>
+                  )}
+                  {(canUpdateStudent || canDeleteStudent) && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-10 w-10 p-0 shrink-0"
+                        aria-label={`More actions for ${student.name}`}
+                      >
+                        <MoreHorizontal className="w-4 h-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {canUpdateStudent && (
+                      <DropdownMenuItem onClick={() => handleTransferClick(student)}>
+                        <FileText className="w-4 h-4 mr-2" /> Issue TC
+                      </DropdownMenuItem>
+                      )}
+                      {canUpdateStudent && (student.promotionHistory || []).some((h: any) => h.status === 'promoted') && (
+                        <DropdownMenuItem onClick={() => handleRevertPromotion(student)}>
+                          <ArrowUpCircle className="w-4 h-4 mr-2 rotate-180" /> Revert Promotion
+                        </DropdownMenuItem>
+                      )}
+                      {canUpdateStudent && student.status === 'active' && (
+                        <DropdownMenuItem onClick={() => {
+                          setSuspendTarget(student);
+                          setSuspendForm({ suspensionReason: '', suspensionDate: new Date().toISOString().split('T')[0], suspensionEndDate: '' });
+                          setSuspendDialogOpen(true);
+                        }}>
+                          <Ban className="w-4 h-4 mr-2" /> Suspend
+                        </DropdownMenuItem>
+                      )}
+                      {canUpdateStudent && student.status === 'suspended' && (
+                        <DropdownMenuItem onClick={() => handleRevokeSuspension(student)}>
+                          <CheckCircle className="w-4 h-4 mr-2" /> Revoke Suspension
+                        </DropdownMenuItem>
+                      )}
+                      {canDeleteStudent && (
+                      <DropdownMenuItem
+                        className="text-destructive"
+                        onClick={() => handleDelete(student._id, student.name)}
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" /> Delete
+                      </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden md:block min-w-0 overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b bg-muted/50">
+                  {canUpdateStudent && (
                   <th className="text-left p-3 font-semibold w-12">
                     <Checkbox
                       checked={selectedStudents.length === students.length && students.length > 0}
                       onCheckedChange={handleSelectAll}
+                      aria-label="Select all"
                     />
                   </th>
+                  )}
                   <th className="text-left p-3 font-semibold">Admission No</th>
                   <th className="text-left p-3 font-semibold">Student Name</th>
                   <th className="text-left p-3 font-semibold">Class</th>
@@ -974,12 +1158,15 @@ const Students = () => {
                     className="border-b hover:bg-muted/30 cursor-pointer"
                     onClick={() => setViewingStudent(student)}
                   >
+                    {canUpdateStudent && (
                     <td className="p-3" onClick={e => e.stopPropagation()}>
                       <Checkbox
                         checked={selectedStudents.some(s => s._id === student._id)}
                         onCheckedChange={(checked) => handleSelectStudent(student, checked as boolean)}
+                        aria-label={`Select ${student.name}`}
                       />
                     </td>
+                    )}
                     <td className="p-3">
                       <span className="text-sm text-muted-foreground">{student.admissionNo}</span>
                     </td>
@@ -1006,25 +1193,30 @@ const Students = () => {
                     </td>
                     <td className="p-3" onClick={e => e.stopPropagation()}>
                       <div className="flex gap-1 justify-end">
-                        <Button size="sm" variant="outline" onClick={() => handleEdit(student)}>
+                        {canUpdateStudent && (
+                        <Button size="sm" variant="outline" onClick={() => handleEdit(student)} aria-label={`Edit ${student.name}`}>
                           <Edit className="w-4 h-4" />
                         </Button>
+                        )}
+                        {(canUpdateStudent || canDeleteStudent) && (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button size="sm" variant="outline">
+                            <Button size="sm" variant="outline" aria-label={`More actions for ${student.name}`}>
                               <MoreHorizontal className="w-4 h-4" />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
+                            {canUpdateStudent && (
                             <DropdownMenuItem onClick={() => handleTransferClick(student)}>
                               <FileText className="w-4 h-4 mr-2" /> Issue TC
                             </DropdownMenuItem>
-                            {(student.promotionHistory || []).some((h: any) => h.status === 'promoted') && (
+                            )}
+                            {canUpdateStudent && (student.promotionHistory || []).some((h: any) => h.status === 'promoted') && (
                               <DropdownMenuItem onClick={() => handleRevertPromotion(student)}>
                                 <ArrowUpCircle className="w-4 h-4 mr-2 rotate-180" /> Revert Promotion
                               </DropdownMenuItem>
                             )}
-                            {student.status === 'active' && (
+                            {canUpdateStudent && student.status === 'active' && (
                               <DropdownMenuItem onClick={() => {
                                 setSuspendTarget(student);
                                 setSuspendForm({ suspensionReason: '', suspensionDate: new Date().toISOString().split('T')[0], suspensionEndDate: '' });
@@ -1033,19 +1225,22 @@ const Students = () => {
                                 <Ban className="w-4 h-4 mr-2" /> Suspend
                               </DropdownMenuItem>
                             )}
-                            {student.status === 'suspended' && (
+                            {canUpdateStudent && student.status === 'suspended' && (
                               <DropdownMenuItem onClick={() => handleRevokeSuspension(student)}>
                                 <CheckCircle className="w-4 h-4 mr-2" /> Revoke Suspension
                               </DropdownMenuItem>
                             )}
+                            {canDeleteStudent && (
                             <DropdownMenuItem
                               className="text-destructive"
                               onClick={() => handleDelete(student._id, student.name)}
                             >
                               <Trash2 className="w-4 h-4 mr-2" /> Delete
                             </DropdownMenuItem>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1054,6 +1249,7 @@ const Students = () => {
             </table>
           </div>
         </DataTable>
+      </div>
       </div>
       <ConfirmationComponent />
 
@@ -1096,8 +1292,11 @@ const Students = () => {
           </DialogHeader>
           <form onSubmit={handleSuspend} className="space-y-4">
             <div className="space-y-2">
-              <Label>Suspension Reason *</Label>
+              <Label htmlFor="student-suspensionReason">Suspension Reason *</Label>
               <Textarea
+                id="student-suspensionReason"
+                name="suspensionReason"
+                autoComplete="off"
                 value={suspendForm.suspensionReason}
                 onChange={(e) => setSuspendForm({ ...suspendForm, suspensionReason: e.target.value })}
                 placeholder="Reason for suspension"
@@ -1105,25 +1304,31 @@ const Students = () => {
               />
             </div>
             <div className="space-y-2">
-              <Label>Suspension Date *</Label>
+              <Label htmlFor="student-suspensionDate">Suspension Date *</Label>
               <Input
+                id="student-suspensionDate"
+                name="suspensionDate"
                 type="date"
+                autoComplete="off"
                 value={suspendForm.suspensionDate}
                 onChange={(e) => setSuspendForm({ ...suspendForm, suspensionDate: e.target.value })}
                 required
               />
             </div>
             <div className="space-y-2">
-              <Label>End Date (Optional)</Label>
+              <Label htmlFor="student-suspensionEndDate">End Date (Optional)</Label>
               <Input
+                id="student-suspensionEndDate"
+                name="suspensionEndDate"
                 type="date"
+                autoComplete="off"
                 value={suspendForm.suspensionEndDate}
                 onChange={(e) => setSuspendForm({ ...suspendForm, suspensionEndDate: e.target.value })}
               />
             </div>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setSuspendDialogOpen(false)}>Cancel</Button>
-              <Button type="submit" variant="destructive">Suspend Student</Button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => setSuspendDialogOpen(false)}>Cancel</Button>
+              <Button type="submit" variant="destructive" className="w-full sm:w-auto">Suspend Student</Button>
             </div>
           </form>
         </DialogContent>
@@ -1141,7 +1346,7 @@ const Students = () => {
               {/* Basic Info */}
               <div>
                 <h3 className="font-semibold text-base mb-2 border-b pb-1">Basic Information</h3>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div><span className="text-muted-foreground">Full Name</span><p className="font-medium">{viewingStudent.name}</p></div>
                   <div><span className="text-muted-foreground">Admission No</span><p className="font-medium">{viewingStudent.admissionNo}</p></div>
                   <div><span className="text-muted-foreground">Class</span><p className="font-medium">{viewingStudent.class}{viewingStudent.section ? ` — ${viewingStudent.section}` : ''}</p></div>
@@ -1149,13 +1354,13 @@ const Students = () => {
                   <div><span className="text-muted-foreground">Gender</span><p className="font-medium capitalize">{viewingStudent.gender}</p></div>
                   <div><span className="text-muted-foreground">Date of Birth</span><p className="font-medium">{new Date(viewingStudent.dateOfBirth).toLocaleDateString()}</p></div>
                   <div><span className="text-muted-foreground">Date of Admission</span><p className="font-medium">{viewingStudent.dateOfAdmission ? new Date(viewingStudent.dateOfAdmission).toLocaleDateString() : '—'}</p></div>
-                  <div className="col-span-2"><span className="text-muted-foreground">Address</span><p className="font-medium">{viewingStudent.address}</p></div>
+                  <div className="col-span-1 sm:col-span-2"><span className="text-muted-foreground">Address</span><p className="font-medium">{viewingStudent.address}</p></div>
                 </div>
               </div>
               {/* Father's Info */}
               <div>
                 <h3 className="font-semibold text-base mb-2 border-b pb-1">Father's Information</h3>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div><span className="text-muted-foreground">Name</span><p className="font-medium">{viewingStudent.fatherName || viewingStudent.guardianName || '—'}</p></div>
                   <div><span className="text-muted-foreground">Phone</span><p className="font-medium">{viewingStudent.fatherPhone || viewingStudent.guardianPhone || '—'}</p></div>
                   <div><span className="text-muted-foreground">Email</span><p className="font-medium">{viewingStudent.fatherEmail || viewingStudent.guardianEmail || '—'}</p></div>
@@ -1165,7 +1370,7 @@ const Students = () => {
               {/* Mother's Info */}
               <div>
                 <h3 className="font-semibold text-base mb-2 border-b pb-1">Mother's Information</h3>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div><span className="text-muted-foreground">Name</span><p className="font-medium">{viewingStudent.motherName || '—'}</p></div>
                   <div><span className="text-muted-foreground">Phone</span><p className="font-medium">{viewingStudent.motherPhone || '—'}</p></div>
                   <div><span className="text-muted-foreground">Email</span><p className="font-medium">{viewingStudent.motherEmail || '—'}</p></div>
@@ -1175,7 +1380,7 @@ const Students = () => {
               {/* Transport & Other */}
               <div>
                 <h3 className="font-semibold text-base mb-2 border-b pb-1">Other Details</h3>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div><span className="text-muted-foreground">Transport</span><p className="font-medium capitalize">{viewingStudent.transport}</p></div>
                   {viewingStudent.transportRoute && <div><span className="text-muted-foreground">Route</span><p className="font-medium">{viewingStudent.transportRoute}</p></div>}
                   <div><span className="text-muted-foreground">Status</span><p className="font-medium capitalize">{viewingStudent.status}</p></div>
@@ -1183,9 +1388,11 @@ const Students = () => {
               </div>
               {/* Hostel */}
               <StudentHostelSection studentId={viewingStudent._id} />
-              <div className="flex justify-end gap-2 pt-2">
-                <Button variant="outline" onClick={() => setViewingStudent(null)}>Close</Button>
-                <Button onClick={() => { setViewingStudent(null); handleEdit(viewingStudent); }}>Edit Student</Button>
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                <Button variant="outline" className="w-full sm:w-auto" onClick={() => setViewingStudent(null)}>Close</Button>
+                {canUpdateStudent && (
+                <Button className="w-full sm:w-auto" onClick={() => { setViewingStudent(null); handleEdit(viewingStudent); }}>Edit Student</Button>
+                )}
               </div>
             </div>
           )}

@@ -352,6 +352,11 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
   });
   const [commandOpen, setCommandOpen] = useState(false);
   const sidebarScrollRef = useRef<HTMLDivElement>(null);
+  // Desktop right-side flyout submenu
+  const [activeFlyoutKey, setActiveFlyoutKey] = useState<string | null>(null);
+  const [flyoutTop, setFlyoutTop] = useState(0);
+  const sectionButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const flyoutPanelRef = useRef<HTMLDivElement | null>(null);
 
   // Fetch the user's organization info (for logo) when logged in
   const [orgLogo, setOrgLogo] = useState<string | null>(null);
@@ -398,6 +403,13 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
     const viewport = sidebarScrollRef.current?.querySelector('[data-radix-scroll-area-viewport]');
     if (viewport) {
       sessionStorage.setItem('sidebar:scrollTop', String(viewport.scrollTop));
+    }
+    // Always close the desktop flyout when navigating
+    setActiveFlyoutKey(null);
+    // Auto-close the sidebar on mobile after a nav item is selected
+    if (window.innerWidth < 1024) {
+      setIsSidebarOpen(false);
+      setStoredBoolean('sidebar:isOpen', false);
     }
     navigate(path);
   }, [navigate]);
@@ -506,13 +518,45 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
     }
   }, [location.pathname, navSections]);
 
+  // Close flyout when clicking outside the panel or its trigger button
+  useEffect(() => {
+    if (!activeFlyoutKey) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const flyoutEl = flyoutPanelRef.current;
+      const triggerBtn = sectionButtonRefs.current[activeFlyoutKey];
+      if (
+        flyoutEl && !flyoutEl.contains(e.target as Node) &&
+        !(triggerBtn && triggerBtn.contains(e.target as Node))
+      ) {
+        setActiveFlyoutKey(null);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [activeFlyoutKey]);
+
   const toggleSection = useCallback((key: string) => {
-    setExpandedSections((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      try { window.localStorage.setItem('sidebar:expandedSections', JSON.stringify(next)); } catch { /* ignore */ }
-      return next;
-    });
-  }, []);
+    if (window.innerWidth >= 1024) {
+      // Desktop: toggle right-side flyout panel
+      if (activeFlyoutKey === key) {
+        setActiveFlyoutKey(null);
+      } else {
+        const btn = sectionButtonRefs.current[key];
+        if (btn) {
+          const rect = btn.getBoundingClientRect();
+          setFlyoutTop(rect.top);
+        }
+        setActiveFlyoutKey(key);
+      }
+    } else {
+      // Mobile: original downward accordion expansion
+      setExpandedSections((prev) => {
+        const next = { ...prev, [key]: !prev[key] };
+        try { window.localStorage.setItem('sidebar:expandedSections', JSON.stringify(next)); } catch { /* ignore */ }
+        return next;
+      });
+    }
+  }, [activeFlyoutKey]);
 
   // All accessible items for Command dialog
   const allCommandItems = useMemo(() => {
@@ -591,18 +635,35 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
   ) => {
     if (items.length === 0) return null;
     const SectionIcon = icon;
+    const isSectionActive = items.some(
+      (i) => location.pathname === i.path || (key === 'website' && location.pathname.startsWith('/website'))
+    );
+    const isDesktopFlyoutOpen = activeFlyoutKey === key;
     return (
       <div key={key} className="pt-1">
         <button
+          ref={(el) => { sectionButtonRefs.current[key] = el; }}
           onClick={() => toggleSection(key)}
-          className="w-full flex items-center justify-start gap-2.5 px-3 py-2 rounded-md text-[13px] font-semibold text-sidebar-foreground hover:bg-sidebar-accent/50 transition-colors text-left"
+          className={`w-full flex items-center justify-start gap-2.5 px-3 py-2 rounded-md text-[13px] font-semibold transition-colors text-left ${
+            isSectionActive || isDesktopFlyoutOpen
+              ? 'bg-sidebar-accent/40 text-sidebar-accent-foreground'
+              : 'text-sidebar-foreground hover:bg-sidebar-accent/50'
+          }`}
         >
           <SectionIcon className="w-[18px] h-[18px] flex-shrink-0" />
           <span className="flex-1 text-left">{label}</span>
-          {isOpen ? <ChevronDown className="w-4 h-4 flex-shrink-0" /> : <ChevronRight className="w-4 h-4 flex-shrink-0" />}
+          {/* Desktop: chevron points right, rotates down when flyout is open */}
+          <ChevronRight
+            className={`hidden lg:block w-4 h-4 flex-shrink-0 transition-transform duration-150 ${isDesktopFlyoutOpen ? 'rotate-90' : ''}`}
+          />
+          {/* Mobile: chevron shows accordion open/closed state */}
+          {isOpen
+            ? <ChevronDown className="lg:hidden w-4 h-4 flex-shrink-0" />
+            : <ChevronRight className="lg:hidden w-4 h-4 flex-shrink-0" />}
         </button>
+        {/* Mobile-only: downward accordion expansion */}
         {isOpen && (
-          <div className="ml-4 mt-1 space-y-0.5">
+          <div className="lg:hidden ml-4 mt-1 space-y-0.5">
             {items.map((item, idx) => {
               const prevGroup = idx > 0 ? items[idx - 1].group : undefined;
               const showGroupHeader = item.group && item.group !== prevGroup;
@@ -652,6 +713,11 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
     .join('')
     .toUpperCase();
 
+  // Resolve the section data for the currently open desktop flyout
+  const activeFlyoutSection = activeFlyoutKey
+    ? (navSections.find((s) => s.key === activeFlyoutKey) ?? null)
+    : null;
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       {/* Mobile Menu Button */}
@@ -695,6 +761,39 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
           {renderNavButton({ icon: CircleHelp, label: 'Help', path: '/help' })}
         </div>
       </aside>
+
+      {/* Desktop right-side flyout panel — only visible on lg+ screens */}
+      {activeFlyoutSection && (
+        <div
+          ref={flyoutPanelRef}
+          className="hidden lg:flex fixed z-50 w-56 flex-col rounded-lg border border-border bg-sidebar shadow-xl overflow-y-auto"
+          style={{
+            left: '264px',
+            top: `${flyoutTop}px`,
+            maxHeight: `calc(100vh - ${flyoutTop}px - 16px)`,
+          }}
+        >
+          <div className="p-1.5 space-y-0.5">
+            <p className="px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-sidebar-foreground/50">
+              {activeFlyoutSection.label}
+            </p>
+            {activeFlyoutSection.items.map((item, idx) => {
+              const prevGroup = idx > 0 ? activeFlyoutSection.items[idx - 1].group : undefined;
+              const showGroupHeader = item.group && item.group !== prevGroup;
+              return (
+                <div key={item.path}>
+                  {showGroupHeader && (
+                    <p className={`px-3 ${idx === 0 ? 'pt-0' : 'pt-2'} pb-1 text-[10px] font-semibold uppercase tracking-wide text-sidebar-foreground/50`}>
+                      {item.group}
+                    </p>
+                  )}
+                  {renderSubNavButton(item)}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Overlay for mobile */}
       {isSidebarOpen && (

@@ -38,6 +38,7 @@ export interface ILmsAssessment {
   questions: IAssessmentQuestion[];
   settings: IAssessmentSettings;
   status: 'draft' | 'published' | 'archived';
+  linkedExamId?: string;
   organizationId: string;
   branchId: string;
   createdBy?: string;
@@ -127,6 +128,10 @@ const LmsAssessmentSchema = new Schema<ILmsAssessment>({
     type: String,
     enum: ['draft', 'published', 'archived'],
     default: 'draft'
+  },
+  linkedExamId: {
+    type: Schema.Types.ObjectId as any,
+    ref: 'Exam'
   },
   organizationId: {
     type: Schema.Types.ObjectId as any,

@@ -15,6 +15,8 @@ import { getNextNumber } from '../utils/sequence';
 import { getAuthorisedSignatureUrl } from '../utils/authorisedSignature';
 
 import { getOrgBranchFilter } from '../utils/orgFilter';
+import { computeOutstanding, isFeeMonthName } from '../utils/feeOutstanding';
+import { markInvoicePaid, reopenInvoiceAfterPaymentCancel, validateInvoiceLinkedPayment } from '../utils/invoicePayment';
 
 const router = express.Router();
 
@@ -84,6 +86,7 @@ export const createFeePaymentRecord = async ({
   paymentDate,
   discountAmount,
   discountNote,
+  invoiceId,
 }: {
   req: AuthenticatedRequest;
   student: any;
@@ -96,6 +99,7 @@ export const createFeePaymentRecord = async ({
   paymentDate?: string;
   discountAmount?: number;
   discountNote?: string;
+  invoiceId?: string;
 }) => {
   const monthCount = (feeMonths && feeMonths.length > 1) ? feeMonths.length : 1;
   const subtotal = roundCurrency(
@@ -127,7 +131,8 @@ export const createFeePaymentRecord = async ({
     feeMonths: feeMonths && feeMonths.length > 1 ? feeMonths : undefined,
     organizationId: req.user!.organizationId,
     branchId: req.user!.branchId || student.branchId,
-    createdBy: req.user!._id
+    createdBy: req.user!._id,
+    invoiceId: invoiceId || undefined,
   });
 
   await feePayment.save();
@@ -386,7 +391,7 @@ router.get('/paid-student-ids', checkPermission('fees', 'read'), async (req: Aut
 // @access  Private
 router.post('/', checkPermission('fees', 'create'), async (req: AuthenticatedRequest, res) => {
   try {
-    const { studentId, feeItems, paymentMethod, remarks, academicYear, feeMonth, feeMonths, paymentDate, discountAmount, discountNote } = req.body;
+    const { studentId, feeItems, paymentMethod, remarks, academicYear, feeMonth, feeMonths, paymentDate, discountAmount, discountNote, invoiceId } = req.body;
 
     // Normalise feeMonths: must be an ordered non-empty string array when provided
     const normalizedFeeMonths: string[] | undefined =
@@ -442,6 +447,32 @@ router.post('/', checkPermission('fees', 'create'), async (req: AuthenticatedReq
       }
     }
 
+    const monthCount = normalizedFeeMonths ? normalizedFeeMonths.length : 1;
+    const subtotal = roundCurrency(
+      feeItems.reduce((sum: number, item: any) => sum + (item.amount || 0), 0) * monthCount
+    );
+    const discount = roundCurrency(Math.max(0, discountAmount ? Number(discountAmount) : 0));
+    const totalAmount = roundCurrency(Math.max(0, subtotal - discount));
+
+    if (invoiceId) {
+      const invoiceCheck = await validateInvoiceLinkedPayment({
+        invoiceId: String(invoiceId),
+        studentId: String(student._id),
+        academicYear,
+        feeMonth: normalizedFeeMonths?.[0] || feeMonth,
+        feeMonths: normalizedFeeMonths,
+        feeItems,
+        discountAmount: discount,
+        totalAmount,
+      });
+      if (invoiceCheck.error) {
+        return res.status(invoiceCheck.error.status).json({
+          success: false,
+          message: invoiceCheck.error.message,
+        });
+      }
+    }
+
     const feePayment = await createFeePaymentRecord({
       req,
       student,
@@ -454,7 +485,12 @@ router.post('/', checkPermission('fees', 'create'), async (req: AuthenticatedReq
       paymentDate,
       discountAmount: discountAmount ? Number(discountAmount) : undefined,
       discountNote,
+      invoiceId: invoiceId ? String(invoiceId) : undefined,
     });
+
+    if (invoiceId) {
+      await markInvoicePaid(String(invoiceId));
+    }
 
     const response: ApiResponse = {
       success: true,
@@ -663,6 +699,49 @@ router.get('/stats/overview', checkPermission('fees', 'read'), async (req: Authe
   }
 });
 
+// @desc    Outstanding / fee-due rows (applicable structures minus valid payments)
+// @route   GET /api/fees/outstanding
+// @access  Private
+router.get('/outstanding', checkPermission('fees', 'read'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { feeMonth, classId, academicYear, section, feeType, search, dueStatus } = req.query;
+    const orgBranchFilter = getOrgBranchFilter(req);
+
+    if (!feeMonth || typeof feeMonth !== 'string' || !isFeeMonthName(feeMonth)) {
+      return res.status(400).json({ success: false, message: 'A valid feeMonth is required' });
+    }
+
+    const pageNum = Math.max(1, parseInt(String(req.query.page), 10) || 1);
+    const limitNum = Math.max(1, Math.min(100, parseInt(String(req.query.limit), 10) || 20));
+    const allowedStatus = ['due', 'overdue', 'paid', 'outstanding', 'all'];
+    const statusFilter = allowedStatus.includes(String(dueStatus || ''))
+      ? String(dueStatus) as 'due' | 'overdue' | 'paid' | 'outstanding' | 'all'
+      : 'outstanding';
+
+    const result = await computeOutstanding({
+      orgBranchFilter,
+      academicYear: typeof academicYear === 'string' ? academicYear : undefined,
+      feeMonth,
+      classId: typeof classId === 'string' ? classId : undefined,
+      section: typeof section === 'string' ? section : undefined,
+      feeType: typeof feeType === 'string' ? feeType : undefined,
+      search: typeof search === 'string' ? search : undefined,
+      dueStatus: statusFilter,
+      page: pageNum,
+      limit: limitNum,
+    });
+
+    res.json({
+      success: true,
+      message: 'Outstanding fees retrieved successfully',
+      data: result,
+    });
+  } catch (error) {
+    console.error('Outstanding fees error:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch outstanding fees' });
+  }
+});
+
 // @desc    Get receipt data for a fee payment
 // @route   GET /api/fees/:id/receipt-data
 // @access  Private
@@ -815,6 +894,8 @@ router.patch('/:id/cancel', checkPermission('fees', 'update'), async (req: Authe
       reason
     } as any;
     await payment.save();
+
+    await reopenInvoiceAfterPaymentCancel((payment as any).invoiceId?.toString());
 
     await ActivityLog.create({
       userId: req.user!._id,

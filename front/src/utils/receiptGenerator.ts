@@ -1,6 +1,6 @@
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
-import { ReceiptData, PayrollReceiptData, ExpenseVoucherData } from '@/types/receipt';
+import { ReceiptData, PayrollReceiptData, ExpenseVoucherData, InvoicePdfData } from '@/types/receipt';
 import { currencyDecimals } from '@/utils/currency';
 import { toProxiedUrl } from '@/lib/mediaProxy';
 
@@ -658,4 +658,187 @@ export const shareExpenseVouchers = async (dataList: ExpenseVoucherData[]) => {
     console.error('Error sharing expense vouchers:', error);
     throw new Error('Something went wrong while sharing the vouchers.');
   }
+};
+
+const formatInvoiceDate = (value: string | Date) =>
+  new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+
+const invoiceStatusLabel = (status: InvoicePdfData['status']) => {
+  if (status === 'paid') return 'PAID';
+  if (status === 'cancelled') return 'CANCELLED';
+  return 'ISSUED';
+};
+
+export const generateInvoicePDF = async (data: InvoicePdfData): Promise<Blob> => {
+  const currencyLabel = data.config.currencySymbol || data.config.currency || 'BHD';
+  const decimals = currencyDecimals(data.config.currency || currencyLabel);
+  const money = (value: number) => `${currencyLabel} ${(value || 0).toFixed(decimals)}`;
+  const amountPaid = data.amountPaid ?? 0;
+  const balanceDue = data.balanceDue ?? Math.max(0, (data.totalAmount || 0) - amountPaid);
+  const displayStatus = data.status === 'issued' && new Date(data.dueDate) < new Date(new Date().toDateString())
+    ? 'OVERDUE'
+    : invoiceStatusLabel(data.status);
+
+  const container = document.createElement('div');
+  container.style.position = 'absolute';
+  container.style.left = '-9999px';
+  container.style.top = '-9999px';
+  container.style.width = '800px';
+  container.style.backgroundColor = 'white';
+
+  const origin = window.location.origin;
+  const academyLogoSrc = `${origin}/bill.png`;
+  const saveTreeLogoSrc = `${origin}/tree.png`;
+  const classLabel = data.divisionName ? `${data.className} - ${data.divisionName}` : data.className;
+
+  container.innerHTML = `
+    <div style="max-width: 800px; margin: 0 auto; background: white; padding: 36px 40px 40px; font-family: Arial, sans-serif;">
+      <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #1a3a6e; padding-bottom: 20px; margin-bottom: 8px;">
+        <div style="flex-shrink: 0;">
+          <img src="${academyLogoSrc}" alt="Friends Academy" style="height: 90px; width: auto; display: block;">
+        </div>
+        <div style="text-align: center; flex: 1; padding: 0 20px;">
+          ${data.config.logo ? `<img src="${toProxiedUrl(data.config.logo)}" alt="School Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
+          <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${data.config.schoolName}</h1>
+          <p style="color: #555; font-size: 13px; line-height: 1.5; margin: 0 0 4px 0;">${data.config.address || ''}</p>
+          ${data.config.phone || data.config.email ? `<p style="font-size: 13px; color: #555; margin: 3px 0 0 0;">${[data.config.phone, data.config.email].filter(Boolean).join(' · ')}</p>` : ''}
+        </div>
+      </div>
+
+      <div style="background: #1a3a6e; color: white; text-align: center; padding: 10px 16px; border-radius: 4px; margin-bottom: 20px;">
+        <h2 style="font-size: 18px; font-weight: 700; margin: 0 0 6px 0; letter-spacing: 1px;">INVOICE</h2>
+        <div style="display: flex; justify-content: space-between; font-size: 13px; opacity: 0.95;">
+          <span>Invoice No: <strong>${data.invoiceNo}</strong></span>
+          <span>Status: <strong>${displayStatus}</strong></span>
+        </div>
+      </div>
+
+      ${data.status === 'cancelled' ? `
+      <div style="margin-bottom: 20px; padding: 12px 16px; border: 1px solid #dc2626; background: #fef2f2; border-radius: 6px; color: #991b1b;">
+        <div style="font-size: 15px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;">Cancelled Invoice</div>
+      </div>
+      ` : ''}
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
+        <div style="padding: 16px; background: #f0f4fb; border-radius: 8px; border-left: 4px solid #1a3a6e;">
+          <h3 style="font-weight: 700; color: #1a3a6e; margin: 0 0 12px 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">Student</h3>
+          <div style="font-size: 14px; line-height: 1.8;">
+            <div><span style="color: #666;">Name:</span> <strong>${data.studentName}</strong></div>
+            <div><span style="color: #666;">Admission No:</span> <strong>${data.admissionNo}</strong></div>
+            <div><span style="color: #666;">Class:</span> <strong>${classLabel}</strong></div>
+            <div><span style="color: #666;">Academic Year:</span> <strong>${data.academicYear}</strong></div>
+            <div><span style="color: #666;">Fee Month:</span> <strong>${data.feeMonth}</strong></div>
+          </div>
+        </div>
+        <div style="padding: 16px; background: #f7f9fd; border-radius: 8px; border: 1px solid #d1d9ea;">
+          <h3 style="font-weight: 700; color: #1a3a6e; margin: 0 0 12px 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">Dates</h3>
+          <div style="font-size: 14px; line-height: 1.8;">
+            <div><span style="color: #666;">Invoice Date:</span> <strong>${formatInvoiceDate(data.invoiceDate)}</strong></div>
+            <div><span style="color: #666;">Due Date:</span> <strong>${formatInvoiceDate(data.dueDate)}</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 20px; border: 1px solid #d1d9ea; border-radius: 8px; overflow: hidden;">
+        <div style="display: grid; grid-template-columns: 1fr 130px; background: #1a3a6e; padding: 11px 16px; font-size: 13px; font-weight: 700; color: #ffffff;">
+          <div>Fee Item</div>
+          <div style="text-align: right;">Amount</div>
+        </div>
+        ${(data.lineItems || []).map((item, idx) => `
+          <div style="display: grid; grid-template-columns: 1fr 130px; padding: 11px 16px; font-size: 14px; border-top: 1px solid #e8eef7; background: ${idx % 2 === 0 ? '#ffffff' : '#f7f9fd'};">
+            <div>${item.title}${item.transportDistanceGroup ? ` <span style="color: #6b7280; font-size: 12px;">(${item.transportDistanceGroup})</span>` : ''}</div>
+            <div style="text-align: right; font-weight: 600;">${money(item.amount)}</div>
+          </div>
+        `).join('')}
+        <div style="display: grid; grid-template-columns: 1fr 130px; padding: 10px 16px; font-size: 14px; border-top: 1px solid #d1d9ea; background: #f0f4fb;">
+          <div>Subtotal</div>
+          <div style="text-align: right; font-weight: 600;">${money(data.subtotal)}</div>
+        </div>
+        ${(data.discountAmount || 0) > 0 ? `
+        <div style="display: grid; grid-template-columns: 1fr 130px; padding: 10px 16px; font-size: 14px; border-top: 1px solid #d1d9ea; color: #15803d;">
+          <div>Discount${data.discountNote ? ` (${data.discountNote})` : ''}</div>
+          <div style="text-align: right; font-weight: 600;">- ${money(data.discountAmount || 0)}</div>
+        </div>
+        ` : ''}
+        <div style="display: grid; grid-template-columns: 1fr 130px; padding: 13px 16px; background: #1a3a6e; font-size: 15px; font-weight: 700; color: white;">
+          <div>TOTAL DUE</div>
+          <div style="text-align: right;">${money(data.totalAmount)}</div>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 24px;">
+        <div style="padding: 12px; border: 1px solid #d1d9ea; border-radius: 8px;">
+          <div style="font-size: 11px; color: #666; text-transform: uppercase;">Amount Paid</div>
+          <div style="font-size: 16px; font-weight: 700; margin-top: 4px;">${money(amountPaid)}</div>
+        </div>
+        <div style="padding: 12px; border: 1px solid #d1d9ea; border-radius: 8px;">
+          <div style="font-size: 11px; color: #666; text-transform: uppercase;">Balance Due</div>
+          <div style="font-size: 16px; font-weight: 700; margin-top: 4px;">${money(balanceDue)}</div>
+        </div>
+        <div style="padding: 12px; border: 1px solid #d1d9ea; border-radius: 8px;">
+          <div style="font-size: 11px; color: #666; text-transform: uppercase;">Status</div>
+          <div style="font-size: 16px; font-weight: 700; margin-top: 4px;">${displayStatus}</div>
+        </div>
+      </div>
+
+      ${data.notes ? `<p style="font-size: 13px; color: #555; margin: 0 0 20px 0;">Notes: ${data.notes}</p>` : ''}
+
+      <div style="text-align: center; border-top: 2px solid #1a3a6e; padding-top: 14px;">
+        ${data.config.footerText ? `<p style="font-size: 13px; color: #555; font-style: italic; margin: 0 0 6px 0;">${data.config.footerText}</p>` : ''}
+        <p style="font-size: 11px; color: #999; margin: 0;">This invoice is a billing snapshot and does not replace the payment receipt.</p>
+      </div>
+      <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
+        <img src="${saveTreeLogoSrc}" alt="Save Trees" style="width: 44px; height: 44px; object-fit: contain; display: block; opacity: 0.85;">
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(container);
+
+  try {
+    const canvas = await html2canvas(container, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: '#ffffff',
+    });
+
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const imgData = canvas.toDataURL('image/png');
+    const pdfWidth = pdf.internal.pageSize.getWidth();
+    const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+    pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+    return pdf.output('blob');
+  } finally {
+    document.body.removeChild(container);
+  }
+};
+
+export const downloadInvoicePdf = async (data: InvoicePdfData) => {
+  const pdfBlob = await generateInvoicePDF(data);
+  const fileName = `${data.invoiceNo.replace(/\//g, '-')}.pdf`;
+  const url = URL.createObjectURL(pdfBlob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+};
+
+export const printInvoicePdf = async (data: InvoicePdfData) => {
+  const pdfBlob = await generateInvoicePDF(data);
+  const url = URL.createObjectURL(pdfBlob);
+  const printWindow = window.open(url, '_blank');
+  if (!printWindow) {
+    URL.revokeObjectURL(url);
+    throw new Error('Unable to open print window. Please allow pop-ups and try again.');
+  }
+  const revoke = () => URL.revokeObjectURL(url);
+  printWindow.addEventListener('load', () => {
+    printWindow.focus();
+    printWindow.print();
+  });
+  setTimeout(revoke, 60_000);
 };

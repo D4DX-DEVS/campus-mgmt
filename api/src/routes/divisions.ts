@@ -11,6 +11,13 @@ import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import {
+  resolveTeacherStaff,
+  resolveTeacherAllocations,
+  teacherCanAccessClass,
+  TEACHER_FORBIDDEN,
+  TEACHER_STAFF_NOT_FOUND,
+} from '../utils/teacherOwnership';
 
 const router = express.Router();
 
@@ -495,10 +502,35 @@ router.delete('/:id', checkPermission('divisions', 'delete'), async (req: Authen
 
 // @desc    Get divisions by class ID
 // @route   GET /api/divisions/class/:classId
-// @access  Private
-router.get('/class/:classId', checkPermission('divisions', 'read'), async (req: AuthenticatedRequest, res) => {
+// @access  Private — teachers (TeacherAllocation ownership), branch_admin+, or divisions→read permission
+router.get('/class/:classId', async (req: AuthenticatedRequest, res) => {
   try {
-    
+    // ── Authorization ────────────────────────────────────────────────────────
+    if (req.user!.role === 'teacher') {
+      // Teacher: must have an active TeacherAllocation for the requested class
+      const staff = await resolveTeacherStaff(req);
+      if (!staff) {
+        return res.status(403).json(TEACHER_STAFF_NOT_FOUND);
+      }
+      const allocations = await resolveTeacherAllocations(req, staff._id);
+      if (!teacherCanAccessClass(allocations, req.params.classId)) {
+        return res.status(403).json(TEACHER_FORBIDDEN);
+      }
+    } else if (!['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role)) {
+      // Other non-admin roles: require divisions → read permission (unchanged behavior)
+      const hasPermission = req.user!.permissions.some(
+        (p) => p.module === 'divisions' && p.actions.includes('read')
+      );
+      if (!hasPermission) {
+        return res.status(403).json({
+          success: false,
+          message: "You don't have permission to view Divisions. Please contact your administrator.",
+        });
+      }
+    }
+    // platform_admin / org_admin / branch_admin: no further restriction (unchanged)
+    // ─────────────────────────────────────────────────────────────────────────
+
     // First, let's find the class to get its name
     const classInfo = await Class.findById(req.params.classId);
     
@@ -534,6 +566,26 @@ router.get('/class/:classId', checkPermission('divisions', 'read'), async (req: 
       
     }
 
+    // Teacher-specific recovery: if both branch-scoped queries returned nothing,
+    // retry using classId + organizationId only (no branchId constraint).
+    // This handles Division documents created with branchId: null (org-level class
+    // setup) which are invisible to the branch filter but are legitimate for the
+    // teacher's allocated class.
+    //
+    // SECURITY: This path is only reached after the TeacherAllocation ownership
+    // check above has already confirmed the teacher is allocated to req.params.classId.
+    // An unauthorized teacher never reaches this point — they receive 403 above.
+    if (req.user!.role === 'teacher' && divisions.length === 0) {
+      const teacherFallbackFilter: any = { classId: classIdFilter };
+      if (req.user!.organizationId) {
+        teacherFallbackFilter.organizationId = new mongoose.Types.ObjectId(
+          String(req.user!.organizationId)
+        );
+      }
+      divisions = await Division.find(teacherFallbackFilter)
+        .populate('classTeacherId', 'name designation')
+        .sort({ name: 1 });
+    }
 
     // Get student count for each division
     const divisionsWithStudentCount = await Promise.all(

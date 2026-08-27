@@ -17,7 +17,7 @@ export interface ITeacherAllocation extends Document {
 
 const TeacherAllocationSchema = new Schema<ITeacherAllocation>(
   {
-    teacherId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    teacherId: { type: Schema.Types.ObjectId, ref: 'Staff', required: true },
     teacherName: { type: String, required: true },
     classId: { type: Schema.Types.ObjectId, ref: 'Class', required: true },
     className: { type: String, required: true },
