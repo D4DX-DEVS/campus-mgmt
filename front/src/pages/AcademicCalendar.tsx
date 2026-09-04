@@ -12,8 +12,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 import { useRowSelection } from '@/hooks/useRowSelection';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Loader2, Plus, Trash2, Pencil, CalendarDays } from 'lucide-react';
+import { Loader2, Plus, Trash2, Pencil, CalendarDays, List } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { AcademicCalendarMonthView } from '@/components/calendar/AcademicCalendarMonthView';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { calendarService, CalendarEvent } from '@/services/operationsService';
@@ -43,6 +45,7 @@ export default function AcademicCalendar() {
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState<Partial<CalendarEvent>>(emptyForm);
   const [typeFilter, setTypeFilter] = useState('');
+  const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
 
   const { data, isLoading } = useQuery({
     queryKey: ['calendar', typeFilter, selectedBranchId],
@@ -61,7 +64,11 @@ export default function AcademicCalendar() {
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['calendar'] }); toast({ title: 'Deleted' }); },
   });
 
-  const openCreate = () => { setEditId(null); setForm(emptyForm); setOpen(true); };
+  const openCreate = (prefillDate?: string) => {
+    setEditId(null);
+    setForm({ ...emptyForm, startDate: prefillDate || '', endDate: prefillDate || '' });
+    setOpen(true);
+  };
   const openEdit = (ev: CalendarEvent) => {
     setEditId(ev._id);
     setForm({ ...ev, startDate: ev.startDate ? ev.startDate.slice(0, 10) : '', endDate: ev.endDate ? ev.endDate.slice(0, 10) : '' });
@@ -85,54 +92,80 @@ export default function AcademicCalendar() {
     <AppLayout>
       <div className="font-inter space-y-6">
         <PageHeader title="Academic Calendar" subtitle="Manage holidays, events, exams and meetings." icon={CalendarDays}>
-          <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" /> New Event</Button>
+          <Button onClick={() => openCreate()}><Plus className="h-4 w-4 mr-1" /> New Event</Button>
         </PageHeader>
 
-        <div className="flex flex-wrap gap-2">
-          <Badge variant="outline" className="cursor-pointer" onClick={() => setTypeFilter('')}>All</Badge>
-          {TYPES.map((t) => (
-            <Badge key={t} variant="outline" className={`cursor-pointer ${typeFilter === t ? 'ring-1 ring-primary' : ''}`} onClick={() => setTypeFilter(t)}>{t}</Badge>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-2">
+            <Badge
+              variant="outline"
+              className={`cursor-pointer ${typeFilter === '' ? 'ring-1 ring-primary' : ''}`}
+              onClick={() => setTypeFilter('')}
+            >
+              All
+            </Badge>
+            {TYPES.map((t) => (
+              <Badge key={t} variant="outline" className={`cursor-pointer ${typeFilter === t ? 'ring-1 ring-primary' : ''}`} onClick={() => setTypeFilter(t)}>{t}</Badge>
+            ))}
+          </div>
+          <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as 'calendar' | 'list')}>
+            <TabsList>
+              <TabsTrigger value="calendar" className="gap-1.5"><CalendarDays className="h-4 w-4" /> Calendar</TabsTrigger>
+              <TabsTrigger value="list" className="gap-1.5"><List className="h-4 w-4" /> List</TabsTrigger>
+            </TabsList>
+          </Tabs>
         </div>
 
-        <Card>
-          <CardContent className="p-0">
-            {isLoading ? (
-              <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
-            ) : rows.length === 0 ? (
-              <div className="text-center py-10 text-muted-foreground text-sm">No events yet.</div>
-            ) : (
-              <><BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-10"><Checkbox checked={selection.allSelected(rows)} onCheckedChange={() => selection.toggleAll(rows)} aria-label="Select all" /></TableHead><TableHead>Title</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Start</TableHead>
-                    <TableHead>End</TableHead>
-                    <TableHead>Audience</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((ev) => (
-                    <TableRow key={ev._id}><TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(ev)} onCheckedChange={() => selection.toggle(ev)} aria-label="Select row" /></TableCell>
-                      <TableCell className="font-medium">{ev.title}{ev.location ? <span className="text-xs text-muted-foreground"> · {ev.location}</span> : null}</TableCell>
-                      <TableCell><Badge className={typeColors[ev.type]}>{ev.type}</Badge></TableCell>
-                      <TableCell className="text-sm">{ev.startDate ? new Date(ev.startDate).toLocaleDateString() : '—'}</TableCell>
-                      <TableCell className="text-sm">{ev.endDate ? new Date(ev.endDate).toLocaleDateString() : '—'}</TableCell>
-                      <TableCell className="text-xs">{ev.audience}</TableCell>
-                      <TableCell className="text-right space-x-1">
-                        <Button size="icon" variant="ghost" onClick={() => openEdit(ev)}><Pencil className="h-4 w-4" /></Button>
-                        <Button size="icon" variant="ghost" onClick={() => del.mutate(ev._id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
-                      </TableCell>
+        {isLoading ? (
+          <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
+        ) : viewMode === 'calendar' ? (
+          /* Always show the calendar grid — even when there are no events */
+          <AcademicCalendarMonthView
+            events={rows}
+            onDateClick={(dateStr) => openCreate(dateStr)}
+          />
+        ) : (
+          <Card>
+            <CardContent className="p-0">
+              {rows.length === 0 ? (
+                <div className="text-center py-16 text-muted-foreground text-sm">
+                  <CalendarDays className="h-10 w-10 mx-auto mb-3 opacity-30" />
+                  <p className="font-medium">No events yet</p>
+                  <p className="text-xs mt-1">Click <strong>New Event</strong> to add the first one.</p>
+                </div>
+              ) : (
+                <><BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-10"><Checkbox checked={selection.allSelected(rows)} onCheckedChange={() => selection.toggleAll(rows)} aria-label="Select all" /></TableHead><TableHead>Title</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Start</TableHead>
+                      <TableHead>End</TableHead>
+                      <TableHead>Audience</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table></>
-            )}
-          </CardContent>
-        </Card>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map((ev) => (
+                      <TableRow key={ev._id}><TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(ev)} onCheckedChange={() => selection.toggle(ev)} aria-label="Select row" /></TableCell>
+                        <TableCell className="font-medium">{ev.title}{ev.location ? <span className="text-xs text-muted-foreground"> · {ev.location}</span> : null}</TableCell>
+                        <TableCell><Badge className={typeColors[ev.type]}>{ev.type}</Badge></TableCell>
+                        <TableCell className="text-sm">{ev.startDate ? new Date(ev.startDate).toLocaleDateString() : '—'}</TableCell>
+                        <TableCell className="text-sm">{ev.endDate ? new Date(ev.endDate).toLocaleDateString() : '—'}</TableCell>
+                        <TableCell className="text-xs">{ev.audience}</TableCell>
+                        <TableCell className="text-right space-x-1">
+                          <Button size="icon" variant="ghost" onClick={() => openEdit(ev)}><Pencil className="h-4 w-4" /></Button>
+                          <Button size="icon" variant="ghost" onClick={() => del.mutate(ev._id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table></>
+              )}
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>

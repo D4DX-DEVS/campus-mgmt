@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PageSkeleton } from '@/components/ui/page-skeleton';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -14,7 +13,7 @@ import { userHasAccess } from '@/utils/accessControl';
 import { useDashboardStats, usePlatformDashboard } from '@/hooks/useDashboard';
 import {
   Users, UserCog, DollarSign, TrendingUp, BookOpen, Receipt,
-  Search, Clock, Calendar, ArrowRight, Loader2,
+  Clock, Calendar, Loader2,
   Building2, GitBranch, Shield, Activity, ClipboardList, Megaphone, NotebookPen,
   LayoutDashboard, GraduationCap, Wallet, BarChart3, CalendarCheck, Wallet2,
   TrendingDown, type LucideIcon,
@@ -296,44 +295,12 @@ const PlatformDashboard = () => {
 const BranchDashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showQuickMenu, setShowQuickMenu] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 60000);
     return () => clearInterval(timer);
   }, []);
-
-  const quickMenuItems = [
-    { label: 'Students', path: '/students', icon: Users, description: 'Academic: Manage student records', permission: { module: 'students' } },
-    { label: 'Staff', path: '/staff', icon: UserCog, description: 'Academic: Manage staff information', permission: { module: 'staff' } },
-    { label: 'Textbook Indents', path: '/textbook-indents', icon: BookOpen, description: 'Academic: Manage textbook indents', permission: { module: 'textbooks' } },
-    { label: 'Fee Management', path: '/fees', icon: DollarSign, description: 'Financial: Collect and manage fees', permission: { module: 'fees' } },
-    { label: 'Payroll', path: '/payroll', icon: Receipt, description: 'Financial: Staff salary management', permission: { module: 'payroll' } },
-    { label: 'Expenses', path: '/expenses', icon: Receipt, description: 'Financial: Track school expenses', permission: { module: 'expenses' } },
-    { label: 'Reports', path: '/reports', icon: TrendingUp, description: 'Analytics: View reports and insights', permission: { module: 'reports' } },
-    { label: 'Activity Log', path: '/activity-log', icon: Clock, description: 'Analytics: View system activities', permission: { module: 'activity_logs' } },
-    { label: 'Classes', path: '/classes', icon: Users, description: 'Master Data: Manage class structures', permission: { module: 'classes' } },
-    { label: 'Divisions', path: '/divisions', icon: Users, description: 'Master Data: Manage class divisions', permission: { module: 'divisions' } },
-    { label: 'Departments', path: '/departments', icon: UserCog, description: 'Master Data: Manage departments', permission: { module: 'departments' } },
-    { label: 'Text Books', path: '/textbooks', icon: BookOpen, description: 'Master Data: Manage textbook inventory', permission: { module: 'textbooks' } },
-    { label: 'User Access', path: '/user-access', icon: UserCog, description: 'Admin: Manage user permissions', permission: { roles: ['org_admin' as const] } },
-    { label: 'Branch Management', path: '/branch-management', icon: Users, description: 'Admin: Manage branches', permission: { roles: ['org_admin' as const] } },
-  ];
-
-  const filteredMenuItems = quickMenuItems
-    .filter((item) => userHasAccess(user, item.permission))
-    .filter((item) =>
-      item.label.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.description.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-
-  const handleQuickNavigation = (path: string) => {
-    navigate(path);
-    setSearchQuery('');
-    setShowQuickMenu(false);
-  };
 
   const formatLastLogin = (lastLogin?: string) => {
     if (!lastLogin) return 'First time login';
@@ -445,39 +412,6 @@ const BranchDashboard = () => {
               </span>
             }
           />
-
-          <div className="relative w-full lg:w-80">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-              <Input
-                placeholder="Quick search menus..."
-                value={searchQuery}
-                onChange={(e) => { setSearchQuery(e.target.value); setShowQuickMenu(e.target.value.length > 0); }}
-                onFocus={() => setShowQuickMenu(searchQuery.length > 0)}
-                onBlur={() => setTimeout(() => setShowQuickMenu(false), 200)}
-                className="pl-10"
-              />
-            </div>
-            {showQuickMenu && filteredMenuItems.length > 0 && (
-              <Card className="absolute top-full left-0 right-0 mt-2 z-50 max-h-80 overflow-y-auto">
-                <CardContent className="p-2">
-                  {filteredMenuItems.slice(0, 8).map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button key={item.path} onClick={() => handleQuickNavigation(item.path)} className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-accent transition-colors text-left">
-                        <Icon className="w-5 h-5 text-primary" />
-                        <div className="flex-1">
-                          <p className="font-medium text-sm">{item.label}</p>
-                          <p className="text-xs text-muted-foreground">{item.description}</p>
-                        </div>
-                        <ArrowRight className="w-4 h-4 text-muted-foreground" />
-                      </button>
-                    );
-                  })}
-                </CardContent>
-              </Card>
-            )}
-          </div>
         </div>
 
         {isLoading ? renderLoading() : error ? renderError() : (

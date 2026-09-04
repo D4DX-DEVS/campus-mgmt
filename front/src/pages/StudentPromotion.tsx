@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -55,6 +56,7 @@ const getClassOrder = (name: string): number => {
 
 const StudentPromotion = () => {
   const { toast } = useToast();
+  const { user } = useAuth();
   const { confirm, ConfirmationComponent } = useConfirmation();
 
   // Master data
@@ -90,12 +92,15 @@ const StudentPromotion = () => {
         const res = await classesApi.getClasses({ limit: 100, status: 'active' });
         setClasses(res.data || []);
       } catch { /* ignore */ }
-      try {
-        const res = await branchesApi.getBranches();
-        setBranches(res.data || []);
-      } catch { /* ignore */ }
+      // Only org_admin and platform_admin users can access the branches endpoint
+      if (user?.role === 'org_admin' || user?.role === 'platform_admin') {
+        try {
+          const res = await branchesApi.getBranches();
+          setBranches(res.data || []);
+        } catch { /* ignore */ }
+      }
     })();
-  }, []);
+  }, [user?.role]);
 
   // Load FROM divisions when from class changes
   useEffect(() => {

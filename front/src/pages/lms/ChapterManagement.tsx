@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
-import { Plus, Pencil, Trash2, Loader2, ArrowLeft, GripVertical, BookOpen } from 'lucide-react';
+import { Plus, Pencil, Trash2, Loader2, ArrowLeft, GripVertical, BookOpen, Library } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { classesApi, Class } from '@/services/classes';
@@ -277,7 +277,7 @@ const ChapterManagement = () => {
                             onClick={() => navigate(`/lms/chapters/${ch._id}/content?classId=${selectedClassId}&subjectId=${selectedSubjectId}`)}
                             title="View Content"
                           >
-                            <span className="text-xs font-medium">📚</span>
+                            <Library className="h-4 w-4" />
                           </Button>
                           <Button size="icon" variant="ghost" onClick={() => openEdit(ch)}>
                             <Pencil className="w-4 h-4" />

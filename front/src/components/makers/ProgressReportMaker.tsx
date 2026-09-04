@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import * as XLSX from "xlsx";
+import { X } from "lucide-react";
 import StudentPicker from "@/components/admin/StudentPicker";
 import SignatoryPicker from "@/components/admin/SignatoryPicker";
 import type { StudentDTO, StaffDTO } from "@/lib/actions";
@@ -979,7 +980,7 @@ export default function ProgressReportMaker() {
                     className="text-ink/30 transition hover:text-red-600"
                     aria-label="Remove subject"
                   >
-                    ✕
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
               ))}

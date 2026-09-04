@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useStaff, useCreateStaff, useUpdateStaff, useDeleteStaff, useSalaryIncrement, useStaffSeparation } from '@/hooks/useStaff';
 import { staffService } from '@/services/staffService';
+import { receiptService } from '@/services/receiptService';
 import { useDesignations, useCreateDesignation } from '@/hooks/useDesignations';
 import { useDepartments, useCreateDepartment } from '@/hooks/useDepartments';
 import { useStaffCategories, useCreateStaffCategory } from '@/hooks/useStaffCategories';
@@ -68,6 +69,18 @@ const Staff = () => {
   const [certDialogOpen, setCertDialogOpen] = useState(false);
   const [salaryHistoryDialogOpen, setSalaryHistoryDialogOpen] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState<any>(null);
+  const [logoUrl, setLogoUrl] = useState<string>('');
+  useEffect(() => {
+    const fetchConfig = async () => {
+      try {
+        const configRes = await receiptService.getCurrentReceiptConfig();
+        setLogoUrl(configRes.data.logo || '');
+      } catch (err) {
+        console.error('Failed to fetch receipt config:', err);
+      }
+    };
+    fetchConfig();
+  }, []);
   const [salaryForm, setSalaryForm] = useState({ newSalary: '', effectiveDate: '', reason: '' });
   const [separationForm, setSeparationForm] = useState({ separationType: 'resigned' as 'terminated' | 'resigned', separationDate: '', lastWorkingDate: '', separationReason: '' });
   const [certData, setCertData] = useState<any>(null);
@@ -465,6 +478,8 @@ const Staff = () => {
           position: relative;
         }
         .cert-header { text-align: center; padding-bottom: 12mm; border-bottom: 2px solid #1a365d; margin-bottom: 10mm; }
+        .cert-logo { margin-bottom: 8mm; }
+        .cert-logo img { max-height: 60px; max-width: 200px; object-fit: contain; display: block; margin: 0 auto; }
         .cert-org-name { font-size: 26px; font-weight: bold; color: #1a365d; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
         .cert-branch-name { font-size: 16px; font-weight: 600; color: #2d4a7a; margin-bottom: 4px; }
         .cert-address { font-size: 12px; color: #555; margin-bottom: 2px; }
@@ -1166,6 +1181,11 @@ const Staff = () => {
                   <div className="cert-border" style={{ border: '3px double #1a365d', padding: '40px', minHeight: '700px', position: 'relative' }}>
                     {/* Header */}
                     <div style={{ textAlign: 'center', paddingBottom: '24px', borderBottom: '2px solid #1a365d', marginBottom: '20px' }}>
+                      {logoUrl && (
+                        <div className="cert-logo" style={{ marginBottom: '16px' }}>
+                          <img src={logoUrl} alt="Organization Logo" style={{ maxHeight: '60px', maxWidth: '200px', objectFit: 'contain', display: 'block', margin: '0 auto' }} />
+                        </div>
+                      )}
                       <div style={{ fontSize: '26px', fontWeight: 'bold', color: '#1a365d', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '4px' }}>
                         {certData.organizationName}
                       </div>

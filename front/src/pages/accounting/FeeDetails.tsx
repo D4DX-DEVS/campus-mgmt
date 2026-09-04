@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -20,6 +20,7 @@ import { Download, Printer, DollarSign, Users, CreditCard } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
 import { openPrintWindow, escapeHtml } from '@/utils/print';
+import { receiptService } from '@/services/receiptService';
 import { format } from 'date-fns';
 import { accountingService } from '@/services/accountingService';
 
@@ -32,6 +33,8 @@ export const FeeDetails = () => {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
+  const [logoUrl, setLogoUrl] = useState<string>('');
+  const [organizationName, setOrganizationName] = useState<string>('');
   const { currencyCode, formatCurrency } = useCurrency();
 
   const { data: response, isLoading, error } = useFeeDetails({
@@ -41,6 +44,18 @@ export const FeeDetails = () => {
     page,
     limit,
   });
+  useEffect(() => {
+    const fetchConfig = async () => {
+      try {
+        const configRes = await receiptService.getCurrentReceiptConfig();
+        setLogoUrl(configRes.data.logo || '');
+        setOrganizationName(configRes.data.schoolName || '');
+      } catch (err) {
+        console.error('Failed to fetch receipt config:', err);
+      }
+    };
+    fetchConfig();
+  }, []);
 
   const data = response?.data;
   const feePayments = data?.feePayments || [];
@@ -159,6 +174,8 @@ export const FeeDetails = () => {
 
     openPrintWindow({
       title: 'Fee Details Report',
+      logoUrl,
+      organizationName,
       subtitleLines: [`Period: ${format(new Date(startDate), 'dd MMM yyyy')} to ${format(new Date(endDate), 'dd MMM yyyy')}`],
       extraCss: `
         table { font-size: 11px; }

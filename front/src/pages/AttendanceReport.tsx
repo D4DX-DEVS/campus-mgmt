@@ -10,6 +10,8 @@ import { useToast } from '@/hooks/use-toast';
 import { classesApi, Class } from '@/services/classes';
 import { divisionsApi, Division } from '@/services/divisions';
 import { useMonthlyReport } from '@/hooks/useAttendance';
+import { receiptService } from '@/services/receiptService';
+import { escapeHtml } from '@/utils/print';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranchContext } from '@/contexts/BranchContext';
 
@@ -34,6 +36,20 @@ const AttendanceReport = () => {
   const [selectedMonth, setSelectedMonth] = useState(String(now.getMonth() + 1));
   const [selectedYear, setSelectedYear] = useState(String(now.getFullYear()));
   const [submitted, setSubmitted] = useState(false);
+  const [logoUrl, setLogoUrl] = useState<string>('');
+  const [organizationName, setOrganizationName] = useState<string>('');
+  useEffect(() => {
+    const fetchConfig = async () => {
+      try {
+        const configRes = await receiptService.getCurrentReceiptConfig();
+        setLogoUrl(configRes.data.logo || '');
+        setOrganizationName(configRes.data.schoolName || '');
+      } catch (err) {
+        console.error('Failed to fetch receipt config:', err);
+      }
+    };
+    fetchConfig();
+  }, []);
 
   // Load report
   const { data: reportData, isLoading } = useMonthlyReport({
@@ -86,6 +102,9 @@ const AttendanceReport = () => {
           <title>Attendance Report</title>
           <style>
             body { font-family: Arial, sans-serif; margin: 20px; font-size: 11px; }
+            .header-logo { text-align: center; margin-bottom: 15px; }
+            .header-logo img { max-height: 72px; max-width: 220px; object-fit: contain; }
+            .header-org { text-align: center; font-size: 14px; font-weight: bold; margin-bottom: 10px; }
             table { border-collapse: collapse; width: 100%; }
             th, td { border: 1px solid #333; padding: 4px 6px; text-align: center; }
             th { background-color: #f3f4f6; font-weight: 600; }
@@ -96,7 +115,7 @@ const AttendanceReport = () => {
             .totals-header { font-weight: bold; }
           </style>
         </head>
-        <body>${printContent}</body>
+        <body>${logoUrl ? `<div class="header-logo"><img src="${escapeHtml(logoUrl)}" alt="Logo" /></div>` : ''}${organizationName ? `<div class="header-org">${escapeHtml(organizationName)}</div>` : ''}${printContent}</body>
       </html>
     `);
     win.document.close();

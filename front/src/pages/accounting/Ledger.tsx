@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -34,6 +34,7 @@ import { Download, Printer, BookOpen, TrendingUp, TrendingDown, Wallet, Building
 import { PageHeader } from '@/components/layout/PageHeader';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
 import { openPrintWindow, escapeHtml } from '@/utils/print';
+import { receiptService } from '@/services/receiptService';
 import { format } from 'date-fns';
 import { accountingService } from '@/services/accountingService';
 import type { LedgerAccount } from '@/services/accountingService';
@@ -46,6 +47,8 @@ export const Ledger = () => {
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
   const [selectedAccount, setSelectedAccount] = useState<LedgerAccount | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string>('');
+  const [organizationName, setOrganizationName] = useState<string>('');
   const { currencyCode, formatCurrency } = useCurrency();
 
   const { data: response, isLoading, error } = useLedger({
@@ -61,6 +64,19 @@ export const Ledger = () => {
       ? { accountName: selectedAccount.accountName, startDate: startDate || undefined, endDate: endDate || undefined }
       : null
   );
+
+  useEffect(() => {
+    const fetchConfig = async () => {
+      try {
+        const configRes = await receiptService.getCurrentReceiptConfig();
+        setLogoUrl(configRes.data.logo || '');
+        setOrganizationName(configRes.data.schoolName || '');
+      } catch (err) {
+        console.error('Failed to fetch receipt config:', err);
+      }
+    };
+    fetchConfig();
+  }, []);
 
   const data = response?.data;
   const accounts = data?.accounts || [];
@@ -144,6 +160,8 @@ export const Ledger = () => {
 
     openPrintWindow({
       title: 'Ledger Report',
+      logoUrl,
+      organizationName,
       subtitleLines: [
         `Account Type: ${accountType === 'all' ? 'All Accounts' : accountType.charAt(0).toUpperCase() + accountType.slice(1)}`,
         startDate && endDate

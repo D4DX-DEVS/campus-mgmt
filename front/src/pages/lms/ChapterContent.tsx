@@ -379,12 +379,14 @@ const ChapterContent = () => {
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="lesson">📝 Lesson (Text)</SelectItem>
-                    <SelectItem value="video">🎬 Video</SelectItem>
-                    <SelectItem value="document">📄 Document (PDF/DOC)</SelectItem>
-                    <SelectItem value="image">🖼️ Image</SelectItem>
-                    <SelectItem value="link">🔗 External Link</SelectItem>
-                    <SelectItem value="interactive">⚡ Interactive</SelectItem>
+                    {(Object.keys(contentTypeConfig) as ContentType[]).map((type) => (
+                      <SelectItem key={type} value={type}>
+                        <span className="flex items-center gap-2">
+                          {contentTypeConfig[type].icon}
+                          {contentTypeConfig[type].label}
+                        </span>
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

@@ -10,6 +10,7 @@ import { Download, Loader2, Printer } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { branchesApi } from '@/services/branches';
+import { toProxiedUrl } from '@/lib/mediaProxy';
 
 interface TransferCertificateDialogProps {
   open: boolean;
@@ -153,6 +154,13 @@ export const TransferCertificateDialog = ({
           {/* Certificate Preview */}
           <div ref={certificateRef} className="bg-white p-8 border-2 border-gray-800">
             <div className="text-center mb-6">
+              {tcData.organization?.logo && (
+                <img
+                  src={toProxiedUrl(tcData.organization.logo)}
+                  alt={tcData.organization?.name || 'Organization logo'}
+                  className="mx-auto mb-3 max-h-20 max-w-[220px] object-contain"
+                />
+              )}
               {tcData.organization?.name && (
                 <h2 className="text-sm font-semibold text-gray-600 mb-1">{tcData.organization.name}</h2>
               )}

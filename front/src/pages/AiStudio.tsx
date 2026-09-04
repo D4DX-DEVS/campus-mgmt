@@ -19,7 +19,7 @@ import { staffService } from '@/services/staffService';
 import {
   Sparkles, Loader2, Copy, FileQuestion, MessageSquareText, PenLine,
   NotebookPen, GraduationCap, AlertTriangle, LineChart, ScanSearch,
-  UserCheck, HelpCircle, Globe2, ShieldAlert, BookOpen, Languages,
+  UserCheck, HelpCircle, Globe2, ShieldAlert, BookOpen, Languages, Pencil, X, Check,
 } from 'lucide-react';
 
 // ── shared bits ──────────────────────────────────────────────────────
@@ -135,7 +135,7 @@ function PickField({ label, required, value, onChange, options, placeholder, loa
           </SelectTrigger>
           <SelectContent>
             {options.map((o) => <SelectItem key={o._id} value={o._id}>{o.name}</SelectItem>)}
-            <SelectItem value={CUSTOM_VALUE}>✎ Type manually…</SelectItem>
+            <SelectItem value={CUSTOM_VALUE}><span className="flex items-center gap-2"><Pencil className="h-4 w-4" /> Type manually…</span></SelectItem>
           </SelectContent>
         </Select>
       ) : (
@@ -426,7 +426,7 @@ function RemarksTool() {
           <Input className="col-span-3" placeholder="Student name" value={row.name} onChange={(e) => setRows(rows.map((r, j) => j === i ? { ...r, name: e.target.value } : r))} />
           <Input className="col-span-6" placeholder="Maths 78/100, Science 65/100" value={row.subjects} onChange={(e) => setRows(rows.map((r, j) => j === i ? { ...r, subjects: e.target.value } : r))} />
           <Input className="col-span-2" placeholder="Att. %" type="number" value={row.attendance} onChange={(e) => setRows(rows.map((r, j) => j === i ? { ...r, attendance: e.target.value } : r))} />
-          <Button variant="ghost" size="sm" className="col-span-1" onClick={() => setRows(rows.filter((_, j) => j !== i))} disabled={rows.length === 1}>✕</Button>
+          <Button variant="ghost" size="icon" className="col-span-1 h-9 w-9" onClick={() => setRows(rows.filter((_, j) => j !== i))} disabled={rows.length === 1}><X className="h-4 w-4" /></Button>
         </div>
       ))}
       <div className="flex flex-wrap items-end gap-3">

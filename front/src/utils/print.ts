@@ -43,6 +43,10 @@ export interface PrintReportOptions {
   title: string;
   /** Muted lines rendered under the title inside the standard header. */
   subtitleLines?: string[];
+  /** Optional organization logo URL for the print header. */
+  logoUrl?: string;
+  /** Optional organization name shown under the logo. */
+  organizationName?: string;
   /** Report-specific markup rendered between header and footer. */
   bodyHtml: string;
   /** Muted lines in the standard footer. "Generated on …" is always included. */
@@ -55,7 +59,7 @@ export interface PrintReportOptions {
  * Open a print preview window with the shared report chrome
  * (header, footer, base styles, print button).
  */
-export function openPrintWindow({ title, subtitleLines = [], bodyHtml, footerLines = [], extraCss = '' }: PrintReportOptions): void {
+export function openPrintWindow({ title, subtitleLines = [], logoUrl, organizationName, bodyHtml, footerLines = [], extraCss = '' }: PrintReportOptions): void {
   const printWindow = window.open('', '_blank', 'width=800,height=600');
   if (!printWindow) return;
 
@@ -72,7 +76,9 @@ export function openPrintWindow({ title, subtitleLines = [], bodyHtml, footerLin
       </head>
       <body>
         <div class="header">
-          <h1>${escapeHtml(title)}</h1>
+          ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="Organization logo" style="max-height:72px;max-width:220px;object-fit:contain;margin:0 auto 10px;display:block;" />` : ''}
+          <h1>${escapeHtml(organizationName || title)}</h1>
+          ${organizationName && organizationName !== title ? `<p>${escapeHtml(title)}</p>` : ''}
           ${subtitleLines.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}
         </div>
         ${bodyHtml}

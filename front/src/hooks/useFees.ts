@@ -168,8 +168,9 @@ export const useOutstandingFees = (params: OutstandingQueryParams) => {
   return useQuery({
     queryKey: feeKeys.outstanding(params),
     queryFn: () => feeService.getOutstanding(params),
-    enabled: !!params.feeMonth,
+    enabled: !!params.feeMonth && !!params.academicYear,
     staleTime: 60 * 1000,
+    retry: 1,
   });
 };
 

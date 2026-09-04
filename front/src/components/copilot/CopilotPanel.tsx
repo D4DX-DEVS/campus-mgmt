@@ -12,7 +12,7 @@ import { userHasAccess } from '@/utils/accessControl';
 import aiService, { CopilotAction, CopilotMessage } from '@/services/aiService';
 import {
   Sparkles, Send, Mic, MicOff, Loader2, RotateCcw, ArrowRight,
-  Volume2, Square, CircleHelp,
+  Volume2, Square, CircleHelp, AlertCircle,
 } from 'lucide-react';
 
 interface CopilotPanelProps {
@@ -104,7 +104,7 @@ export const CopilotPanel = ({ open, onOpenChange }: CopilotPanelProps) => {
       setMessages([...next, { role: 'assistant', content: res.data.reply, actions: res.data.actions }]);
     } catch (e: any) {
       const msg = e?.response?.data?.message || 'Something went wrong. Please try again.';
-      setMessages([...next, { role: 'assistant', content: `⚠️ ${msg}` }]);
+      setMessages([...next, { role: 'assistant', content: `Error: ${msg}` }]);
     } finally {
       setLoading(false);
       setTimeout(() => inputRef.current?.focus(), 100);
@@ -202,7 +202,7 @@ export const CopilotPanel = ({ open, onOpenChange }: CopilotPanelProps) => {
                 <Sparkles className="w-6 h-6" />
               </div>
               <div>
-                <p className="text-sm font-semibold">Hi {user?.name?.split(' ')[0] || 'there'} 👋</p>
+                <p className="text-sm font-semibold">Hi {user?.name?.split(' ')[0] || 'there'}!</p>
                 <p className="text-xs text-muted-foreground mt-1 px-6">
                   I can answer questions about your school data, guide you through the app, draft messages and open pages for you.
                 </p>

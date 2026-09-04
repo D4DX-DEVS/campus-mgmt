@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Loader2, Send, Eye, AlertTriangle, Mail, MessageCircle } from 'lucide-react';
+import { Loader2, Send, Eye, AlertTriangle, Mail, MessageCircle, Pencil } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { classesApi, Class } from '@/services/classes';
 import { divisionsApi, Division } from '@/services/divisions';
@@ -183,7 +183,9 @@ export function ComposeTab({ config }: { config: { email: boolean; whatsapp: boo
                       Custom — {t.name}
                     </SelectItem>
                   ))}
-                  <SelectItem value="custom">✏️ Write a custom message</SelectItem>
+                  <SelectItem value="custom">
+                    <span className="flex items-center gap-1.5"><Pencil className="h-3.5 w-3.5" /> Write a custom message</span>
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>

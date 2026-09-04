@@ -17,6 +17,7 @@ import { subjectApi, Subject } from '@/services/subjectService';
 import { classesApi, Class } from '@/services/classes';
 import { divisionsApi, Division } from '@/services/divisions';
 import { markApi } from '@/services/markService';
+import { receiptService } from '@/services/receiptService';
 
 interface ProgressReportData {
   exams: string[];
@@ -51,6 +52,19 @@ const ProgressCard = () => {
   const [selectedExamIds, setSelectedExamIds] = useState<string[]>([]);
   const [selectedSubjectNames, setSelectedSubjectNames] = useState<string[]>([]);
   const [pageSize, setPageSize] = useState<'A4' | 'A5'>('A4');
+  const [logoUrl, setLogoUrl] = useState<string>('');
+
+  useEffect(() => {
+    const fetchConfig = async () => {
+      try {
+        const configRes = await receiptService.getCurrentReceiptConfig();
+        setLogoUrl(configRes.data.logo || '');
+      } catch (err) {
+        console.error('Failed to fetch receipt config:', err);
+      }
+    };
+    fetchConfig();
+  }, []);
 
   // Data
   const [data, setData] = useState<ProgressReportData | null>(null);
@@ -166,6 +180,7 @@ const ProgressCard = () => {
     >
       {/* Header */}
       <div style={{ textAlign: 'center', marginBottom: '12px' }}>
+        {logoUrl && <img src={logoUrl} alt="Logo" style={{ maxHeight: pageSize === 'A5' ? '40px' : '50px', maxWidth: '150px', objectFit: 'contain', display: 'block', margin: '0 auto 6px' }} />}
         <div style={{ fontSize: pageSize === 'A5' ? '13px' : '16px', fontWeight: 'bold' }}>{schoolName}</div>
         <div style={{ fontSize: pageSize === 'A5' ? '12px' : '14px', fontWeight: 'bold' }}>
           മൂല്യനിർണയം {data?.academicYear || selectedYear}

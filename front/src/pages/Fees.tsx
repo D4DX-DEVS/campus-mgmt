@@ -532,8 +532,9 @@ const Fees = () => {
   const { branches: contextBranches, selectedBranchId: contextSelectedBranchId, switchBranch } = useBranchContext();
   const [platformSelectedBranchId, setPlatformSelectedBranchId] = useState('all');
 
-  // Branch resolution
-  const { data: branchesResponse } = useBranches();
+  // Branch resolution — only org_admin and platform_admin need to query branches
+  const isAdminRole = user?.role === 'org_admin' || user?.role === 'platform_admin';
+  const { data: branchesResponse } = useBranches(isAdminRole);
   const platformBranches = branchesResponse?.data || [];
   const branches = user?.role === 'org_admin' ? contextBranches : platformBranches;
   const selectedBranchId = user?.role === 'org_admin'

@@ -11,7 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 import { useRowSelection } from '@/hooks/useRowSelection';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Edit, Trash2, Loader2, MapPin, Users, Car, Route, Info, AlertCircle, Check, Map as MapIcon, Clock } from 'lucide-react';
+import { Plus, Edit, Trash2, Loader2, MapPin, Users, Car, Route, Info, AlertCircle, Check, Map as MapIcon, Clock, Phone } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { RouteMap } from '@/components/transport/RouteMap';
@@ -383,7 +383,7 @@ const TransportRoutes = () => {
                           </div>
                           <div>
                             <Label className="text-sm font-semibold flex items-center gap-1">
-                              📞 Driver Phone *
+                              <Phone className="h-4 w-4" /> Driver Phone *
                             </Label>
                             <Input
                               type="tel"

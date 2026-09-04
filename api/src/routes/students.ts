@@ -11,7 +11,19 @@ import { createStudentSchema, updateStudentSchema, queryStudentsSchema, bulkImpo
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import { generateNextAdmissionNo } from '../utils/admissionNo';
 
+import { Organization } from '../models/Organization';
+import { resolveSettings } from '../utils/resolveSettings';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+
+const buildTcOrganizationBranding = async (organizationId: any, branchId: any) => {
+  const org = await Organization.findById(organizationId).lean();
+  const branch = branchId ? await Branch.findById(branchId).lean() : null;
+  const settings = resolveSettings(org, branch);
+  return {
+    name: settings.name || org?.name || '',
+    logo: settings.logo || '',
+  };
+};
 
 const router = express.Router();
 
@@ -755,7 +767,7 @@ router.post('/:id/transfer', checkPermission('students', 'update'), async (req: 
       await newStudent.save();
 
       // ── Get org info for TC header ─────────────────────────────────────
-      const org = await require('../models/Organization').Organization.findById(student.organizationId);
+      const organization = await buildTcOrganizationBranding(student.organizationId, student.branchId);
 
       // ── Mark source student as TC issued ──────────────────────────────
       const finalTcNumber = tcNumber || `TC-${student.admissionNo}-${Date.now()}`;
@@ -792,10 +804,7 @@ router.post('/:id/transfer', checkPermission('students', 'update'), async (req: 
           phone: (student.branchId as any)?.phone || '',
           email: (student.branchId as any)?.email || '',
         },
-        organization: {
-          name: org?.name || '',
-          logo: org?.logo || '',
-        },
+        organization,
         generatedDate: new Date(),
         generatedBy: req.user!.name || req.user!.mobile
       };
@@ -851,8 +860,7 @@ router.post('/:id/transfer', checkPermission('students', 'update'), async (req: 
     }
 
     // ── EXTERNAL TRANSFER (original flow) ─────────────────────────────────
-    // Get org info for TC header
-    const org = await require('../models/Organization').Organization.findById(student.organizationId);
+    const organization = await buildTcOrganizationBranding(student.organizationId, student.branchId);
 
     // Generate TC number if not provided
     const finalTcNumber = tcNumber || `TC-${student.admissionNo}-${Date.now()}`;
@@ -882,10 +890,7 @@ router.post('/:id/transfer', checkPermission('students', 'update'), async (req: 
         phone: (student.branchId as any)?.phone || '',
         email: (student.branchId as any)?.email || '',
       },
-      organization: {
-        name: org?.name || '',
-        logo: org?.logo || '',
-      },
+      organization,
       generatedDate: new Date(),
       generatedBy: req.user!.name || req.user!.mobile
     };

@@ -4,6 +4,31 @@ import { ReceiptData, PayrollReceiptData, ExpenseVoucherData, InvoicePdfData } f
 import { currencyDecimals } from '@/utils/currency';
 import { toProxiedUrl } from '@/lib/mediaProxy';
 
+interface DocHeaderConfig {
+  logo?: string;
+  schoolName: string;
+  address?: string;
+  website?: string;
+  phone?: string;
+  email?: string;
+}
+
+const buildOrgHeaderHtml = (config: DocHeaderConfig) => {
+  const logoHtml = config.logo
+    ? `<img src="${toProxiedUrl(config.logo)}" alt="Organization Logo" style="height: 72px; max-width: 220px; margin: 0 auto 10px; display: block; object-fit: contain;">`
+    : '';
+  const contact = [config.phone, config.email].filter(Boolean).join(' · ');
+  return `
+    <div style="text-align: center; border-bottom: 3px solid #1a3a6e; padding-bottom: 20px; margin-bottom: 8px;">
+      ${logoHtml}
+      <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${config.schoolName}</h1>
+      ${config.address ? `<p style="color: #555; font-size: 13px; line-height: 1.5; margin: 0 0 4px 0;">${config.address}</p>` : ''}
+      ${config.website ? `<p style="font-size: 13px; color: #555; margin: 3px 0 0 0;">Website: ${config.website}</p>` : ''}
+      ${contact ? `<p style="font-size: 13px; color: #555; margin: 3px 0 0 0;">${contact}</p>` : ''}
+    </div>
+  `;
+};
+
 export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob> => {
   const lineItems = receiptData.feeItems || [];
   const subtotal = receiptData.subtotalAmount ?? lineItems.reduce((sum, item) => sum + (item.amount || 0), 0);
@@ -26,29 +51,18 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
   container.style.top = '-9999px';
   container.style.width = '800px';
   container.style.backgroundColor = 'white';
-  
-  const origin = window.location.origin;
-  const academyLogoSrc = `${origin}/bill.png`;
-  const saveTreeLogoSrc = `${origin}/tree.png`;
 
   // Create the receipt HTML
   container.innerHTML = `
     <div style="max-width: 800px; margin: 0 auto; background: white; padding: 36px 40px 40px; font-family: Arial, sans-serif;">
-      <!-- Header: 3-column layout with logos on sides -->
-      <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #1a3a6e; padding-bottom: 20px; margin-bottom: 8px;">
-        <!-- Left logo: Friends Academy -->
-        <div style="flex-shrink: 0;">
-          <img src="${academyLogoSrc}" alt="Friends Academy" style="height: 90px; width: auto; display: block;">
-        </div>
-        <!-- Center: School Info -->
-        <div style="text-align: center; flex: 1; padding: 0 20px;">
-          ${receiptData.config.logo ? `<img src="${toProxiedUrl(receiptData.config.logo)}" alt="School Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
-          <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${receiptData.config.schoolName}</h1>
-          <p style="color: #555; font-size: 13px; line-height: 1.5; margin: 0 0 4px 0;">${receiptData.config.address}</p>
-          ${receiptData.config.website ? `<p style="font-size: 13px; color: #555; margin: 3px 0 0 0;">Website: ${receiptData.config.website}</p>` : ''}
-        </div>
-
-      </div>
+      ${buildOrgHeaderHtml({
+        logo: receiptData.config.logo,
+        schoolName: receiptData.config.schoolName,
+        address: receiptData.config.address,
+        website: receiptData.config.website,
+        phone: receiptData.config.phone,
+        email: receiptData.config.email,
+      })}
 
       <!-- Receipt Title Bar -->
       <div style="background: #1a3a6e; color: white; text-align: center; padding: 10px 16px; border-radius: 4px; margin-bottom: 20px;">
@@ -276,10 +290,6 @@ export const generatePayrollReceiptPDF = async (data: PayrollReceiptData): Promi
   container.style.width = '800px';
   container.style.backgroundColor = 'white';
 
-  const origin = window.location.origin;
-  const academyLogoSrc = `${origin}/bill.png`;
-  const saveTreeLogoSrc = `${origin}/tree.png`;
-
   const payDateFormatted = data.paymentDate
     ? new Date(data.paymentDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
     : '—';
@@ -293,18 +303,12 @@ export const generatePayrollReceiptPDF = async (data: PayrollReceiptData): Promi
   container.innerHTML = `
     <div style="max-width: 800px; margin: 0 auto; background: white; padding: 36px 40px 40px; font-family: Arial, sans-serif;">
 
-      <!-- Header -->
-      <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #1a3a6e; padding-bottom: 20px; margin-bottom: 8px;">
-        <div style="flex-shrink: 0;">
-          <img src="${academyLogoSrc}" alt="Logo" style="height: 90px; width: auto; display: block;">
-        </div>
-        <div style="text-align: center; flex: 1; padding: 0 20px;">
-          ${data.config.logo ? `<img src="${toProxiedUrl(data.config.logo)}" alt="School Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
-          <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${data.config.schoolName}</h1>
-          <p style="color: #555; font-size: 13px; line-height: 1.5; margin: 0 0 4px 0;">${data.config.address}</p>
-          ${data.config.website ? `<p style="font-size: 13px; color: #555; margin: 3px 0 0 0;">Website: ${data.config.website}</p>` : ''}
-        </div>
-      </div>
+      ${buildOrgHeaderHtml({
+        logo: data.config.logo,
+        schoolName: data.config.schoolName,
+        address: data.config.address,
+        website: data.config.website,
+      })}
 
       <!-- Title Bar -->
       <div style="background: #1a3a6e; color: white; text-align: center; padding: 10px 16px; border-radius: 4px; margin-bottom: 20px;">
@@ -440,10 +444,6 @@ export const generateExpenseVoucherPDF = async (data: ExpenseVoucherData): Promi
   container.style.width = '800px';
   container.style.backgroundColor = 'white';
 
-  const origin = window.location.origin;
-  const academyLogoSrc = `${origin}/bill.png`;
-  const saveTreeLogoSrc = `${origin}/tree.png`;
-
   const dateFormatted = new Date(data.date).toLocaleDateString('en-GB', {
     day: '2-digit', month: 'short', year: 'numeric'
   });
@@ -455,18 +455,12 @@ export const generateExpenseVoucherPDF = async (data: ExpenseVoucherData): Promi
   container.innerHTML = `
     <div style="max-width: 800px; margin: 0 auto; background: white; padding: 36px 40px 40px; font-family: Arial, sans-serif;">
 
-      <!-- Header -->
-      <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #1a3a6e; padding-bottom: 20px; margin-bottom: 8px;">
-        <div style="flex-shrink: 0;">
-          <img src="${academyLogoSrc}" alt="Logo" style="height: 90px; width: auto; display: block;">
-        </div>
-        <div style="text-align: center; flex: 1; padding: 0 20px;">
-          ${data.config.logo ? `<img src="${toProxiedUrl(data.config.logo)}" alt="Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
-          <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${data.config.schoolName}</h1>
-          <p style="color: #555; font-size: 13px; line-height: 1.5; margin: 0 0 4px 0;">${data.config.address}</p>
-          ${data.config.website ? `<p style="font-size: 13px; color: #555; margin: 3px 0 0 0;">Website: ${data.config.website}</p>` : ''}
-        </div>
-      </div>
+      ${buildOrgHeaderHtml({
+        logo: data.config.logo,
+        schoolName: data.config.schoolName,
+        address: data.config.address,
+        website: data.config.website,
+      })}
 
       <!-- Title Bar -->
       <div style="background: #1a3a6e; color: white; text-align: center; padding: 10px 16px; border-radius: 4px; margin-bottom: 20px; margin-top: 8px;">
@@ -686,24 +680,17 @@ export const generateInvoicePDF = async (data: InvoicePdfData): Promise<Blob> =>
   container.style.width = '800px';
   container.style.backgroundColor = 'white';
 
-  const origin = window.location.origin;
-  const academyLogoSrc = `${origin}/bill.png`;
-  const saveTreeLogoSrc = `${origin}/tree.png`;
   const classLabel = data.divisionName ? `${data.className} - ${data.divisionName}` : data.className;
 
   container.innerHTML = `
     <div style="max-width: 800px; margin: 0 auto; background: white; padding: 36px 40px 40px; font-family: Arial, sans-serif;">
-      <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #1a3a6e; padding-bottom: 20px; margin-bottom: 8px;">
-        <div style="flex-shrink: 0;">
-          <img src="${academyLogoSrc}" alt="Friends Academy" style="height: 90px; width: auto; display: block;">
-        </div>
-        <div style="text-align: center; flex: 1; padding: 0 20px;">
-          ${data.config.logo ? `<img src="${toProxiedUrl(data.config.logo)}" alt="School Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
-          <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${data.config.schoolName}</h1>
-          <p style="color: #555; font-size: 13px; line-height: 1.5; margin: 0 0 4px 0;">${data.config.address || ''}</p>
-          ${data.config.phone || data.config.email ? `<p style="font-size: 13px; color: #555; margin: 3px 0 0 0;">${[data.config.phone, data.config.email].filter(Boolean).join(' · ')}</p>` : ''}
-        </div>
-      </div>
+      ${buildOrgHeaderHtml({
+        logo: data.config.logo,
+        schoolName: data.config.schoolName,
+        address: data.config.address,
+        phone: data.config.phone,
+        email: data.config.email,
+      })}
 
       <div style="background: #1a3a6e; color: white; text-align: center; padding: 10px 16px; border-radius: 4px; margin-bottom: 20px;">
         <h2 style="font-size: 18px; font-weight: 700; margin: 0 0 6px 0; letter-spacing: 1px;">INVOICE</h2>

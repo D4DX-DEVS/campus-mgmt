@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -10,15 +10,30 @@ import { Download, Printer, TrendingUp, TrendingDown, Scale } from 'lucide-react
 import { PageHeader } from '@/components/layout/PageHeader';
 import { exportToCSV, exportToExcel } from '@/utils/exportUtils';
 import { openPrintWindow, escapeHtml } from '@/utils/print';
+import { receiptService } from '@/services/receiptService';
 import { format } from 'date-fns';
 
 export const BalanceSheet = () => {
   const [asOfDate, setAsOfDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [logoUrl, setLogoUrl] = useState<string>('');
+  const [organizationName, setOrganizationName] = useState<string>('');
   const { currencyCode, formatCurrency } = useCurrency();
 
   const { data: response, isLoading, error } = useBalanceSheet({
     asOfDate: asOfDate || undefined,
   });
+  useEffect(() => {
+    const fetchConfig = async () => {
+      try {
+        const configRes = await receiptService.getCurrentReceiptConfig();
+        setLogoUrl(configRes.data.logo || '');
+        setOrganizationName(configRes.data.schoolName || '');
+      } catch (err) {
+        console.error('Failed to fetch receipt config:', err);
+      }
+    };
+    fetchConfig();
+  }, []);
 
   const data = response?.data;
   const formatExportAmount = (value: number | string | undefined | null) =>
@@ -89,6 +104,8 @@ export const BalanceSheet = () => {
 
     openPrintWindow({
       title: 'Balance Sheet',
+      logoUrl,
+      organizationName,
       subtitleLines: [`As of ${format(new Date(asOfDate), 'dd MMMM yyyy')}`],
       extraCss: `
         .section { margin: 30px 0; }

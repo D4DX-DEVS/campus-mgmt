@@ -128,6 +128,7 @@ export const loadUnpaidStructuresForStudent = async ({
   const classId = student.classId;
   const feeStructures = await FeeStructure.find({
     ...orgBranchFilter,
+    academicYear,
     isActive: true,
     $or: [
       ...(classId ? [{ classId }] : []),
@@ -251,6 +252,7 @@ export const computeOutstanding = async ({
   const uniqueClassIds = [...new Set(students.map((s: any) => s.classId?.toString()).filter(Boolean))];
   const feeStructures = await FeeStructure.find({
     ...orgBranchFilter,
+    academicYear: targetAcademicYear,
     isActive: true,
     $or: [
       { classId: { $in: uniqueClassIds } },

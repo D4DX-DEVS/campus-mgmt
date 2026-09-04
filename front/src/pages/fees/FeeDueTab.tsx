@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CircleOff, Loader2, MoreHorizontal, Search, Users } from 'lucide-react';
+import { AlertCircle, CircleOff, Loader2, MoreHorizontal, Search, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -63,6 +63,7 @@ export const FeeDueTab = ({
   const [feeType, setFeeType] = useState('all');
   const [dueStatus, setDueStatus] = useState<'outstanding' | 'due' | 'overdue' | 'paid'>('outstanding');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
   const [feeTypes, setFeeTypes] = useState<string[]>([]);
   const [detailRow, setDetailRow] = useState<OutstandingRow | null>(null);
@@ -78,7 +79,11 @@ export const FeeDueTab = ({
   const divisions = divisionsResponse?.data || [];
 
   useEffect(() => { setDivisionName('all'); }, [classId]);
-  useEffect(() => { setPage(1); }, [feeMonth, academicYear, classId, divisionName, feeType, dueStatus, search]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 400);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  useEffect(() => { setPage(1); }, [feeMonth, academicYear, classId, divisionName, feeType, dueStatus, debouncedSearch]);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,14 +105,14 @@ export const FeeDueTab = ({
     return () => { cancelled = true; };
   }, [effectiveBranchId]);
 
-  const { data: response, isLoading } = useOutstandingFees({
+  const { data: response, isLoading, isError, error, isFetching } = useOutstandingFees({
     feeMonth,
     academicYear: academicYear || undefined,
     classId: classIdParam,
     section: divisionName !== 'all' ? divisionName : undefined,
     feeType: feeType !== 'all' ? feeType : undefined,
     dueStatus,
-    search: search.trim() || undefined,
+    search: debouncedSearch || undefined,
     page,
     limit: PAGE_SIZE,
     branchId: effectiveBranchId,
@@ -116,6 +121,12 @@ export const FeeDueTab = ({
   const meta = response?.data;
   const rows = meta?.rows || [];
   const summary = meta?.summary;
+  const showInitialLoader = isLoading && !response;
+  const errorMessage = isError
+    ? ((error as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message
+      || (error as Error)?.message
+      || 'Failed to load outstanding fees.')
+    : null;
 
   const toPrefill = (row: OutstandingRow, invoiceLinked = false): FeeCollectPrefill => ({
     student: {
@@ -256,14 +267,21 @@ export const FeeDueTab = ({
         </div>
       </div>
 
-      {!isLoading && meta?.status === 'not_applicable' && (
+      {errorMessage && (
+        <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5">
+          <AlertCircle className="h-8 w-8 text-destructive" />
+          <p className="text-sm text-destructive px-4 text-center">{errorMessage}</p>
+        </div>
+      )}
+
+      {!showInitialLoader && !errorMessage && meta?.status === 'not_applicable' && (
         <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border bg-muted/20">
           <CircleOff className="h-8 w-8 text-muted-foreground" />
           <p className="text-sm text-muted-foreground px-4 text-center">{meta.message}</p>
         </div>
       )}
 
-      {!isLoading && meta?.status === 'no_academic_year' && (
+      {!showInitialLoader && !errorMessage && meta?.status === 'no_academic_year' && (
         <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border bg-muted/20">
           <CircleOff className="h-8 w-8 text-muted-foreground" />
           <p className="text-sm text-muted-foreground px-4 text-center">No academic year found. Please configure an academic year first.</p>
@@ -291,17 +309,25 @@ export const FeeDueTab = ({
         </div>
       )}
 
-      {isLoading ? (
+      {showInitialLoader ? (
         <div className="flex h-40 items-center justify-center">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
-      ) : meta?.status === 'ok' && rows.length === 0 ? (
+      ) : errorMessage ? null : meta?.status === 'ok' && rows.length === 0 ? (
         <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border bg-muted/20">
           <Users className="h-8 w-8 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">No matching fee due records for {feeMonth}</p>
+          <p className="text-sm text-muted-foreground">
+            {dueStatus === 'paid' && 'No paid fee records found'}
+            {dueStatus === 'due' && 'No due (unpaid and not overdue) records found'}
+            {dueStatus === 'overdue' && 'No overdue records found'}
+            {dueStatus === 'outstanding' && `No outstanding fee records for ${feeMonth}`}
+          </p>
         </div>
-      ) : meta?.status === 'ok' ? (
+      ) : errorMessage ? null : meta?.status === 'ok' ? (
         <>
+          {isFetching && (
+            <p className="text-xs text-muted-foreground">Refreshing results…</p>
+          )}
           <div className="md:hidden space-y-3">
             {rows.map((row) => (
               <div key={`${row.studentId}-${row.feeStructureId}`} className="min-w-0 rounded-lg border bg-background p-3 space-y-2">

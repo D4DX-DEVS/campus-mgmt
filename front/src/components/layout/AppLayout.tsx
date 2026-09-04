@@ -151,6 +151,11 @@ const setStoredBoolean = (key: string, value: boolean) => {
   } catch {}
 };
 
+// Survives page navigations — each route page wraps its own <AppLayout>, so the
+// layout component remounts on every client-side navigation.
+let persistedActiveFlyoutKey: string | null = null;
+let persistedFlyoutTop = 0;
+
 // ─── MENU DEFINITIONS ───────────────────────────────────────────────
 
 // Platform Admin menus (god-level)
@@ -352,9 +357,17 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
   });
   const [commandOpen, setCommandOpen] = useState(false);
   const sidebarScrollRef = useRef<HTMLDivElement>(null);
-  // Desktop right-side flyout submenu
-  const [activeFlyoutKey, setActiveFlyoutKey] = useState<string | null>(null);
-  const [flyoutTop, setFlyoutTop] = useState(0);
+  // Desktop right-side flyout submenu (module-level persistence survives AppLayout remounts)
+  const [activeFlyoutKey, setActiveFlyoutKeyInner] = useState<string | null>(() => persistedActiveFlyoutKey);
+  const [flyoutTop, setFlyoutTopInner] = useState(() => persistedFlyoutTop);
+  const setActiveFlyoutKey = useCallback((key: string | null) => {
+    persistedActiveFlyoutKey = key;
+    setActiveFlyoutKeyInner(key);
+  }, []);
+  const setFlyoutTop = useCallback((top: number) => {
+    persistedFlyoutTop = top;
+    setFlyoutTopInner(top);
+  }, []);
   const sectionButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const flyoutPanelRef = useRef<HTMLDivElement | null>(null);
 
@@ -397,27 +410,6 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, []);
-
-  // Save sidebar scroll position before navigation
-  const navigatePreservingScroll = useCallback((path: string) => {
-    const viewport = sidebarScrollRef.current?.querySelector('[data-radix-scroll-area-viewport]');
-    if (viewport) {
-      sessionStorage.setItem('sidebar:scrollTop', String(viewport.scrollTop));
-    }
-    // Always close the desktop flyout when navigating
-    setActiveFlyoutKey(null);
-    // Auto-close the sidebar on mobile after a nav item is selected
-    if (window.innerWidth < 1024) {
-      setIsSidebarOpen(false);
-      setStoredBoolean('sidebar:isOpen', false);
-    }
-    navigate(path);
-  }, [navigate]);
-
-  const commandNavigate = useCallback((path: string) => {
-    setCommandOpen(false);
-    navigatePreservingScroll(path);
-  }, [navigatePreservingScroll]);
 
   // Restore sidebar scroll position after render
   useEffect(() => {
@@ -502,6 +494,50 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
     return s;
   }, [isPlatformAdmin, isOrgAdmin, isInBranchContext, showBranchMenus, filteredPlatformAdminItems, filteredOrgAdminItems, filteredDesignStudioItems, filteredWebsiteItems, filteredPeopleItems, filteredAcademicSetupItems, filteredExamItems, filteredAttendanceItems, filteredLmsItems, filteredStudentSelfItems, filteredFinanceItems, filteredAccountingItems, filteredOperationsItems, filteredParentItems, filteredReportsItems, filteredAdminItems]);
 
+  const findSectionForPath = useCallback(
+    (path: string) =>
+      navSections.find(
+        (sec) =>
+          sec.items.some((i) => i.path === path) ||
+          (sec.key === 'website' && path.startsWith('/website'))
+      ),
+    [navSections]
+  );
+
+  // Save sidebar scroll position before navigation
+  const navigatePreservingScroll = useCallback(
+    (path: string) => {
+      const viewport = sidebarScrollRef.current?.querySelector('[data-radix-scroll-area-viewport]');
+      if (viewport) {
+        sessionStorage.setItem('sidebar:scrollTop', String(viewport.scrollTop));
+      }
+
+      const targetSection = findSectionForPath(path);
+
+      // Close desktop flyout only when leaving the currently open section
+      if (activeFlyoutKey && targetSection?.key !== activeFlyoutKey) {
+        setActiveFlyoutKey(null);
+      }
+
+      // On mobile, keep the drawer open while navigating within the same section
+      if (window.innerWidth < 1024 && !targetSection) {
+        setIsSidebarOpen(false);
+        setStoredBoolean('sidebar:isOpen', false);
+      }
+
+      navigate(path);
+    },
+    [navigate, activeFlyoutKey, findSectionForPath, setActiveFlyoutKey]
+  );
+
+  const commandNavigate = useCallback(
+    (path: string) => {
+      setCommandOpen(false);
+      navigatePreservingScroll(path);
+    },
+    [navigatePreservingScroll]
+  );
+
   // Auto-expand whichever section owns the current route, so the active page
   // is never hidden inside a collapsed group.
   useEffect(() => {
@@ -518,6 +554,18 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
     }
   }, [location.pathname, navSections]);
 
+  // Re-anchor the flyout after remount (route change) once section buttons are in the DOM
+  useEffect(() => {
+    if (!activeFlyoutKey || window.innerWidth < 1024) return;
+    const updatePosition = () => {
+      const btn = sectionButtonRefs.current[activeFlyoutKey];
+      if (btn) {
+        setFlyoutTop(btn.getBoundingClientRect().top);
+      }
+    };
+    requestAnimationFrame(updatePosition);
+  }, [activeFlyoutKey, location.pathname, navSections, setFlyoutTop]);
+
   // Close flyout when clicking outside the panel or its trigger button
   useEffect(() => {
     if (!activeFlyoutKey) return;
@@ -533,7 +581,7 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
     };
     document.addEventListener('pointerdown', handlePointerDown);
     return () => document.removeEventListener('pointerdown', handlePointerDown);
-  }, [activeFlyoutKey]);
+  }, [activeFlyoutKey, setActiveFlyoutKey]);
 
   const toggleSection = useCallback((key: string) => {
     if (window.innerWidth >= 1024) {
@@ -556,7 +604,7 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
         return next;
       });
     }
-  }, [activeFlyoutKey]);
+  }, [activeFlyoutKey, setActiveFlyoutKey, setFlyoutTop]);
 
   // All accessible items for Command dialog
   const allCommandItems = useMemo(() => {

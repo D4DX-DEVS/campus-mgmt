@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { escapeHtml } from '@/utils/print';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,7 @@ import { useAnnualReport } from '@/hooks/useAccounting';
 import { useAnnualSummary, useSaveOpeningBalance } from '@/hooks/useOpeningBalance';
 import { Download, Printer, TrendingUp, TrendingDown, DollarSign, PieChart, Wallet, Loader2 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { receiptService } from '@/services/receiptService';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
 import { format } from 'date-fns';
 import {
@@ -52,6 +54,20 @@ export const AnnualReport = () => {
   const [openingBalanceInput, setOpeningBalanceInput] = useState('');
   const [openingBalanceNotes, setOpeningBalanceNotes] = useState('');
   const [isEditingBalance, setIsEditingBalance] = useState(false);
+  const [logoUrl, setLogoUrl] = useState<string>('');
+  const [organizationName, setOrganizationName] = useState<string>('');
+  useEffect(() => {
+    const fetchConfig = async () => {
+      try {
+        const configRes = await receiptService.getCurrentReceiptConfig();
+        setLogoUrl(configRes.data.logo || '');
+        setOrganizationName(configRes.data.schoolName || '');
+      } catch (err) {
+        console.error('Failed to fetch receipt config:', err);
+      }
+    };
+    fetchConfig();
+  }, []);
 
   const { data: response, isLoading, error } = useAnnualReport({ year });
   const { data: annualSummaryResponse, isLoading: isSummaryLoading } = useAnnualSummary(year);
@@ -127,6 +143,7 @@ export const AnnualReport = () => {
           <style>
             body { font-family: Arial, sans-serif; padding: 20px; }
             .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #333; padding-bottom: 10px; }
+            .header img { max-height: 72px; max-width: 220px; object-fit: contain; margin: 0 auto 10px; display: block; }
             .header h1 { margin: 0; font-size: 24px; }
             .header p { margin: 5px 0; color: #666; }
             .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin: 20px 0; }
@@ -148,7 +165,9 @@ export const AnnualReport = () => {
         </head>
         <body>
           <div class="header">
-            <h1>Annual Finance Report</h1>
+            ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="Organization Logo" />` : ''}
+            <h1>${organizationName ? escapeHtml(organizationName) : 'Annual Finance Report'}</h1>
+            ${organizationName ? '<p>Annual Finance Report</p>' : ''}
             <p>Fiscal Year: ${data.fiscalYear}</p>
             <p>Period: ${format(new Date(data.startDate), 'dd MMM yyyy')} to ${format(new Date(data.endDate), 'dd MMM yyyy')}</p>
           </div>

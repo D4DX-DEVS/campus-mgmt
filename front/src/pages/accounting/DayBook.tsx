@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { escapeHtml } from '@/utils/print';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -31,6 +32,7 @@ import { useCurrency } from '@/hooks/useCurrency';
 import { useDayBook } from '@/hooks/useAccounting';
 import { Download, Printer, TrendingUp, TrendingDown, DollarSign } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { receiptService } from '@/services/receiptService';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
 import { format } from 'date-fns';
 import type { Transaction } from '@/services/accountingService';
@@ -46,7 +48,21 @@ export const DayBook = () => {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string>('');
+  const [organizationName, setOrganizationName] = useState<string>('');
   const { currencyCode, formatCurrency } = useCurrency();
+  useEffect(() => {
+    const fetchConfig = async () => {
+      try {
+        const configRes = await receiptService.getCurrentReceiptConfig();
+        setLogoUrl(configRes.data.logo || '');
+        setOrganizationName(configRes.data.schoolName || '');
+      } catch (err) {
+        console.error('Failed to fetch receipt config:', err);
+      }
+    };
+    fetchConfig();
+  }, []);
 
   const { data: response, isLoading, error } = useDayBook({
     startDate,
@@ -119,6 +135,7 @@ export const DayBook = () => {
               border-bottom: 2px solid #333;
               padding-bottom: 10px;
             }
+            .header img { max-height: 72px; max-width: 220px; object-fit: contain; margin: 0 auto 10px; display: block; }
             .header h1 {
               margin: 0;
               font-size: 24px;
@@ -195,7 +212,9 @@ export const DayBook = () => {
         </head>
         <body>
           <div class="header">
-            <h1>Day Book Report</h1>
+            ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="Organization Logo" />` : ''}
+            <h1>${organizationName ? escapeHtml(organizationName) : 'Day Book Report'}</h1>
+            ${organizationName ? '<p>Day Book Report</p>' : ''}
             <p>Period: ${format(new Date(startDate), 'dd MMM yyyy')} to ${format(new Date(endDate), 'dd MMM yyyy')}</p>
             <p>Transaction Type: ${transactionType === 'all' ? 'All Transactions' : transactionType === 'income' ? 'Income Only' : 'Expense Only'}</p>
           </div>
