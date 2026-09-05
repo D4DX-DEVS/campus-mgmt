@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -6,9 +6,10 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { apiClient } from '@/lib/api';
-import { Upload, X, Loader2, Save, Image, Palette, Check } from 'lucide-react';
+import { X, Loader2, Save, Image, Palette, Check } from 'lucide-react';
 import { LoginPagePreview } from './LoginPagePreview';
 import { DashboardPreview } from './DashboardPreview';
+import { ImageUploadField } from './ImageUploadField';
 
 /** Public-website theme presets (mirror shared THEME_PRESETS). */
 const THEME_PRESETS = [
@@ -188,11 +189,11 @@ export const BrandingDialog = ({ open, onOpenChange, organization, onSaved }: Br
               />
 
               <ImageUploadField
-                label="Receipt Logo"
+                label="Receipt Logo (legacy, deprecated)"
                 value={branding.receiptLogo}
                 onUpload={(file) => handleUpload(file, 'receiptLogo')}
                 onClear={() => setBranding(prev => ({ ...prev, receiptLogo: '' }))}
-                hint="Recommended: 150x60px, PNG (used in printed receipts)"
+                hint="Legacy field kept for backward compatibility only. Documents now use the Main Logo above (or a branch's own logo, if set) — this is only consulted when neither of those is configured."
               />
             </div>
 
@@ -329,76 +330,6 @@ export const BrandingDialog = ({ open, onOpenChange, organization, onSaved }: Br
   );
 };
 
-function ImageUploadField({
-  label,
-  value,
-  onUpload,
-  onClear,
-  hint,
-}: {
-  label: string;
-  value: string;
-  onUpload: (file: File) => void;
-  onClear: () => void;
-  hint: string;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [fileSize, setFileSize] = useState<string>('');
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setFileSize(formatFileSize(file.size));
-    onUpload(file);
-    e.target.value = '';
-  };
-
-  return (
-    <div className="space-y-1.5">
-      <Label className="text-xs">{label}</Label>
-      {value ? (
-        <div className="flex items-center gap-3 p-2 border rounded-md bg-muted/30">
-          <img src={value} alt={label} className="h-10 w-auto max-w-[80px] object-contain rounded" />
-          <div className="flex-1 min-w-0">
-            <p className="text-xs truncate text-muted-foreground">{value.split('/').pop()}</p>
-            {fileSize && <p className="text-[10px] text-muted-foreground">{fileSize}</p>}
-          </div>
-          <div className="flex gap-1">
-            <Button variant="ghost" size="sm" onClick={() => inputRef.current?.click()}>
-              <Upload className="w-3.5 h-3.5" />
-            </Button>
-            <Button variant="ghost" size="sm" onClick={onClear}>
-              <X className="w-3.5 h-3.5" />
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div
-          className="border-2 border-dashed rounded-md p-3 text-center cursor-pointer hover:border-primary/50 transition-colors"
-          onClick={() => inputRef.current?.click()}
-        >
-          <Upload className="w-5 h-5 mx-auto text-muted-foreground mb-1" />
-          <p className="text-xs text-muted-foreground">Click to upload</p>
-        </div>
-      )}
-      <p className="text-[10px] text-muted-foreground">{hint}</p>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/gif,image/webp,image/svg+xml,image/x-icon"
-        className="hidden"
-        onChange={handleFileChange}
-      />
-    </div>
-  );
-}
-
 function formatFieldName(field: string): string {
   return field.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase());
-}
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

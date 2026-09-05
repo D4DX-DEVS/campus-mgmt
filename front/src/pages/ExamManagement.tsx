@@ -285,7 +285,7 @@ const ExamManagement = () => {
                 <Label>Exam Name *</Label>
                 <Input value={formData.name} onChange={e => setFormData(p => ({ ...p, name: e.target.value }))} placeholder="e.g. First Term Exam 2025-26" />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <Label>Academic Year *</Label>
                   <Select value={formData.academicYear} onValueChange={v => setFormData(p => ({ ...p, academicYear: v }))}>
@@ -305,7 +305,7 @@ const ExamManagement = () => {
                   </Select>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <Label>Start Date</Label>
                   <Input type="date" value={formData.startDate} onChange={e => setFormData(p => ({ ...p, startDate: e.target.value }))} />

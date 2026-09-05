@@ -28,6 +28,7 @@ import { FeatureKey, FeatureRegistryItem } from '@/types';
 import { domainService, DomainMapping } from '@/services/domainService';
 import { apiClient } from '@/lib/api';
 import { BrandingDialog } from '@/components/admin/BrandingDialog';
+import { ImageUploadField } from '@/components/admin/ImageUploadField';
 
 /** Order + labels for grouping the feature toggle list by category. */
 const FEATURE_CATEGORY_ORDER: { key: string; label: string }[] = [
@@ -467,7 +468,9 @@ const OrganizationManagement = () => {
     pincode: '',
     registrationNumber: '',
     footerText: '',
+    logo: '',
   });
+  const [logoUploading, setLogoUploading] = useState(false);
 
   const resetForm = () => {
     setFormData({
@@ -490,8 +493,36 @@ const OrganizationManagement = () => {
       pincode: '',
       registrationNumber: '',
       footerText: '',
+      logo: '',
     });
     setEditingOrg(null);
+  };
+
+  /** Uploads a logo file to the CDN and stores the resulting URL on the form (not yet saved to the org). */
+  const handleLogoUpload = async (file: File) => {
+    setLogoUploading(true);
+    try {
+      const formDataBody = new FormData();
+      formDataBody.append('logo', file);
+      const token = localStorage.getItem('auth_token');
+      const baseUrl = import.meta.env.VITE_API_URL || '/api';
+      const response = await fetch(`${baseUrl}/upload/logo`, {
+        method: 'POST',
+        headers: { 'Authorization': token ? `Bearer ${token}` : '' },
+        body: formDataBody,
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.message || 'Upload failed');
+      }
+      const result = await response.json();
+      setFormData(prev => ({ ...prev, logo: result.data.cdnUrl }));
+      toast({ title: 'Logo uploaded', description: 'Organization logo uploaded successfully.' });
+    } catch (err: any) {
+      toast({ title: 'Upload failed', description: err.message || 'Could not upload the logo.', variant: 'destructive' });
+    } finally {
+      setLogoUploading(false);
+    }
   };
 
   const generateCode = (name: string) => {
@@ -557,6 +588,7 @@ const OrganizationManagement = () => {
       pincode: org.pincode || '',
       registrationNumber: org.registrationNumber || '',
       footerText: org.footerText || '',
+      logo: org.logo || '',
     });
     setIsDialogOpen(true);
   };
@@ -638,7 +670,7 @@ const OrganizationManagement = () => {
                 </p>
               </DialogHeader>
               <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="name">Organization Name *</Label>
                     <Input
@@ -733,6 +765,16 @@ const OrganizationManagement = () => {
                     </Select>
                   </div>
                 </div>
+
+                <ImageUploadField
+                  label="Organization Logo"
+                  value={formData.logo}
+                  onUpload={handleLogoUpload}
+                  onClear={() => setFormData({ ...formData, logo: '' })}
+                  hint="Upload the official logo of this organization."
+                  disabled={logoUploading}
+                />
+
                 <div className="space-y-2">
                   <Label htmlFor="address">Address *</Label>
                   <Textarea
@@ -751,7 +793,7 @@ const OrganizationManagement = () => {
                   <p className="text-xs text-muted-foreground mb-4">
                     These are default settings for all branches. Branches can override them individually.
                   </p>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
                       <Label htmlFor="currency">Currency Code</Label>
                       <Select
@@ -866,7 +908,10 @@ const OrganizationManagement = () => {
                   <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
                     Cancel
                   </Button>
-                  <Button type="submit">
+                  <Button type="submit" disabled={logoUploading || createOrgMutation.isPending || updateOrgMutation.isPending}>
+                    {(createOrgMutation.isPending || updateOrgMutation.isPending) && (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    )}
                     {editingOrg ? 'Update' : 'Create'} Organization
                   </Button>
                 </div>
@@ -884,8 +929,8 @@ const OrganizationManagement = () => {
 
         <Card>
           <CardHeader>
-            <div className="flex items-center gap-4">
-              <div className="relative flex-1">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="relative flex-1 min-w-0">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
                 <Input
                   placeholder="Search by name, code, or email..."
@@ -895,7 +940,7 @@ const OrganizationManagement = () => {
                 />
               </div>
               <Select value={filterStatus || '__all__'} onValueChange={v => setFilterStatus(v === '__all__' ? '' : v)}>
-                <SelectTrigger className="w-[140px]"><SelectValue placeholder="Status" /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-[140px]"><SelectValue placeholder="Status" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__all__">All Status</SelectItem>
                   <SelectItem value="active">Active</SelectItem>
@@ -1328,7 +1373,7 @@ const OrganizationManagement = () => {
               {/* Add Domain Section */}
               {showAddDomain ? (
                 <div className="border rounded-lg p-4 mt-3 space-y-3 bg-muted/20">
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1">
                       <Label className="text-xs">Domain Type</Label>
                       <Select
@@ -1453,7 +1498,7 @@ const OrganizationManagement = () => {
               {branchFormOpen ? (
                 <form onSubmit={handleBranchSubmit} className="border rounded-lg p-4 space-y-3 bg-muted/20">
                   <p className="text-sm font-semibold">{editingBranch ? 'Edit Branch' : 'New Branch'}</p>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1">
                       <Label className="text-xs">Branch Name *</Label>
                       <Input className="h-9" value={branchFormData.name} onChange={e => {

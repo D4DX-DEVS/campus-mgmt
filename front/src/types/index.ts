@@ -9,7 +9,10 @@ export interface Organization {
   phone: string;
   email: string;
   website?: string;
+  /** Organization identity logo (login page, org-level branding). Managed by Platform Admin → Organizations. */
   logo?: string;
+  /** Legacy field, retained for backward compatibility only — not the organization's main logo. */
+  receiptLogo?: string;
   currency?: string;
   currencySymbol?: string;
   status: 'active' | 'inactive';

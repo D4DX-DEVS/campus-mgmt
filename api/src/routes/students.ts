@@ -12,10 +12,27 @@ import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import { generateNextAdmissionNo } from '../utils/admissionNo';
 
 import { Organization } from '../models/Organization';
+import { ReceiptConfig } from '../models/ReceiptConfig';
 import { resolveSettings } from '../utils/resolveSettings';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 
+// The logo shown on printed/downloaded documents (receipts, certificates)
+// comes from the branch's Receipt Configuration (Settings → Receipt
+// Configuration), the same source every other document uses — not the
+// Organization/Branch `logo` field, which the branding UI doesn't write to.
 const buildTcOrganizationBranding = async (organizationId: any, branchId: any) => {
+  const receiptConfig = branchId
+    ? await ReceiptConfig.findOne({ branchId, isActive: true }).lean()
+    : null;
+  if (receiptConfig) {
+    return {
+      name: receiptConfig.schoolName || '',
+      logo: receiptConfig.logo || '',
+    };
+  }
+  // No Receipt Configuration exists for this branch yet — fall back to the
+  // organization/branch name only. The logo must be uploaded on the Receipt
+  // Configuration page for it to appear here.
   const org = await Organization.findById(organizationId).lean();
   const branch = branchId ? await Branch.findById(branchId).lean() : null;
   const settings = resolveSettings(org, branch);

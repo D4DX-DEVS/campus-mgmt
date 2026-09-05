@@ -344,7 +344,7 @@ const TransportRoutes = () => {
                   {formData.vehicles.length > 0 ? (
                     <div className="space-y-3">
                       {formData.vehicles.map((vehicle, index) => (
-                        <div key={index} className="grid grid-cols-4 gap-3 items-end p-4 border-2 rounded-lg bg-gradient-to-r from-purple-50 to-blue-50 hover:shadow-md transition-shadow">
+                        <div key={index} className="grid grid-cols-1 gap-3 items-end p-4 border-2 rounded-lg bg-gradient-to-r from-purple-50 to-blue-50 hover:shadow-md transition-shadow sm:grid-cols-2 lg:grid-cols-4">
                           <div>
                             <Label className="text-sm font-semibold flex items-center gap-1">
                               <Car className="w-3 h-3" />

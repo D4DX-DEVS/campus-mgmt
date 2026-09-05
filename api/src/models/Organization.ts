@@ -83,6 +83,10 @@ export interface IOrganization extends Document {
   phone: string;
   email: string;
   website?: string;
+  // Canonical organization identity logo. Managed by Platform Admin under
+  // Platform Admin → Organizations (create/edit). Shown on the organization
+  // login page and public website branding. Also the field the Website Theme
+  // page edits (org_admin self-service theming reuses the same identity logo).
   logo?: string;
   status: 'active' | 'inactive';
   subscriptionPlan?: string;
@@ -92,6 +96,11 @@ export interface IOrganization extends Document {
   pageTitle?: string;
   tagline?: string;
   sidebarLogo?: string;
+  // Legacy field — briefly used as a candidate "document logo" before `logo`
+  // was established as the canonical organization identity/document-fallback
+  // logo. Retained read-only for backward compatibility (consulted only after
+  // `logo` in resolution chains); no current UI writes to it. Do not treat
+  // this as the organization's main logo.
   receiptLogo?: string;
   primaryColor?: string;
   // Public website theming (used by the multi-tenant Next.js `web/` site)

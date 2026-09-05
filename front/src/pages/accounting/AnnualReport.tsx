@@ -509,7 +509,7 @@ export const AnnualReport = () => {
                           cx="50%"
                           cy="50%"
                           outerRadius={75}
-                          label={(entry) => entry.categoryName}
+                          label={(entry) => (entry.categoryName?.length > 10 ? `${entry.categoryName.slice(0, 10)}…` : entry.categoryName)}
                         >
                           {expenseByCategory.map((entry, index) => (
                             <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />

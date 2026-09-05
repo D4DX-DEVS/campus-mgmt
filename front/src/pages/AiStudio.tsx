@@ -336,7 +336,7 @@ function LessonTool() {
             <p className="font-semibold">{result.title}</p>
             <CopyButton text={result.content} />
           </div>
-          <pre className="text-sm whitespace-pre-wrap font-sans text-foreground">{result.content}</pre>
+          <pre className="text-sm whitespace-pre-wrap break-words font-sans text-foreground">{result.content}</pre>
         </CardContent></Card>
       )}
     </div>
@@ -380,7 +380,7 @@ function HomeworkTool() {
             <p className="font-semibold">{result.title}</p>
             <CopyButton text={`${result.title}\n\n${result.description}`} />
           </div>
-          <pre className="text-sm whitespace-pre-wrap font-sans">{result.description}</pre>
+          <pre className="text-sm whitespace-pre-wrap break-words font-sans">{result.description}</pre>
           <p className="text-xs text-muted-foreground">Copy this into Homework → Assign Homework after review.</p>
         </CardContent></Card>
       )}
@@ -422,11 +422,11 @@ function RemarksTool() {
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">Enter each student's marks as "Subject mark/max" separated by commas — e.g. <span className="font-mono">Maths 78/100, Science 65/100</span>. Remarks are drafts: review before putting them on report cards.</p>
       {rows.map((row, i) => (
-        <div key={i} className="grid grid-cols-12 gap-2">
-          <Input className="col-span-3" placeholder="Student name" value={row.name} onChange={(e) => setRows(rows.map((r, j) => j === i ? { ...r, name: e.target.value } : r))} />
-          <Input className="col-span-6" placeholder="Maths 78/100, Science 65/100" value={row.subjects} onChange={(e) => setRows(rows.map((r, j) => j === i ? { ...r, subjects: e.target.value } : r))} />
-          <Input className="col-span-2" placeholder="Att. %" type="number" value={row.attendance} onChange={(e) => setRows(rows.map((r, j) => j === i ? { ...r, attendance: e.target.value } : r))} />
-          <Button variant="ghost" size="icon" className="col-span-1 h-9 w-9" onClick={() => setRows(rows.filter((_, j) => j !== i))} disabled={rows.length === 1}><X className="h-4 w-4" /></Button>
+        <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+          <Input className="sm:col-span-3" placeholder="Student name" value={row.name} onChange={(e) => setRows(rows.map((r, j) => j === i ? { ...r, name: e.target.value } : r))} />
+          <Input className="sm:col-span-6" placeholder="Maths 78/100, Science 65/100" value={row.subjects} onChange={(e) => setRows(rows.map((r, j) => j === i ? { ...r, subjects: e.target.value } : r))} />
+          <Input className="sm:col-span-2" placeholder="Att. %" type="number" value={row.attendance} onChange={(e) => setRows(rows.map((r, j) => j === i ? { ...r, attendance: e.target.value } : r))} />
+          <Button variant="ghost" size="icon" className="sm:col-span-1 h-9 w-9 justify-self-end sm:justify-self-auto" onClick={() => setRows(rows.filter((_, j) => j !== i))} disabled={rows.length === 1}><X className="h-4 w-4" /></Button>
         </div>
       ))}
       <div className="flex flex-wrap items-end gap-3">
@@ -557,7 +557,7 @@ function ComposeTool() {
             <p className="font-semibold">{result.subject}</p>
             <CopyButton text={result.body} />
           </div>
-          <pre className="text-sm whitespace-pre-wrap font-sans">{result.body}</pre>
+          <pre className="text-sm whitespace-pre-wrap break-words font-sans">{result.body}</pre>
           <p className="text-xs text-muted-foreground">This is a draft — review it, then paste into Announcements or Communication to send.</p>
         </CardContent></Card>
       )}
@@ -590,7 +590,7 @@ function TranslateTool() {
       {result && (
         <Card><CardContent className="p-4 space-y-2">
           <div className="flex justify-end"><CopyButton text={result} /></div>
-          <pre className="text-sm whitespace-pre-wrap font-sans">{result}</pre>
+          <pre className="text-sm whitespace-pre-wrap break-words font-sans">{result}</pre>
         </CardContent></Card>
       )}
     </div>
@@ -626,11 +626,11 @@ function AnalyticsTool() {
       </div>
       {result && (
         <Card><CardContent className="p-4 space-y-3">
-          <p className="text-sm">{result.answer}</p>
+          <p className="text-sm break-words">{result.answer}</p>
           {result.rows.length > 0 && (
-            <div className="border rounded-lg overflow-hidden">
+            <div className="border rounded-lg overflow-x-auto">
               {result.title && <p className="text-xs font-semibold uppercase text-muted-foreground px-3 pt-2">{result.title}</p>}
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[420px] text-sm">
                 <tbody>
                   {result.rows.map((r, i) => (
                     <tr key={i} className="border-t">
@@ -784,7 +784,7 @@ function SubstitutesTool() {
       </div>
       {result && (
         <>
-          <Card><CardContent className="p-4"><p className="text-sm whitespace-pre-wrap">{result.summary}</p></CardContent></Card>
+          <Card><CardContent className="p-4"><p className="text-sm whitespace-pre-wrap break-words">{result.summary}</p></CardContent></Card>
           {result.slots.map((slot, i) => (
             <div key={i} className="border rounded-lg p-3">
               <p className="text-sm font-medium">Period {slot.slotNumber} — {slot.subjectName} ({slot.className}{slot.divisionName ? ` ${slot.divisionName}` : ''})</p>
@@ -840,13 +840,13 @@ function OcrTool() {
       {preview && <img src={preview} alt="Document preview" className="max-h-64 rounded-lg border" />}
       <GenerateButton loading={loading} onClick={run} label="Extract details" />
       {result && (
-        <Card><CardContent className="p-4">
-          <table className="w-full text-sm">
+        <Card><CardContent className="p-4 overflow-x-auto">
+          <table className="w-full min-w-[280px] text-sm">
             <tbody>
               {Object.entries(result).filter(([, v]) => v != null && v !== '').map(([k, v]) => (
                 <tr key={k} className="border-t first:border-t-0">
                   <td className="py-1.5 pr-3 text-muted-foreground whitespace-nowrap align-top">{FIELD_LABELS[k] || k}</td>
-                  <td className="py-1.5 font-medium">{String(v)}</td>
+                  <td className="py-1.5 font-medium break-words">{String(v)}</td>
                 </tr>
               ))}
             </tbody>
@@ -908,7 +908,7 @@ function WebsiteTool() {
             <p className="font-semibold">{result.heading}</p>
             <CopyButton text={`${result.heading}\n\n${result.content}`} />
           </div>
-          <p className="text-sm whitespace-pre-wrap">{result.content}</p>
+          <p className="text-sm whitespace-pre-wrap break-words">{result.content}</p>
         </CardContent></Card>
       )}
     </div>
@@ -937,7 +937,7 @@ function HelpTool() {
       </div>
       {result && (
         <Card><CardContent className="p-4 space-y-3">
-          <p className="text-sm whitespace-pre-wrap">{result.answer}</p>
+          <p className="text-sm whitespace-pre-wrap break-words">{result.answer}</p>
           {result.sources.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {result.sources.map((s) => <Badge key={s.slug} variant="outline">{s.title}</Badge>)}

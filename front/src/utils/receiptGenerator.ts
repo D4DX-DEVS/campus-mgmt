@@ -171,11 +171,6 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
           This is a computer generated receipt and does not require a physical signature.
         </p>
       </div>
-
-      <!-- Bottom right: Save Trees logo -->
-      <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
-        <img src="${saveTreeLogoSrc}" alt="Save Trees Protect Nature" style="width: 44px; height: 44px; object-fit: contain; display: block; opacity: 0.85;">
-      </div>
     </div>
   `;
 
@@ -385,10 +380,6 @@ export const generatePayrollReceiptPDF = async (data: PayrollReceiptData): Promi
         ${data.config.footerText ? `<p style="font-size: 13px; color: #555; font-style: italic; margin: 0 0 6px 0;">${data.config.footerText}</p>` : ''}
         <p style="font-size: 11px; color: #999; margin: 0;">This is a computer generated salary slip and does not require a physical signature.</p>
       </div>
-
-      <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
-        <img src="${saveTreeLogoSrc}" alt="Save Trees" style="width: 44px; height: 44px; object-fit: contain; display: block; opacity: 0.85;">
-      </div>
     </div>
   `;
 
@@ -533,10 +524,6 @@ export const generateExpenseVoucherPDF = async (data: ExpenseVoucherData): Promi
       <div style="text-align: center; border-top: 2px solid #1a3a6e; padding-top: 14px; margin-top: 4px;">
         ${data.config.footerText ? `<p style="font-size: 13px; color: #555; font-style: italic; margin: 0 0 6px 0;">${data.config.footerText}</p>` : ''}
         <p style="font-size: 11px; color: #999; margin: 0;">This is a computer generated voucher and does not require a physical signature.</p>
-      </div>
-
-      <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
-        <img src="${saveTreeLogoSrc}" alt="Save Trees" style="width: 44px; height: 44px; object-fit: contain; display: block; opacity: 0.85;">
       </div>
     </div>
   `;
@@ -773,9 +760,6 @@ export const generateInvoicePDF = async (data: InvoicePdfData): Promise<Blob> =>
       <div style="text-align: center; border-top: 2px solid #1a3a6e; padding-top: 14px;">
         ${data.config.footerText ? `<p style="font-size: 13px; color: #555; font-style: italic; margin: 0 0 6px 0;">${data.config.footerText}</p>` : ''}
         <p style="font-size: 11px; color: #999; margin: 0;">This invoice is a billing snapshot and does not replace the payment receipt.</p>
-      </div>
-      <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
-        <img src="${saveTreeLogoSrc}" alt="Save Trees" style="width: 44px; height: 44px; object-fit: contain; display: block; opacity: 0.85;">
       </div>
     </div>
   `;

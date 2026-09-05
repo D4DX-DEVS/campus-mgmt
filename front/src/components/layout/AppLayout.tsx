@@ -819,6 +819,7 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
             left: '264px',
             top: `${flyoutTop}px`,
             maxHeight: `calc(100vh - ${flyoutTop}px - 16px)`,
+            maxWidth: 'calc(100vw - 280px)',
           }}
         >
           <div className="p-1.5 space-y-0.5">
@@ -858,7 +859,7 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
               value={selectedBranchId || '__all__'}
               onValueChange={(val) => { switchBranch(val === '__all__' ? null : val); navigate('/dashboard'); }}
             >
-              <SelectTrigger className="h-9 w-auto min-w-[150px] max-w-[220px] gap-1.5 text-xs font-medium bg-accent/40 hover:bg-accent/60 border-border mr-auto ml-10 lg:ml-0">
+              <SelectTrigger className="h-9 w-auto min-w-0 max-w-[130px] sm:min-w-[150px] sm:max-w-[220px] gap-1.5 text-xs font-medium bg-accent/40 hover:bg-accent/60 border-border mr-auto ml-10 lg:ml-0">
                 <Building2 className="w-3.5 h-3.5 flex-shrink-0 text-muted-foreground" />
                 <SelectValue placeholder="All Branches" />
               </SelectTrigger>
@@ -906,7 +907,7 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
                 <ChevronDown className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
+            <DropdownMenuContent align="end" className="w-72 max-w-[calc(100vw-2rem)]">
               <div className="px-2 py-1.5">
                 {!isPlatformAdmin && (
                   <p className="text-sm font-semibold text-foreground truncate">{activeOrgName}</p>

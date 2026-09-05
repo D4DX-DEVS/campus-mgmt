@@ -139,8 +139,8 @@ export default function TimetableConfigs() {
         </PageHeader>
 
         {/* Filters */}
-        <div className="flex items-center gap-4">
-          <div className="relative flex-1 max-w-sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1 min-w-0 sm:max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search configs..."
@@ -150,7 +150,7 @@ export default function TimetableConfigs() {
             />
           </div>
           <Select value={filterAcademicYear || '__all__'} onValueChange={(v) => setFilterAcademicYear(v === '__all__' ? '' : v)}>
-            <SelectTrigger className="w-[200px]">
+            <SelectTrigger className="w-full sm:w-[200px]">
               <SelectValue placeholder="All Academic Years" />
             </SelectTrigger>
             <SelectContent>

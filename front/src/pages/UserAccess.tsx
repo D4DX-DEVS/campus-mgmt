@@ -592,7 +592,7 @@ const UserAccess = () => {
                 </DialogDescription>
               </DialogHeader>
               <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="name">Full Name *</Label>
                     <Input
@@ -846,7 +846,7 @@ const UserAccess = () => {
                             {isModuleFullySelected(module.value) ? 'Clear' : 'Select All'}
                           </Button>
                         </div>
-                        <div className="grid grid-cols-4 gap-4">
+                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                           {availableActions.map(action => (
                             <div key={action} className="flex items-center space-x-2">
                               <Checkbox

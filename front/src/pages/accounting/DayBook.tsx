@@ -535,7 +535,7 @@ export const DayBook = () => {
           </DialogHeader>
           {selectedTransaction && (
             <div className="space-y-3 text-sm">
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+              <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
                 <div>
                   <p className="text-muted-foreground">Date</p>
                   <p className="font-medium">{format(new Date(selectedTransaction.date), 'dd MMM yyyy')}</p>

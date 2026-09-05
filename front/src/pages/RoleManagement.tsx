@@ -378,8 +378,8 @@ const RoleManagement = () => {
             <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {cat.label}
             </p>
-            <div className="overflow-hidden rounded-lg border">
-              <table className="w-full text-sm">
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full min-w-[420px] text-sm">
                 <thead>
                   <tr className="border-b bg-muted/50 text-xs text-muted-foreground">
                     <th className="px-3 py-2 text-left font-medium">Module</th>

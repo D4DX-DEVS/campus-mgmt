@@ -106,13 +106,33 @@ export const TransferCertificateDialog = ({
     }
   };
 
+  // html2canvas draws the live DOM into a canvas; any <img> (e.g. the org
+  // logo, fetched from a cross-origin storage host via the media proxy) that
+  // hasn't finished loading yet is silently skipped rather than erroring, so
+  // wait for every image in the certificate to load before capturing it.
+  const waitForImages = (root: HTMLElement) => {
+    const images = Array.from(root.querySelectorAll('img'));
+    return Promise.all(
+      images.map((img) => {
+        if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+          img.addEventListener('load', () => resolve(), { once: true });
+          img.addEventListener('error', () => resolve(), { once: true });
+        });
+      })
+    );
+  };
+
   const handleDownloadPDF = async () => {
     if (!certificateRef.current) return;
 
     try {
+      await waitForImages(certificateRef.current);
       const canvas = await html2canvas(certificateRef.current, {
         scale: 2,
         backgroundColor: '#ffffff',
+        useCORS: true,
+        allowTaint: true,
       });
 
       const imgData = canvas.toDataURL('image/png');

@@ -2483,16 +2483,16 @@ const Fees = () => {
                   </div>
 
                   {bSelections.length > 0 ? (
-                    <ScrollArea className="w-full whitespace-nowrap rounded-lg border bg-background/70">
-                      <div className="flex gap-2 p-3">
+                    <div className="w-full max-w-full overflow-x-auto rounded-lg border bg-background/70">
+                      <div className="flex w-max gap-2 p-3">
                         {bSelections.map((sel) => (
-                          <div key={sel.student._id} className="flex items-center gap-2 rounded-full border bg-muted/30 px-3 py-1.5 text-sm">
+                          <div key={sel.student._id} className="flex items-center gap-2 whitespace-nowrap rounded-full border bg-muted/30 px-3 py-1.5 text-sm">
                             <span className="font-medium">{sel.student.name}</span>
                             <span className="text-muted-foreground">{sel.student.class}</span>
                           </div>
                         ))}
                       </div>
-                    </ScrollArea>
+                    </div>
                   ) : (
                     <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
                       No students added yet. Open the popup and pick students first.

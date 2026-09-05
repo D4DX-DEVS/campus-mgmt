@@ -373,7 +373,7 @@ const BranchManagement = () => {
                       </SelectContent>
                     </Select>
                   </div>
-                )}                <div className="grid grid-cols-2 gap-4">
+                )}                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="name">Branch Name *</Label>
                     <Input
@@ -470,7 +470,7 @@ const BranchManagement = () => {
                   <p className="text-xs text-muted-foreground mb-4">
                     Leave empty to inherit from organization defaults.
                   </p>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
                       <Label htmlFor="b-currency">Currency Code</Label>
                       <Select
@@ -643,8 +643,8 @@ const BranchManagement = () => {
 
         <Card>
           <CardHeader>
-            <div className="flex items-center gap-4">
-              <div className="relative flex-1">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="relative flex-1 min-w-0">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
                 <Input
                   placeholder="Search by name, code, address, or principal..."
@@ -654,7 +654,7 @@ const BranchManagement = () => {
                 />
               </div>
               <Select value={filterStatus || '__all__'} onValueChange={v => setFilterStatus(v === '__all__' ? '' : v)}>
-                <SelectTrigger className="w-[140px]"><SelectValue placeholder="Status" /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-[140px]"><SelectValue placeholder="Status" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__all__">All Status</SelectItem>
                   <SelectItem value="active">Active</SelectItem>

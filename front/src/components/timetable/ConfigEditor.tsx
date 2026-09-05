@@ -175,7 +175,7 @@ export function ConfigEditor({
                 {daySchedule.slots.map((slot, index) => (
                   <div
                     key={index}
-                    className="flex flex-wrap items-center gap-2 rounded-md border bg-background p-2.5 md:flex-nowrap"
+                    className="flex flex-wrap items-center gap-2 rounded-md border bg-background p-2.5"
                   >
                     <span className="w-8 shrink-0 text-xs text-muted-foreground">#{slot.slotNumber}</span>
                     <Select

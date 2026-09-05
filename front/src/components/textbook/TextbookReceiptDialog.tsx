@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { TextbookIndentReceipt } from '@/types/textbookIndent';
 import { useCurrency } from '@/hooks/useCurrency';
+import { receiptService } from '@/services/receiptService';
+import { toProxiedUrl } from '@/lib/mediaProxy';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -33,7 +35,23 @@ export const TextbookReceiptDialog = ({
   receiptData 
 }: TextbookReceiptDialogProps) => {
   const [isPrinting, setIsPrinting] = useState(false);
+  const [logoUrl, setLogoUrl] = useState('');
+  const [organizationName, setOrganizationName] = useState('');
   const { formatCurrency } = useCurrency();
+
+  useEffect(() => {
+    if (!open) return;
+    const fetchConfig = async () => {
+      try {
+        const configRes = await receiptService.getCurrentReceiptConfig();
+        setLogoUrl(configRes.data.logo || '');
+        setOrganizationName(configRes.data.schoolName || '');
+      } catch (err) {
+        console.error('Failed to fetch receipt config:', err);
+      }
+    };
+    fetchConfig();
+  }, [open]);
 
   if (!receiptData) return null;
 
@@ -86,6 +104,18 @@ export const TextbookReceiptDialog = ({
       `;
       document.body.appendChild(tempDiv);
 
+      // Wait for the logo (loaded from a cross-origin storage host) to finish
+      // loading — html2canvas silently skips images that aren't ready yet.
+      await Promise.all(
+        Array.from(tempDiv.querySelectorAll('img')).map((img) => {
+          if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+          return new Promise<void>((resolve) => {
+            img.addEventListener('load', () => resolve(), { once: true });
+            img.addEventListener('error', () => resolve(), { once: true });
+          });
+        })
+      );
+
       // Convert to canvas
       const canvas = await html2canvas(tempDiv, {
         scale: 2,
@@ -136,16 +166,23 @@ export const TextbookReceiptDialog = ({
               line-height: 1.4;
             }
             .container { max-width: 800px; margin: 0 auto; }
-            .header { 
-              text-align: center; 
-              margin-bottom: 30px; 
+            .header {
+              text-align: center;
+              margin-bottom: 30px;
               border-bottom: 2px solid #333;
               padding-bottom: 20px;
             }
-            .header h1 { 
-              margin: 0 0 10px 0; 
-              font-size: 24px; 
-              color: #333; 
+            .header img {
+              max-height: 64px;
+              max-width: 200px;
+              object-fit: contain;
+              display: block;
+              margin: 0 auto 10px;
+            }
+            .header h1 {
+              margin: 0 0 10px 0;
+              font-size: 24px;
+              color: #333;
             }
             .header h2 { 
               margin: 0; 
@@ -218,7 +255,8 @@ export const TextbookReceiptDialog = ({
         <body>
           <div class="container">
             <div class="header">
-              <h1>CampusWise - D4Media Institution</h1>
+              ${logoUrl ? `<img src="${toProxiedUrl(logoUrl)}" alt="Organization Logo" />` : ''}
+              <h1>${organizationName || 'CampusWise - D4Media Institution'}</h1>
               <h2>Textbook ${receiptData.status === 'returned' ? 'Return' : 'Issue'} Receipt</h2>
             </div>
             
@@ -335,7 +373,14 @@ export const TextbookReceiptDialog = ({
           {/* Header */}
           <Card>
             <CardHeader className="text-center">
-              <CardTitle className="text-2xl">CampusWise - D4Media Institution</CardTitle>
+              {logoUrl && (
+                <img
+                  src={toProxiedUrl(logoUrl)}
+                  alt="Organization Logo"
+                  className="mx-auto mb-2 max-h-16 max-w-[200px] object-contain"
+                />
+              )}
+              <CardTitle className="text-2xl">{organizationName || 'CampusWise - D4Media Institution'}</CardTitle>
               <p className="text-lg text-muted-foreground">
                 Textbook {receiptData.status === 'returned' ? 'Return' : 'Issue'} Receipt
               </p>
