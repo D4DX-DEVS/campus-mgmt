@@ -30,7 +30,7 @@ import {
 } from '@/components/ui/table';
 import { useCurrency } from '@/hooks/useCurrency';
 import { useDayBook } from '@/hooks/useAccounting';
-import { Download, Printer, TrendingUp, TrendingDown, DollarSign } from 'lucide-react';
+import { Download, Printer, TrendingUp, TrendingDown, DollarSign, Eye } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { receiptService } from '@/services/receiptService';
 import { exportToCSV, exportToExcel, formatters } from '@/utils/exportUtils';
@@ -426,7 +426,29 @@ export const DayBook = () => {
               <div className="text-center py-8 text-muted-foreground">No transactions found</div>
             ) : (
               <>
-                <div className="rounded-md border">
+                {/* Mobile: stacked cards */}
+                <div className="md:hidden space-y-3">
+                  {transactions.map((transaction) => (
+                    <div key={transaction._id} className="min-w-0 rounded-lg border bg-background p-3 space-y-2">
+                      <div className="flex items-start justify-between gap-2 min-w-0">
+                        <div className="min-w-0">
+                          <p className="font-medium break-words">{transaction.category}</p>
+                          <p className="text-xs text-muted-foreground">{format(new Date(transaction.date), 'dd MMM yyyy')}</p>
+                        </div>
+                        <Badge variant={transaction.type === 'income' ? 'default' : 'destructive'}>{transaction.type}</Badge>
+                      </div>
+                      <p className={`font-semibold break-words ${transaction.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
+                        {formatCurrency(transaction.amount)}
+                      </p>
+                      <Button size="sm" variant="outline" className="w-full" onClick={() => setSelectedTransaction(transaction)}>
+                        <Eye className="w-3.5 h-3.5 mr-1" /> View Details
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop: essential columns — payment method and reference number live in View Details */}
+                <div className="hidden md:block rounded-md border min-w-0 overflow-x-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -434,9 +456,7 @@ export const DayBook = () => {
                         <TableHead>Type</TableHead>
                         <TableHead>Category</TableHead>
                         <TableHead>Description</TableHead>
-                        <TableHead>Amount</TableHead>
-                        <TableHead>Payment Method</TableHead>
-                        <TableHead>Reference No.</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -446,7 +466,7 @@ export const DayBook = () => {
                           className="cursor-pointer hover:bg-muted/60"
                           onClick={() => setSelectedTransaction(transaction)}
                         >
-                          <TableCell>{format(new Date(transaction.date), 'dd MMM yyyy')}</TableCell>
+                          <TableCell className="whitespace-nowrap">{format(new Date(transaction.date), 'dd MMM yyyy')}</TableCell>
                           <TableCell>
                             <Badge
                               variant={transaction.type === 'income' ? 'default' : 'destructive'}
@@ -454,17 +474,15 @@ export const DayBook = () => {
                               {transaction.type}
                             </Badge>
                           </TableCell>
-                          <TableCell>{transaction.category}</TableCell>
+                          <TableCell className="max-w-[160px] truncate">{transaction.category}</TableCell>
                           <TableCell className="max-w-md truncate">{transaction.description}</TableCell>
                           <TableCell
-                            className={`font-semibold ${
+                            className={`text-right font-semibold whitespace-nowrap ${
                               transaction.type === 'income' ? 'text-green-600' : 'text-red-600'
                             }`}
                           >
                             {formatCurrency(transaction.amount)}
                           </TableCell>
-                          <TableCell className="capitalize">{transaction.paymentMethod}</TableCell>
-                          <TableCell>{transaction.referenceNumber}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -556,11 +574,11 @@ export const DayBook = () => {
                 </div>
                 <div className="col-span-2">
                   <p className="text-muted-foreground">Description</p>
-                  <p className="font-medium">{selectedTransaction.description}</p>
+                  <p className="font-medium break-words">{selectedTransaction.description}</p>
                 </div>
                 <div className="col-span-2">
                   <p className="text-muted-foreground">Reference Number</p>
-                  <p className="font-medium font-mono text-xs">{selectedTransaction.referenceNumber}</p>
+                  <p className="font-medium font-mono text-xs break-all">{selectedTransaction.referenceNumber}</p>
                 </div>
                 {selectedTransaction.studentName && (
                   <div>

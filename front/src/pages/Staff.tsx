@@ -85,6 +85,7 @@ const Staff = () => {
   const [separationForm, setSeparationForm] = useState({ separationType: 'resigned' as 'terminated' | 'resigned', separationDate: '', lastWorkingDate: '', separationReason: '' });
   const [certData, setCertData] = useState<any>(null);
   const [salaryHistoryData, setSalaryHistoryData] = useState<any>(null);
+  const [viewingStaff, setViewingStaff] = useState<any>(null);
   const [quickAddValues, setQuickAddValues] = useState({ category: '', designation: '', department: '' });
   const [quickAddField, setQuickAddField] = useState<'category' | 'designation' | 'department' | null>(null);
   const certRef = useRef<HTMLDivElement>(null);
@@ -900,12 +901,85 @@ const Staff = () => {
             message: "No staff members found"
           }}
         >
-          <div className="overflow-x-auto">
-            <BulkActionBar count={selection.count} onClear={selection.clear}>
-              <Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}>
-                <Trash2 className="h-3.5 w-3.5" /> Delete
-              </Button>
-            </BulkActionBar>
+          <BulkActionBar count={selection.count} onClear={selection.clear}>
+            <Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}>
+              <Trash2 className="h-3.5 w-3.5" /> Delete
+            </Button>
+          </BulkActionBar>
+
+          {/* Mobile: stacked cards */}
+          <div className="md:hidden space-y-3">
+            {staff.map((staffMember: any) => (
+              <div key={staffMember._id} className="min-w-0 rounded-lg border bg-background p-3 space-y-2.5">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="pt-0.5 shrink-0">
+                    <Checkbox
+                      checked={selection.isSelected(staffMember)}
+                      onCheckedChange={() => selection.toggle(staffMember)}
+                      aria-label={`Select ${staffMember.name}`}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="font-semibold break-words">{staffMember.name}</p>
+                    <p className="text-xs text-muted-foreground break-words">{staffMember.employeeId} · {staffMember.designation}</p>
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      {getStatusBadge(staffMember.status)}
+                      <span className="text-sm font-medium">{formatCurrency(staffMember.salary)}</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" className="h-10" onClick={() => setViewingStaff(staffMember)}>View Details</Button>
+                  <Button size="sm" variant="outline" className="h-10 w-10 p-0 shrink-0" onClick={() => handleEdit(staffMember)} aria-label={`Edit ${staffMember.name}`}>
+                    <Edit className="w-4 h-4" />
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="sm" variant="outline" className="h-10 w-10 p-0 shrink-0" aria-label={`More actions for ${staffMember.name}`}>
+                        <MoreHorizontal className="w-4 h-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => navigate(`/staff/${staffMember._id}`)}>
+                        <UserCircle className="w-4 h-4 mr-2" /> Open Profile
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => navigate(`/staff/${staffMember._id}?letter=1`)}>
+                        <FileText className="w-4 h-4 mr-2" /> Generate Letter
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => {
+                        setSelectedStaff(staffMember);
+                        setSalaryForm({ newSalary: '', effectiveDate: '', reason: '' });
+                        setSalaryDialogOpen(true);
+                      }}>
+                        <TrendingUp className="w-4 h-4 mr-2" /> Salary Increment
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleViewSalaryHistory(staffMember)}>
+                        <TrendingUp className="w-4 h-4 mr-2" /> Salary History
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleExperienceCertificate(staffMember)}>
+                        <Award className="w-4 h-4 mr-2" /> Experience Certificate
+                      </DropdownMenuItem>
+                      {staffMember.status === 'active' && (
+                        <DropdownMenuItem onClick={() => {
+                          setSelectedStaff(staffMember);
+                          setSeparationForm({ separationType: 'resigned', separationDate: '', lastWorkingDate: '', separationReason: '' });
+                          setSeparationDialogOpen(true);
+                        }}>
+                          <UserX className="w-4 h-4 mr-2" /> Terminate / Resign
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(staffMember._id, staffMember.name)}>
+                        <Trash2 className="w-4 h-4 mr-2" /> Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop: essential columns — Category/Department/Phone live in View Details */}
+          <div className="hidden md:block min-w-0 overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b bg-muted/50">
@@ -918,10 +992,7 @@ const Staff = () => {
                   </th>
                   <th className="text-left p-3 font-semibold">Employee ID</th>
                   <th className="text-left p-3 font-semibold">Name</th>
-                  <th className="text-left p-3 font-semibold">Category</th>
                   <th className="text-left p-3 font-semibold">Designation</th>
-                  <th className="text-left p-3 font-semibold">Department</th>
-                  <th className="text-left p-3 font-semibold">Phone</th>
                   <th className="text-left p-3 font-semibold">Status</th>
                   <th className="text-right p-3 font-semibold">Salary ({currencySymbol})</th>
                   <th className="text-right p-3 font-semibold">Actions</th>
@@ -929,7 +1000,7 @@ const Staff = () => {
               </thead>
               <tbody>
                 {staff.map((staffMember: any) => (
-                  <tr key={staffMember._id} className="border-b hover:bg-muted/30">
+                  <tr key={staffMember._id} className="border-b hover:bg-muted/30 cursor-pointer" onClick={() => setViewingStaff(staffMember)}>
                     <td className="w-10 p-3" onClick={e => e.stopPropagation()}>
                       <Checkbox
                         checked={selection.isSelected(staffMember)}
@@ -940,20 +1011,11 @@ const Staff = () => {
                     <td className="p-3">
                       <span className="text-sm text-muted-foreground">{staffMember.employeeId}</span>
                     </td>
-                    <td className="p-3">
-                      <span className="font-semibold">{staffMember.name}</span>
+                    <td className="p-3 max-w-[220px]">
+                      <span className="font-semibold break-words">{staffMember.name}</span>
                     </td>
-                    <td className="p-3">
-                      <span className="text-sm">{staffMember.category || '-'}</span>
-                    </td>
-                    <td className="p-3">
-                      <span className="text-sm">{staffMember.designation}</span>
-                    </td>
-                    <td className="p-3">
-                      <span className="text-sm">{staffMember.department}</span>
-                    </td>
-                    <td className="p-3">
-                      <span className="text-sm">{staffMember.phone}</span>
+                    <td className="p-3 max-w-[180px]">
+                      <span className="text-sm break-words">{staffMember.designation}</span>
                     </td>
                     <td className="p-3">
                       {getStatusBadge(staffMember.status)}
@@ -961,7 +1023,7 @@ const Staff = () => {
                     <td className="p-3 text-right">
                       <span className="font-medium">{formatCurrency(staffMember.salary)}</span>
                     </td>
-                    <td className="p-3">
+                    <td className="p-3" onClick={e => e.stopPropagation()}>
                       <div className="flex gap-1 justify-end">
                         <Button size="sm" variant="outline" onClick={() => handleEdit(staffMember)}>
                           <Edit className="w-4 h-4" />
@@ -973,6 +1035,9 @@ const Staff = () => {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => setViewingStaff(staffMember)}>
+                              View Details
+                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => navigate(`/staff/${staffMember._id}`)}>
                               <UserCircle className="w-4 h-4 mr-2" /> Open Profile
                             </DropdownMenuItem>
@@ -1018,6 +1083,57 @@ const Staff = () => {
           </div>
         </DataTable>
       </div>
+
+      {/* ─── STAFF DETAIL VIEW ─────────────────────────────────────────── */}
+      <Dialog open={!!viewingStaff} onOpenChange={(open) => { if (!open) setViewingStaff(null); }}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Staff Details</DialogTitle>
+            <DialogDescription>{viewingStaff?.employeeId}</DialogDescription>
+          </DialogHeader>
+          {viewingStaff && (
+            <div className="space-y-4 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0"><span className="text-muted-foreground text-xs">Full Name</span><p className="font-medium break-words">{viewingStaff.name}</p></div>
+                <div className="min-w-0"><span className="text-muted-foreground text-xs">Employee ID</span><p className="font-medium break-words">{viewingStaff.employeeId}</p></div>
+                <div className="min-w-0"><span className="text-muted-foreground text-xs">Category</span><p className="font-medium break-words">{viewingStaff.category || '-'}</p></div>
+                <div className="min-w-0"><span className="text-muted-foreground text-xs">Designation</span><p className="font-medium break-words">{viewingStaff.designation}</p></div>
+                <div className="min-w-0"><span className="text-muted-foreground text-xs">Department</span><p className="font-medium break-words">{viewingStaff.department}</p></div>
+                <div className="min-w-0"><span className="text-muted-foreground text-xs">Date of Joining</span><p className="font-medium">{viewingStaff.dateOfJoining ? new Date(viewingStaff.dateOfJoining).toLocaleDateString() : '-'}</p></div>
+                <div className="min-w-0"><span className="text-muted-foreground text-xs">Phone</span><p className="font-medium break-words">{viewingStaff.phone}</p></div>
+                <div className="min-w-0"><span className="text-muted-foreground text-xs">Email</span><p className="font-medium break-words">{viewingStaff.email || '-'}</p></div>
+                <div className="min-w-0"><span className="text-muted-foreground text-xs">Salary ({currencySymbol})</span><p className="font-medium">{formatCurrency(viewingStaff.salary)}</p></div>
+                <div className="min-w-0"><span className="text-muted-foreground text-xs">Status</span><p className="font-medium capitalize">{viewingStaff.status}</p></div>
+                <div className="col-span-1 sm:col-span-2 min-w-0"><span className="text-muted-foreground text-xs">Address</span><p className="font-medium break-words whitespace-pre-wrap">{viewingStaff.address || '-'}</p></div>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <Button variant="outline" onClick={() => setViewingStaff(null)}>Close</Button>
+                {viewingStaff.status === 'active' && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      const staffMember = viewingStaff;
+                      setViewingStaff(null);
+                      setSelectedStaff(staffMember);
+                      setSeparationForm({ separationType: 'resigned', separationDate: '', lastWorkingDate: '', separationReason: '' });
+                      setSeparationDialogOpen(true);
+                    }}
+                  >
+                    Terminate / Resign
+                  </Button>
+                )}
+                <Button
+                  variant="destructive"
+                  onClick={() => { const id = viewingStaff._id; const name = viewingStaff.name; setViewingStaff(null); handleDelete(id, name); }}
+                >
+                  Delete
+                </Button>
+                <Button onClick={() => { const staffMember = viewingStaff; setViewingStaff(null); handleEdit(staffMember); }}>Edit Staff</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* ─── SALARY INCREMENT DIALOG ───────────────────────────────────── */}
       <Dialog open={salaryDialogOpen} onOpenChange={setSalaryDialogOpen}>

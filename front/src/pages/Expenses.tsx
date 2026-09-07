@@ -3,7 +3,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
@@ -11,7 +11,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useRowSelection } from '@/hooks/useRowSelection';
-import { Plus, FileText, Trash2, Loader2, Printer, Pencil, Wallet, CalendarDays, BarChart3, Share2 } from 'lucide-react';
+import { Plus, FileText, Trash2, Loader2, Printer, Pencil, Wallet, CalendarDays, BarChart3, Share2, MoreHorizontal, Eye } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useExpenses, useCreateExpense, useDeleteExpense, useUpdateExpense, useExpenseStats } from '@/hooks/useExpenses';
@@ -40,6 +41,7 @@ const ExpensesContent = () => {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [bulkSharing, setBulkSharing] = useState(false);
+  const [viewingExpense, setViewingExpense] = useState<any>(null);
   const selection = useRowSelection<any>((expense) => expense._id);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<any>(null);
@@ -719,7 +721,7 @@ const ExpensesContent = () => {
                           {expense.voucherNo}
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
+                      <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
                         <div className="min-w-0">
                           <span className="text-muted-foreground">Category:</span>
                           <span className="ml-2 font-medium capitalize break-words">{expense.category}</span>
@@ -731,52 +733,15 @@ const ExpensesContent = () => {
                           </span>
                         </div>
                         <div className="min-w-0">
-                          <span className="text-muted-foreground">Method:</span>
-                          <span className="ml-2 font-medium capitalize break-words">{expense.paymentMethod || 'N/A'}</span>
-                        </div>
-                        <div className="min-w-0">
                           <span className="text-muted-foreground">Date:</span>
                           <span className="ml-2 font-medium break-words">{expense.date ? new Date(expense.date).toLocaleDateString() : 'N/A'}</span>
-                        </div>
-                        {(expense.month || expense.year) && (
-                          <div className="min-w-0">
-                            <span className="text-muted-foreground">Period:</span>
-                            <span className="ml-2 font-medium break-words">{[expense.month, expense.year].filter(Boolean).join(' ')}</span>
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <span className="text-muted-foreground">Approved by:</span>
-                          <span className="ml-2 font-medium break-words">{expense.approvedBy || 'N/A'}</span>
                         </div>
                       </div>
                       </div>
                     </div>
                     <div className="flex gap-2 flex-wrap">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleShareVoucher(expense)}
-                        title="Share via WhatsApp"
-                        disabled={sharingId === expense._id}
-                      >
-                        {sharingId === expense._id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Share2 className="w-4 h-4" />
-                        )}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handlePrintVoucher(expense)}
-                        title="Print Voucher"
-                        disabled={downloadingId === expense._id}
-                      >
-                        {downloadingId === expense._id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Printer className="w-4 h-4" />
-                        )}
+                      <Button size="sm" variant="outline" onClick={() => setViewingExpense(expense)}>
+                        <Eye className="w-4 h-4 mr-1" /> View Details
                       </Button>
                       <Button
                         size="sm"
@@ -786,18 +751,28 @@ const ExpensesContent = () => {
                       >
                         <Pencil className="w-4 h-4" />
                       </Button>
-                      <Button 
-                        size="sm" 
-                        variant="outline" 
-                        onClick={() => handleDelete(expense._id, expense.description)}
-                        disabled={deleteExpenseMutation.isPending}
-                      >
-                        {deleteExpenseMutation.isPending ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="w-4 h-4" />
-                        )}
-                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button size="sm" variant="outline" aria-label="More actions">
+                            <MoreHorizontal className="w-4 h-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem disabled={sharingId === expense._id} onClick={() => handleShareVoucher(expense)}>
+                            <Share2 className="w-4 h-4 mr-2" /> Share via WhatsApp
+                          </DropdownMenuItem>
+                          <DropdownMenuItem disabled={downloadingId === expense._id} onClick={() => handlePrintVoucher(expense)}>
+                            <Printer className="w-4 h-4 mr-2" /> Print Voucher
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="text-destructive"
+                            disabled={deleteExpenseMutation.isPending}
+                            onClick={() => handleDelete(expense._id, expense.description)}
+                          >
+                            <Trash2 className="w-4 h-4 mr-2" /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
                 </CardContent>
@@ -805,6 +780,44 @@ const ExpensesContent = () => {
             ))}
           </div>
         </DataTable>
+
+        {/* Details dialog — full record incl. fields moved out of the compact card */}
+        <Dialog open={!!viewingExpense} onOpenChange={(v) => !v && setViewingExpense(null)}>
+          <DialogContent className="max-w-md">
+            {viewingExpense && (
+              <>
+                <DialogHeader>
+                  <DialogTitle className="break-words">{viewingExpense.description}</DialogTitle>
+                  <DialogDescription>{viewingExpense.voucherNo}</DialogDescription>
+                </DialogHeader>
+                <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                  <div><p className="text-xs text-muted-foreground">Category</p><p className="capitalize break-words">{viewingExpense.category}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Amount</p><p className="font-semibold text-destructive break-words">{formatCurrency(viewingExpense.amount || 0)}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Date</p><p className="break-words">{viewingExpense.date ? new Date(viewingExpense.date).toLocaleDateString() : 'N/A'}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Payment Method</p><p className="capitalize break-words">{viewingExpense.paymentMethod || 'N/A'}</p></div>
+                  {(viewingExpense.month || viewingExpense.year) && (
+                    <div><p className="text-xs text-muted-foreground">Period</p><p className="break-words">{[viewingExpense.month, viewingExpense.year].filter(Boolean).join(' ')}</p></div>
+                  )}
+                  <div><p className="text-xs text-muted-foreground">Approved By</p><p className="break-words">{viewingExpense.approvedBy || 'N/A'}</p></div>
+                  {viewingExpense.notes && (
+                    <div className="sm:col-span-2"><p className="text-xs text-muted-foreground">Notes</p><p className="break-words whitespace-pre-wrap">{viewingExpense.notes}</p></div>
+                  )}
+                </div>
+                <DialogFooter className="flex-row flex-wrap gap-2">
+                  <Button size="sm" variant="outline" disabled={sharingId === viewingExpense._id} onClick={() => handleShareVoucher(viewingExpense)}>
+                    <Share2 className="w-4 h-4 mr-1" /> Share
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={downloadingId === viewingExpense._id} onClick={() => handlePrintVoucher(viewingExpense)}>
+                    <Printer className="w-4 h-4 mr-1" /> Print
+                  </Button>
+                  <Button size="sm" onClick={() => { const e = viewingExpense; setViewingExpense(null); handleEdit(e); }}>
+                    <Pencil className="w-4 h-4 mr-1" /> Edit
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
       <ConfirmationComponent />
 
       {/* Edit Expense Dialog */}

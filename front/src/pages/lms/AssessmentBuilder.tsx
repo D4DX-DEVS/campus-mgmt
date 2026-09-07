@@ -509,9 +509,9 @@ const AssessmentBuilder = () => {
         {/* Question Builder */}
         {showQuestionBuilder && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold">Questions ({questions.length})</h2>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button onClick={openPoolImport} variant="outline" size="sm">
                   <Database className="w-4 h-4 mr-2" />
                   Import from Pool
@@ -676,7 +676,7 @@ const AssessmentBuilder = () => {
 
         {/* Import from Pool Dialog */}
         <Dialog open={poolDialogOpen} onOpenChange={setPoolDialogOpen}>
-          <DialogContent className="max-w-md">
+          <DialogContent className="w-[95vw] max-w-md max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Import Questions from Pool</DialogTitle>
             </DialogHeader>

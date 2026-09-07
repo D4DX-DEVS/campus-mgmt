@@ -177,18 +177,18 @@ const StudentLms = () => {
                     else if (a.contentId) openContent(a.contentId);
                   }}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     {a.contentType === 'assessment' ? (
-                      <FileText className="w-4 h-4 text-purple-500" />
+                      <FileText className="w-4 h-4 text-purple-500 flex-shrink-0" />
                     ) : (
-                      <BookOpen className="w-4 h-4 text-blue-500" />
+                      <BookOpen className="w-4 h-4 text-blue-500 flex-shrink-0" />
                     )}
-                    <div>
-                      <p className="text-sm font-medium">{a.title}</p>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{a.title}</p>
                       <p className="text-xs text-muted-foreground capitalize">{a.contentType}</p>
                     </div>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right flex-shrink-0 ml-2">
                     <Badge variant="outline" className="text-xs">
                       <Clock className="w-3 h-3 mr-1" />
                       {new Date(a.dueDate!).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}

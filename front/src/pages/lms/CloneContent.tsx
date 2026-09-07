@@ -282,9 +282,9 @@ const CloneContent = () => {
                       <Label className="text-sm text-muted-foreground">Preview — {sourceChapters.length} chapters</Label>
                       <div className="space-y-1 mt-1 max-h-40 overflow-y-auto">
                         {sourceChapters.map(ch => (
-                          <div key={ch._id} className="flex items-center gap-2 text-sm p-1.5 bg-muted rounded">
-                            <BookOpen className="w-3.5 h-3.5 text-muted-foreground" />
-                            <span>Ch {ch.chapterNumber}: {ch.name}</span>
+                          <div key={ch._id} className="flex items-center gap-2 text-sm p-1.5 bg-muted rounded min-w-0">
+                            <BookOpen className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
+                            <span className="truncate min-w-0 flex-1">Ch {ch.chapterNumber}: {ch.name}</span>
                           </div>
                         ))}
                       </div>
@@ -390,9 +390,9 @@ const CloneContent = () => {
                     <p className="text-sm text-muted-foreground py-4 text-center">No subject mappings yet. Click "Add Mapping" to map source subjects to target subjects.</p>
                   )}
                   {subjectMappings.map((mapping, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
+                    <div key={idx} className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
                       <Select value={mapping.sourceSubjectId} onValueChange={v => updateMapping(idx, 'sourceSubjectId', v)}>
-                        <SelectTrigger className="flex-1"><SelectValue placeholder="Source subject" /></SelectTrigger>
+                        <SelectTrigger className="flex-1 min-w-[140px]"><SelectValue placeholder="Source subject" /></SelectTrigger>
                         <SelectContent>
                           {rollSourceSubjects.map(s => (
                             <SelectItem key={s._id} value={s._id}>{s.name}</SelectItem>
@@ -401,7 +401,7 @@ const CloneContent = () => {
                       </Select>
                       <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0" />
                       <Select value={mapping.targetSubjectId} onValueChange={v => updateMapping(idx, 'targetSubjectId', v)}>
-                        <SelectTrigger className="flex-1"><SelectValue placeholder="Target subject" /></SelectTrigger>
+                        <SelectTrigger className="flex-1 min-w-[140px]"><SelectValue placeholder="Target subject" /></SelectTrigger>
                         <SelectContent>
                           {rollTargetSubjects.map(s => (
                             <SelectItem key={s._id} value={s._id}>{s.name}</SelectItem>
@@ -546,12 +546,12 @@ const CloneContent = () => {
                   <CardContent>
                     <div className="grid gap-2 md:grid-cols-3">
                       {branches.map(b => (
-                        <div key={b._id} className="flex items-center justify-between p-3 rounded-lg border">
-                          <div>
-                            <p className="text-sm font-medium">{b.name}</p>
-                            <p className="text-xs text-muted-foreground">{b.code}</p>
+                        <div key={b._id} className="flex items-center justify-between gap-2 p-3 rounded-lg border">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium truncate">{b.name}</p>
+                            <p className="text-xs text-muted-foreground truncate">{b.code}</p>
                           </div>
-                          <Badge variant={b.chapterCount > 0 ? 'default' : 'outline'}>
+                          <Badge variant={b.chapterCount > 0 ? 'default' : 'outline'} className="flex-shrink-0">
                             {b.chapterCount} chapters
                           </Badge>
                         </div>

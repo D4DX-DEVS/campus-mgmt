@@ -449,10 +449,10 @@ const RoleManagement = () => {
           subtitle="Default system roles plus custom roles for your organization — control exactly what each role can see and do"
           icon={Shield}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             {isPlatformAdmin && (
               <Select value={selectedOrgId} onValueChange={setSelectedOrgId}>
-                <SelectTrigger className="w-56 rounded-lg">
+                <SelectTrigger className="w-full rounded-lg sm:w-56">
                   <SelectValue placeholder="Select organization" />
                 </SelectTrigger>
                 <SelectContent>

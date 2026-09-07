@@ -281,7 +281,7 @@ const Assessments = () => {
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <div className="flex items-center gap-1.5 flex-wrap flex-shrink-0">
                         {a.status === 'draft' && (
                           <Button size="sm" variant="outline" onClick={() => handlePublish(a)} className="text-xs h-7">
                             <Globe className="w-3 h-3 mr-1" />

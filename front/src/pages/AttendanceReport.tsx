@@ -158,9 +158,9 @@ const AttendanceReport = () => {
               </div>
               <div>
                 <Label>Class/Division</Label>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Select value={selectedClassId} onValueChange={(v) => { setSelectedClassId(v); setSubmitted(false); }}>
-                    <SelectTrigger><SelectValue placeholder="Class" /></SelectTrigger>
+                    <SelectTrigger className="w-full sm:w-[140px]"><SelectValue placeholder="Class" /></SelectTrigger>
                     <SelectContent>
                       {classes.map((c) => (
                         <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>
@@ -168,7 +168,7 @@ const AttendanceReport = () => {
                     </SelectContent>
                   </Select>
                   <Select value={selectedSection || '__all__'} onValueChange={(v) => { setSelectedSection(v); setSubmitted(false); }}>
-                    <SelectTrigger className="w-28"><SelectValue placeholder="Div" /></SelectTrigger>
+                    <SelectTrigger className="w-full sm:w-28"><SelectValue placeholder="Div" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__all__">All</SelectItem>
                       {divisions.map((d) => (
@@ -212,10 +212,10 @@ const AttendanceReport = () => {
         {submitted && report && !isLoading && (
           <div ref={printRef}>
             {/* Header */}
-            <div className="meta-row flex justify-between mb-4">
-              <div><strong>SCHOOL:</strong> {selectedBranch?.name || 'School'}</div>
-              <div><strong>CLASS:</strong> {selectedClassName}{sectionDisplay}</div>
-              <div><strong>MONTH, YEAR:</strong> {MONTHS[Number(selectedMonth) - 1]}, {selectedYear}</div>
+            <div className="meta-row flex flex-wrap gap-x-4 gap-y-1 justify-between mb-4">
+              <div className="break-words"><strong>SCHOOL:</strong> {selectedBranch?.name || 'School'}</div>
+              <div className="break-words"><strong>CLASS:</strong> {selectedClassName}{sectionDisplay}</div>
+              <div className="break-words"><strong>MONTH, YEAR:</strong> {MONTHS[Number(selectedMonth) - 1]}, {selectedYear}</div>
             </div>
 
             {/* Scrollable table */}

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { DataTable } from '@/components/ui/data-table';
 import { Checkbox } from '@/components/ui/checkbox';
 import { BulkActionBar } from '@/components/ui/bulk-action-bar';
@@ -48,6 +48,7 @@ const ExamManagement = () => {
   const [filterValues, setFilterValues] = useState<any>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [viewingExam, setViewingExam] = useState<Exam | null>(null);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -229,42 +230,70 @@ const ExamManagement = () => {
                 message: "No exams found"
               }}
             >
-              <div className="overflow-x-auto">
-            <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
+              <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
+
+              {/* Mobile card list */}
+              <div className="md:hidden space-y-3">
+                {paginatedExams.map((exam) => (
+                  <div key={exam._id} className="min-w-0 rounded-lg border bg-background p-3 space-y-2.5">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <div className="pt-0.5 shrink-0">
+                        <Checkbox checked={selection.isSelected(exam)} onCheckedChange={() => selection.toggle(exam)} aria-label={`Select ${exam.name}`} />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="font-semibold break-words">{exam.name}</p>
+                        <p className="text-xs text-muted-foreground break-words">{examTypeLabels[exam.examType] || exam.examType} · {exam.academicYear}</p>
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <Badge className={statusColors[exam.status]}>{exam.status}</Badge>
+                          <span className="text-sm text-muted-foreground">{exam.startDate ? new Date(exam.startDate).toLocaleDateString() : '-'}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant="outline" className="h-10" onClick={() => setViewingExam(exam)}>View Details</Button>
+                      <Button size="sm" variant="outline" className="h-10 w-10 p-0 shrink-0" onClick={() => openEdit(exam)} aria-label={`Edit ${exam.name}`}>
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                      <Button size="sm" variant="outline" className="h-10 w-10 p-0 shrink-0" onClick={() => handleDelete(exam)} aria-label={`Delete ${exam.name}`}>
+                        <Trash2 className="w-4 h-4 text-destructive" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop table — essential columns; Academic Year and End Date live in View Details */}
+              <div className="hidden md:block min-w-0 overflow-x-auto">
                 <table className="w-full border-collapse">
                   <thead>
                     <tr className="border-b bg-muted/50">
                       <th className="w-10 p-3"><Checkbox checked={selection.allSelected(paginatedExams)} onCheckedChange={() => selection.toggleAll(paginatedExams)} aria-label="Select all" /></th>
-                  <th className="text-left p-3 font-semibold">#</th>
                       <th className="text-left p-3 font-semibold">Name</th>
                       <th className="text-left p-3 font-semibold">Type</th>
-                      <th className="text-left p-3 font-semibold">Academic Year</th>
                       <th className="text-left p-3 font-semibold">Start Date</th>
-                      <th className="text-left p-3 font-semibold">End Date</th>
                       <th className="text-left p-3 font-semibold">Status</th>
                       <th className="text-right p-3 font-semibold">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {paginatedExams.map((exam, i) => (
-                      <tr key={exam._id} className="border-b hover:bg-muted/30">
-                    <td className="w-10 p-3" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(exam)} onCheckedChange={() => selection.toggle(exam)} aria-label="Select row" /></td>
-                        <td className="p-3">{(currentPage - 1) * itemsPerPage + i + 1}</td>
-                        <td className="p-3 font-medium">{exam.name}</td>
+                    {paginatedExams.map((exam) => (
+                      <tr key={exam._id} className="border-b hover:bg-muted/30 cursor-pointer" onClick={() => setViewingExam(exam)}>
+                        <td className="w-10 p-3" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(exam)} onCheckedChange={() => selection.toggle(exam)} aria-label="Select row" /></td>
+                        <td className="p-3 font-medium max-w-[240px] break-words">{exam.name}</td>
                         <td className="p-3">{examTypeLabels[exam.examType] || exam.examType}</td>
-                        <td className="p-3">{exam.academicYear}</td>
                         <td className="p-3">{exam.startDate ? new Date(exam.startDate).toLocaleDateString() : '-'}</td>
-                        <td className="p-3">{exam.endDate ? new Date(exam.endDate).toLocaleDateString() : '-'}</td>
                         <td className="p-3">
                           <Badge className={statusColors[exam.status]}>{exam.status}</Badge>
                         </td>
-                        <td className="p-3 text-right space-x-2">
-                          <Button variant="ghost" size="icon" onClick={() => openEdit(exam)}>
-                            <Pencil className="w-4 h-4" />
-                          </Button>
-                          <Button variant="ghost" size="icon" onClick={() => handleDelete(exam)}>
-                            <Trash2 className="w-4 h-4 text-destructive" />
-                          </Button>
+                        <td className="p-3 text-right" onClick={e => e.stopPropagation()}>
+                          <div className="flex gap-1 justify-end">
+                            <Button variant="ghost" size="icon" onClick={() => openEdit(exam)}>
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                            <Button variant="ghost" size="icon" onClick={() => handleDelete(exam)}>
+                              <Trash2 className="w-4 h-4 text-destructive" />
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -332,6 +361,33 @@ const ExamManagement = () => {
               <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
               <Button onClick={handleSave}>{editingExam ? 'Update' : 'Create'}</Button>
             </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Exam Detail View */}
+        <Dialog open={!!viewingExam} onOpenChange={(open) => { if (!open) setViewingExam(null); }}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Exam Details</DialogTitle>
+              <DialogDescription>{viewingExam?.name}</DialogDescription>
+            </DialogHeader>
+            {viewingExam && (
+              <div className="space-y-4 text-sm">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="min-w-0"><span className="text-muted-foreground text-xs">Exam Name</span><p className="font-medium break-words">{viewingExam.name}</p></div>
+                  <div className="min-w-0"><span className="text-muted-foreground text-xs">Academic Year</span><p className="font-medium break-words">{viewingExam.academicYear}</p></div>
+                  <div className="min-w-0"><span className="text-muted-foreground text-xs">Exam Type</span><p className="font-medium break-words">{examTypeLabels[viewingExam.examType] || viewingExam.examType}</p></div>
+                  <div className="min-w-0"><span className="text-muted-foreground text-xs">Status</span><p className="font-medium capitalize">{viewingExam.status}</p></div>
+                  <div className="min-w-0"><span className="text-muted-foreground text-xs">Start Date</span><p className="font-medium">{viewingExam.startDate ? new Date(viewingExam.startDate).toLocaleDateString() : '-'}</p></div>
+                  <div className="min-w-0"><span className="text-muted-foreground text-xs">End Date</span><p className="font-medium">{viewingExam.endDate ? new Date(viewingExam.endDate).toLocaleDateString() : '-'}</p></div>
+                </div>
+                <div className="flex flex-wrap justify-end gap-2 pt-2">
+                  <Button variant="outline" onClick={() => setViewingExam(null)}>Close</Button>
+                  <Button variant="destructive" onClick={() => { const exam = viewingExam; setViewingExam(null); handleDelete(exam); }}>Delete</Button>
+                  <Button onClick={() => { const exam = viewingExam; setViewingExam(null); openEdit(exam); }}>Edit Exam</Button>
+                </div>
+              </div>
+            )}
           </DialogContent>
         </Dialog>
       </div>

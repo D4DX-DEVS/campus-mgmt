@@ -348,7 +348,7 @@ const AttemptQuiz = () => {
                         }`}>
                           {opt.optionId.toUpperCase()}
                         </div>
-                        <span className="text-sm">{opt.text}</span>
+                        <span className="text-sm break-words min-w-0">{opt.text}</span>
                       </button>
                     );
                   })}

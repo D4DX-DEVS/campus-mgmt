@@ -12,7 +12,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 import { useRowSelection } from '@/hooks/useRowSelection';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Loader2, Plus, Trash2, Pencil, CalendarDays, List } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Loader2, Plus, Trash2, Pencil, CalendarDays, List, MoreHorizontal, Eye, MapPin } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { AcademicCalendarMonthView } from '@/components/calendar/AcademicCalendarMonthView';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -46,6 +47,7 @@ export default function AcademicCalendar() {
   const [form, setForm] = useState<Partial<CalendarEvent>>(emptyForm);
   const [typeFilter, setTypeFilter] = useState('');
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
+  const [viewingEvent, setViewingEvent] = useState<CalendarEvent | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['calendar', typeFilter, selectedBranchId],
@@ -125,7 +127,7 @@ export default function AcademicCalendar() {
             onDateClick={(dateStr) => openCreate(dateStr)}
           />
         ) : (
-          <Card>
+          <Card className="min-w-0">
             <CardContent className="p-0">
               {rows.length === 0 ? (
                 <div className="text-center py-16 text-muted-foreground text-sm">
@@ -134,39 +136,160 @@ export default function AcademicCalendar() {
                   <p className="text-xs mt-1">Click <strong>New Event</strong> to add the first one.</p>
                 </div>
               ) : (
-                <><BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-10"><Checkbox checked={selection.allSelected(rows)} onCheckedChange={() => selection.toggleAll(rows)} aria-label="Select all" /></TableHead><TableHead>Title</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Start</TableHead>
-                      <TableHead>End</TableHead>
-                      <TableHead>Audience</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
+                <>
+                  <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
+
+                  {/* Mobile: stacked cards showing only essential info */}
+                  <div className="md:hidden space-y-3 p-3">
+                    {rows.length > 0 && (
+                      <div className="flex items-center gap-2 px-0.5">
+                        <Checkbox checked={selection.allSelected(rows)} onCheckedChange={() => selection.toggleAll(rows)} aria-label="Select all" />
+                        <span className="text-sm text-muted-foreground">Select all</span>
+                      </div>
+                    )}
                     {rows.map((ev) => (
-                      <TableRow key={ev._id}><TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(ev)} onCheckedChange={() => selection.toggle(ev)} aria-label="Select row" /></TableCell>
-                        <TableCell className="font-medium">{ev.title}{ev.location ? <span className="text-xs text-muted-foreground"> · {ev.location}</span> : null}</TableCell>
-                        <TableCell><Badge className={typeColors[ev.type]}>{ev.type}</Badge></TableCell>
-                        <TableCell className="text-sm">{ev.startDate ? new Date(ev.startDate).toLocaleDateString() : '—'}</TableCell>
-                        <TableCell className="text-sm">{ev.endDate ? new Date(ev.endDate).toLocaleDateString() : '—'}</TableCell>
-                        <TableCell className="text-xs">{ev.audience}</TableCell>
-                        <TableCell className="text-right space-x-1">
-                          <Button size="icon" variant="ghost" onClick={() => openEdit(ev)}><Pencil className="h-4 w-4" /></Button>
-                          <Button size="icon" variant="ghost" onClick={() => del.mutate(ev._id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
-                        </TableCell>
-                      </TableRow>
+                      <div key={ev._id} className="min-w-0 rounded-lg border bg-background p-3 space-y-2.5">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="pt-0.5 shrink-0">
+                            <Checkbox checked={selection.isSelected(ev)} onCheckedChange={() => selection.toggle(ev)} aria-label={`Select ${ev.title}`} />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="font-semibold text-[15px] leading-snug break-words">{ev.title}</p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge className={typeColors[ev.type]}>{ev.type}</Badge>
+                              <span className="text-sm text-muted-foreground">
+                                {ev.startDate ? new Date(ev.startDate).toLocaleDateString() : '—'}
+                              </span>
+                            </div>
+                            {ev.location && (
+                              <p className="text-sm text-muted-foreground break-words flex items-center gap-1">
+                                <MapPin className="h-3.5 w-3.5 shrink-0" /> {ev.location}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <Button size="sm" variant="outline" className="h-10 w-full" onClick={() => setViewingEvent(ev)}>
+                          View Details
+                        </Button>
+                      </div>
                     ))}
-                  </TableBody>
-                </Table></>
+                  </div>
+
+                  {/* Desktop: compact table with essential columns only */}
+                  <div className="hidden md:block min-w-0 overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-10"><Checkbox checked={selection.allSelected(rows)} onCheckedChange={() => selection.toggleAll(rows)} aria-label="Select all" /></TableHead>
+                          <TableHead>Title</TableHead>
+                          <TableHead>Type</TableHead>
+                          <TableHead>Start</TableHead>
+                          <TableHead className="hidden lg:table-cell">End</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {rows.map((ev) => (
+                          <TableRow key={ev._id} className="cursor-pointer" onClick={() => setViewingEvent(ev)}>
+                            <TableCell className="w-10" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(ev)} onCheckedChange={() => selection.toggle(ev)} aria-label="Select row" /></TableCell>
+                            <TableCell className="font-medium max-w-[280px]">
+                              <span className="block truncate">{ev.title}</span>
+                              {ev.location && <span className="block truncate text-xs text-muted-foreground">{ev.location}</span>}
+                            </TableCell>
+                            <TableCell><Badge className={typeColors[ev.type]}>{ev.type}</Badge></TableCell>
+                            <TableCell className="text-sm whitespace-nowrap">{ev.startDate ? new Date(ev.startDate).toLocaleDateString() : '—'}</TableCell>
+                            <TableCell className="hidden lg:table-cell text-sm whitespace-nowrap">{ev.endDate ? new Date(ev.endDate).toLocaleDateString() : '—'}</TableCell>
+                            <TableCell className="text-right" onClick={e => e.stopPropagation()}>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button size="icon" variant="ghost" aria-label={`Actions for ${ev.title}`}><MoreHorizontal className="h-4 w-4" /></Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem onClick={() => setViewingEvent(ev)}><Eye className="h-4 w-4 mr-2" /> View Details</DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => openEdit(ev)}><Pencil className="h-4 w-4 mr-2" /> Edit</DropdownMenuItem>
+                                  <DropdownMenuItem className="text-destructive" onClick={() => del.mutate(ev._id)}><Trash2 className="h-4 w-4 mr-2" /> Delete</DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </>
               )}
             </CardContent>
           </Card>
         )}
       </div>
+
+      {/* Details dialog — full record, edit/delete actions */}
+      <Dialog open={!!viewingEvent} onOpenChange={(v) => !v && setViewingEvent(null)}>
+        <DialogContent className="max-w-lg">
+          {viewingEvent && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2 break-words">
+                  <CalendarDays className="h-5 w-5 shrink-0" /> {viewingEvent.title}
+                </DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge className={typeColors[viewingEvent.type]}>{viewingEvent.type}</Badge>
+                  {viewingEvent.isHoliday && <Badge variant="outline">Holiday</Badge>}
+                </div>
+                {viewingEvent.description && (
+                  <div>
+                    <p className="text-muted-foreground text-xs uppercase tracking-wide mb-0.5">Description</p>
+                    <p className="break-words whitespace-pre-wrap">{viewingEvent.description}</p>
+                  </div>
+                )}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <p className="text-muted-foreground text-xs uppercase tracking-wide mb-0.5">Start date</p>
+                    <p>{viewingEvent.startDate ? new Date(viewingEvent.startDate).toLocaleDateString() : '—'}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground text-xs uppercase tracking-wide mb-0.5">End date</p>
+                    <p>{viewingEvent.endDate ? new Date(viewingEvent.endDate).toLocaleDateString() : '—'}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground text-xs uppercase tracking-wide mb-0.5">Location</p>
+                    <p className="break-words">{viewingEvent.location || '—'}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground text-xs uppercase tracking-wide mb-0.5">Audience</p>
+                    <p className="capitalize">{viewingEvent.audience}</p>
+                  </div>
+                </div>
+                {(viewingEvent.createdBy || viewingEvent.createdAt) && (
+                  <div className="border-t pt-2.5 text-xs text-muted-foreground space-y-0.5">
+                    {viewingEvent.createdBy && <p className="break-words">Created by {viewingEvent.createdBy}{viewingEvent.createdAt ? ` on ${new Date(viewingEvent.createdAt).toLocaleString()}` : ''}</p>}
+                    {viewingEvent.updatedAt && viewingEvent.updatedAt !== viewingEvent.createdAt && (
+                      <p>Last updated {new Date(viewingEvent.updatedAt).toLocaleString()}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+              <DialogFooter className="flex-row flex-wrap gap-2 sm:justify-between">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => { del.mutate(viewingEvent._id); setViewingEvent(null); }}
+                >
+                  <Trash2 className="h-4 w-4 mr-1" /> Delete
+                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setViewingEvent(null)}>Close</Button>
+                  <Button size="sm" onClick={() => { const ev = viewingEvent; setViewingEvent(null); openEdit(ev); }}>
+                    <Pencil className="h-4 w-4 mr-1" /> Edit
+                  </Button>
+                </div>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-lg">

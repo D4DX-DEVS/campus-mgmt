@@ -91,7 +91,7 @@ const AssessmentResults = () => {
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
           <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
@@ -99,7 +99,7 @@ const AssessmentResults = () => {
             title={`${assessment.title} — Results`}
             subtitle={`Total Marks: ${assessment.totalMarks} • Passing: ${assessment.passingMarks}`}
             icon={Award}
-            className="flex-1"
+            className="flex-1 min-w-[200px]"
           />
           {assessment.linkedExamId && stats.gradedCount > 0 && (
             <Button onClick={handlePushToMarkSheet} disabled={pushing}>
@@ -278,7 +278,7 @@ const AssessmentResults = () => {
 
       {/* Push-to-MarkSheet result */}
       <Dialog open={resultOpen} onOpenChange={setResultOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="w-[95vw] max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CheckCircle2 className="w-5 h-5 text-green-600" />

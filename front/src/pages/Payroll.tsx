@@ -3,12 +3,12 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/data-table';
-import { Plus, Receipt, Loader2, User, Briefcase, Building2, CreditCard, Download } from 'lucide-react';
+import { Plus, Receipt, Loader2, User, Briefcase, Building2, CreditCard, Download, Eye } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { Badge } from '@/components/ui/badge';
@@ -45,6 +45,7 @@ const PayrollContent = () => {
   const { data: statsResponse } = usePayrollStats();
   const createPayrollMutation = useCreatePayrollEntry();
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [viewingEntry, setViewingEntry] = useState<any>(null);
 
   const handleDownloadReceipt = async (entry: any) => {
     setDownloadingId(entry._id);
@@ -464,63 +465,75 @@ const PayrollContent = () => {
                       </div>
                     </div>
 
-                    {/* Employee Details */}
-                    <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
-                      {entry.staffId?.employeeId && (
-                        <div className="flex items-center gap-1">
-                          <User className="w-3.5 h-3.5" />
-                          <span>ID: <span className="font-medium text-foreground">{entry.staffId.employeeId}</span></span>
-                        </div>
-                      )}
-                      {entry.staffId?.designation && (
-                        <div className="flex items-center gap-1">
-                          <Briefcase className="w-3.5 h-3.5" />
-                          <span className="font-medium text-foreground">{entry.staffId.designation}</span>
-                        </div>
-                      )}
-                      {entry.staffId?.department && (
-                        <div className="flex items-center gap-1">
-                          <Building2 className="w-3.5 h-3.5" />
-                          <span className="font-medium text-foreground">{entry.staffId.department}</span>
-                        </div>
-                      )}
+                    {/* Essential summary: net salary + View Details */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t">
+                      <div>
+                        <span className="text-sm text-muted-foreground">Net Salary:</span>
+                        <span className="ml-2 text-lg font-bold text-primary">{formatCurrency(entry.netSalary || 0)}</span>
+                      </div>
+                      <Button size="sm" variant="outline" className="gap-1 h-8" onClick={() => setViewingEntry(entry)}>
+                        <Eye className="w-3.5 h-3.5" /> View Details
+                      </Button>
                     </div>
-
-                    {/* Amount Details */}
-                    <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm pt-2 border-t">
-                      <div>
-                        <span className="text-muted-foreground">Basic:</span>
-                        <span className="ml-2 font-medium">{formatCurrency(entry.basicSalary || 0)}</span>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground">Allowances:</span>
-                        <span className="ml-2 font-medium text-green-600">+{formatCurrency(entry.allowances || 0)}</span>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground">Deductions:</span>
-                        <span className="ml-2 font-medium text-destructive">-{formatCurrency(entry.deductions || 0)}</span>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground">Net Salary:</span>
-                        <span className="ml-2 font-bold text-primary">{formatCurrency(entry.netSalary || 0)}</span>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground">Paid:</span>
-                        <span className="ml-2 font-medium">{entry.paymentDate ? new Date(entry.paymentDate).toLocaleDateString() : 'N/A'}</span>
-                      </div>
-                    </div>
-
-                    {entry.deductions > 0 && entry.deductionDescription && (
-                      <div className="text-sm text-muted-foreground pt-1">
-                        <span className="font-medium text-foreground">Deduction reason:</span> {entry.deductionDescription}
-                      </div>
-                    )}
                   </div>
                 </CardContent>
               </Card>
             ))}
           </div>
         </DataTable>
+
+        {/* Details dialog — employee info, full salary breakdown, deduction reason */}
+        <Dialog open={!!viewingEntry} onOpenChange={(v) => !v && setViewingEntry(null)}>
+          <DialogContent className="max-w-md">
+            {viewingEntry && (
+              <>
+                <DialogHeader>
+                  <DialogTitle className="break-words">{viewingEntry.staffId?.name || viewingEntry.staffName}</DialogTitle>
+                  <DialogDescription>{viewingEntry.month} {viewingEntry.year}</DialogDescription>
+                </DialogHeader>
+                <div className="space-y-3 text-sm">
+                  <div className="flex flex-wrap gap-3 text-muted-foreground">
+                    {viewingEntry.staffId?.employeeId && (
+                      <div className="flex items-center gap-1 min-w-0"><User className="w-3.5 h-3.5 shrink-0" /><span className="break-words">ID: <span className="font-medium text-foreground">{viewingEntry.staffId.employeeId}</span></span></div>
+                    )}
+                    {viewingEntry.staffId?.designation && (
+                      <div className="flex items-center gap-1 min-w-0"><Briefcase className="w-3.5 h-3.5 shrink-0" /><span className="font-medium text-foreground break-words">{viewingEntry.staffId.designation}</span></div>
+                    )}
+                    {viewingEntry.staffId?.department && (
+                      <div className="flex items-center gap-1 min-w-0"><Building2 className="w-3.5 h-3.5 shrink-0" /><span className="font-medium text-foreground break-words">{viewingEntry.staffId.department}</span></div>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 pt-2 border-t">
+                    <div><p className="text-xs text-muted-foreground">Basic</p><p className="font-medium break-words">{formatCurrency(viewingEntry.basicSalary || 0)}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Allowances</p><p className="font-medium text-green-600 break-words">+{formatCurrency(viewingEntry.allowances || 0)}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Deductions</p><p className="font-medium text-destructive break-words">-{formatCurrency(viewingEntry.deductions || 0)}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Net Salary</p><p className="font-bold text-primary break-words">{formatCurrency(viewingEntry.netSalary || 0)}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Payment Method</p><p className="font-medium break-words">{viewingEntry.paymentMethod === 'bank' ? 'Bank Transfer' : 'Cash'}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Paid On</p><p className="font-medium break-words">{viewingEntry.paymentDate ? new Date(viewingEntry.paymentDate).toLocaleDateString() : 'N/A'}</p></div>
+                  </div>
+                  <div>
+                    <Badge variant={viewingEntry.status === 'paid' ? 'default' : 'secondary'}>{viewingEntry.status === 'paid' ? 'Paid' : 'Pending'}</Badge>
+                  </div>
+                  {viewingEntry.deductions > 0 && viewingEntry.deductionDescription && (
+                    <div className="pt-1"><p className="text-xs text-muted-foreground">Deduction reason</p><p className="break-words">{viewingEntry.deductionDescription}</p></div>
+                  )}
+                </div>
+                <DialogFooter>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1"
+                    disabled={downloadingId === viewingEntry._id}
+                    onClick={() => handleDownloadReceipt(viewingEntry)}
+                  >
+                    {downloadingId === viewingEntry._id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                    Salary Slip
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
     </div>
   );
 };

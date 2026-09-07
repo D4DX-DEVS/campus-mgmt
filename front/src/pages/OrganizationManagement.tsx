@@ -4,7 +4,7 @@ import { PageSkeleton } from '@/components/ui/page-skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -13,7 +13,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 import { useRowSelection } from '@/hooks/useRowSelection';
 import { useOrganizations, useCreateOrganization, useUpdateOrganization, useDeleteOrganization } from '@/hooks/useOrganizations';
-import { Plus, Search, Edit, Trash2, Building, Phone, Mail, Globe, Loader2, Settings2, Save, RefreshCw, Star, CheckCircle, AlertCircle, Clock, GitBranch, MapPin, Calendar, Palette, Copy, Link, CreditCard } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Plus, Search, Edit, Trash2, Building, Phone, Mail, Globe, Loader2, Settings2, Save, RefreshCw, Star, CheckCircle, AlertCircle, Clock, GitBranch, MapPin, Calendar, Palette, Copy, Link, CreditCard, MoreHorizontal } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { useToast } from '@/hooks/use-toast';
@@ -45,6 +46,7 @@ const OrganizationManagement = () => {
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingOrg, setEditingOrg] = useState<any>(null);
+  const [viewingOrg, setViewingOrg] = useState<any>(null);
   const { toast } = useToast();
   const { confirm, ConfirmationComponent } = useConfirmation();
   const { user } = useAuth();
@@ -965,109 +967,142 @@ const OrganizationManagement = () => {
                   <p className="text-muted-foreground">No organizations found</p>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <>
                   <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
-                  <table className="w-full border-collapse">
-                    <thead>
-                      <tr className="border-b bg-muted/50">
-                        <th className="w-10 p-4"><Checkbox checked={selection.allSelected(filteredOrgs)} onCheckedChange={() => selection.toggleAll(filteredOrgs)} aria-label="Select all" /></th>
-                        <th className="text-left p-4 font-semibold">Organization</th>
-                        <th className="text-left p-4 font-semibold">Code</th>
-                        <th className="text-left p-4 font-semibold">Login URL</th>
-                        <th className="text-left p-4 font-semibold">Contact</th>
-                        <th className="text-left p-4 font-semibold">Plan</th>
-                        <th className="text-left p-4 font-semibold">Currency</th>
-                        <th className="text-left p-4 font-semibold">Max Branches</th>
-                        <th className="text-left p-4 font-semibold">Status</th>
-                        <th className="text-right p-4 font-semibold">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredOrgs.map((org: any) => (
-                        <tr key={org.id || org._id} className="border-b hover:bg-muted/50 transition-colors">
-                          <td className="w-10 p-4" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(org)} onCheckedChange={() => selection.toggle(org)} aria-label="Select row" /></td>
-                          <td className="p-4 font-medium">{org.name}</td>
-                          <td className="p-4">
-                            <Badge variant="outline" className="font-mono">{org.code}</Badge>
-                          </td>
-                          <td className="p-4">
-                            <div className="flex items-center gap-1">
-                              <code className="text-xs bg-muted px-1.5 py-0.5 rounded text-muted-foreground">/org/{org.code.toLowerCase()}/login</code>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-6 w-6 p-0"
-                                title="Copy login URL"
-                                onClick={() => {
-                                  const url = `${window.location.origin}/org/${org.code.toLowerCase()}/login`;
-                                  navigator.clipboard.writeText(url);
-                                  toast({ title: 'Copied!', description: `Login URL for ${org.name} copied to clipboard` });
-                                }}
-                              >
-                                <Copy className="w-3 h-3" />
-                              </Button>
+
+                  {/* Mobile card list */}
+                  <div className="md:hidden space-y-3">
+                    {filteredOrgs.map((org: any) => (
+                      <div key={org.id || org._id} className="min-w-0 rounded-lg border bg-background p-3 space-y-2.5">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="pt-0.5 shrink-0" onClick={e => e.stopPropagation()}>
+                            <Checkbox checked={selection.isSelected(org)} onCheckedChange={() => selection.toggle(org)} aria-label={`Select ${org.name}`} />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="font-semibold text-[15px] leading-snug break-words">{org.name}</p>
+                              <Badge variant="outline" className="font-mono">{org.code}</Badge>
                             </div>
-                          </td>
-                          <td className="p-4 text-sm">
-                            <div className="space-y-1">
-                              <div className="flex items-center gap-1">
-                                <Phone className="w-3 h-3 text-muted-foreground" />
-                                <span>{org.phone}</span>
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <Mail className="w-3 h-3 text-muted-foreground" />
-                                <span>{org.email}</span>
-                              </div>
-                              {org.website && (
-                                <div className="flex items-center gap-1">
-                                  <Globe className="w-3 h-3 text-muted-foreground" />
-                                  <span>{org.website}</span>
-                                </div>
-                              )}
+                            <p className="text-sm text-muted-foreground break-words">{org.email}</p>
+                            <div className="pt-0.5 flex items-center gap-2 flex-wrap">
+                              <Badge variant="secondary">{org.subscriptionPlan || 'N/A'}</Badge>
+                              <Badge variant={org.status === 'active' ? 'default' : 'secondary'}>{org.status}</Badge>
                             </div>
-                          </td>
-                          <td className="p-4">
-                            <Badge variant="secondary">{org.subscriptionPlan || 'N/A'}</Badge>
-                          </td>
-                          <td className="p-4">
-                            <span className="text-sm">{org.currency || 'BHD'} ({org.currencySymbol || 'BD'})</span>
-                          </td>
-                          <td className="p-4 text-center">{org.maxBranches || '-'}</td>
-                          <td className="p-4">
-                            <Badge variant={org.status === 'active' ? 'default' : 'secondary'}>
-                              {org.status}
-                            </Badge>
-                          </td>
-                          <td className="p-4">
-                            <div className="flex gap-1 justify-end">
-                              <Button size="sm" variant="outline" title="Branding" onClick={() => openBrandingDialog(org)}>
-                                <Palette className="w-4 h-4" />
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" variant="outline" className="h-10 min-w-0" onClick={() => setViewingOrg(org)}>
+                            View Details
+                          </Button>
+                          <Button size="sm" variant="outline" className="h-10 w-10 p-0 shrink-0" onClick={() => handleEdit(org)} aria-label={`Edit ${org.name}`}>
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button size="sm" variant="outline" className="h-10 w-10 p-0 shrink-0" aria-label={`More actions for ${org.name}`}>
+                                <MoreHorizontal className="w-4 h-4" />
                               </Button>
-                              <Button size="sm" variant="outline" title="Branches" onClick={() => openBranchDialog(org)}>
-                                <GitBranch className="w-4 h-4" />
-                              </Button>
-                              <Button size="sm" variant="outline" title="Domains" onClick={() => openDomainDialog(org)}>
-                                <Globe className="w-4 h-4" />
-                              </Button>
-                              <Button size="sm" variant="outline" title="Feature Settings" onClick={() => openFeatureDialog(org)}>
-                                <Settings2 className="w-4 h-4" />
-                              </Button>
-                              <Button size="sm" variant="outline" title="Payment Gateway" onClick={() => openPaymentDialog(org)}>
-                                <CreditCard className="w-4 h-4" />
-                              </Button>
-                              <Button size="sm" variant="outline" title="Edit" onClick={() => handleEdit(org)}>
-                                <Edit className="w-4 h-4" />
-                              </Button>
-                              <Button size="sm" variant="outline" title="Delete" onClick={() => handleDelete(org.id || org._id, org.name)}>
-                                <Trash2 className="w-4 h-4" />
-                              </Button>
-                            </div>
-                          </td>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => openBrandingDialog(org)}>
+                                <Palette className="w-4 h-4 mr-2" /> Branding
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => openBranchDialog(org)}>
+                                <GitBranch className="w-4 h-4 mr-2" /> Branches
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => openDomainDialog(org)}>
+                                <Globe className="w-4 h-4 mr-2" /> Domains
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => openFeatureDialog(org)}>
+                                <Settings2 className="w-4 h-4 mr-2" /> Feature Settings
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => openPaymentDialog(org)}>
+                                <CreditCard className="w-4 h-4 mr-2" /> Payment Gateway
+                              </DropdownMenuItem>
+                              <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(org.id || org._id, org.name)}>
+                                <Trash2 className="w-4 h-4 mr-2" /> Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop table */}
+                  <div className="hidden md:block min-w-0 overflow-x-auto">
+                    <table className="w-full border-collapse">
+                      <thead>
+                        <tr className="border-b bg-muted/50">
+                          <th className="w-10 p-4"><Checkbox checked={selection.allSelected(filteredOrgs)} onCheckedChange={() => selection.toggleAll(filteredOrgs)} aria-label="Select all" /></th>
+                          <th className="text-left p-4 font-semibold">Organization</th>
+                          <th className="text-left p-4 font-semibold">Plan</th>
+                          <th className="text-left p-4 font-semibold">Status</th>
+                          <th className="text-right p-4 font-semibold">Actions</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {filteredOrgs.map((org: any) => (
+                          <tr
+                            key={org.id || org._id}
+                            className="border-b hover:bg-muted/30 cursor-pointer"
+                            onClick={() => setViewingOrg(org)}
+                          >
+                            <td className="w-10 p-4" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(org)} onCheckedChange={() => selection.toggle(org)} aria-label="Select row" /></td>
+                            <td className="p-4">
+                              <div className="min-w-0 max-w-[240px]">
+                                <div className="font-medium truncate">{org.name}</div>
+                                <Badge variant="outline" className="font-mono mt-0.5">{org.code}</Badge>
+                              </div>
+                            </td>
+                            <td className="p-4">
+                              <Badge variant="secondary">{org.subscriptionPlan || 'N/A'}</Badge>
+                            </td>
+                            <td className="p-4">
+                              <Badge variant={org.status === 'active' ? 'default' : 'secondary'}>
+                                {org.status}
+                              </Badge>
+                            </td>
+                            <td className="p-4" onClick={e => e.stopPropagation()}>
+                              <div className="flex gap-1 justify-end">
+                                <Button size="sm" variant="outline" title="Edit" onClick={() => handleEdit(org)}>
+                                  <Edit className="w-4 h-4" />
+                                </Button>
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button size="sm" variant="outline" aria-label={`More actions for ${org.name}`}>
+                                      <MoreHorizontal className="w-4 h-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    <DropdownMenuItem onClick={() => openBrandingDialog(org)}>
+                                      <Palette className="w-4 h-4 mr-2" /> Branding
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => openBranchDialog(org)}>
+                                      <GitBranch className="w-4 h-4 mr-2" /> Branches
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => openDomainDialog(org)}>
+                                      <Globe className="w-4 h-4 mr-2" /> Domains
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => openFeatureDialog(org)}>
+                                      <Settings2 className="w-4 h-4 mr-2" /> Feature Settings
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => openPaymentDialog(org)}>
+                                      <CreditCard className="w-4 h-4 mr-2" /> Payment Gateway
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(org.id || org._id, org.name)}>
+                                      <Trash2 className="w-4 h-4 mr-2" /> Delete
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </CardContent>
@@ -1609,6 +1644,85 @@ const OrganizationManagement = () => {
                 </Button>
               </div>
             </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* View Details Dialog */}
+      <Dialog open={!!viewingOrg} onOpenChange={(open) => { if (!open) setViewingOrg(null); }}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{viewingOrg?.name}</DialogTitle>
+          </DialogHeader>
+          {viewingOrg && (
+            <div className="space-y-4 text-sm">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div><span className="text-muted-foreground text-xs">Code</span><p className="font-medium break-words">{viewingOrg.code}</p></div>
+                <div><span className="text-muted-foreground text-xs">Status</span><p className="font-medium capitalize">{viewingOrg.status}</p></div>
+                <div><span className="text-muted-foreground text-xs">Phone</span><p className="font-medium break-words">{viewingOrg.phone}</p></div>
+                <div><span className="text-muted-foreground text-xs">Email</span><p className="font-medium break-words">{viewingOrg.email}</p></div>
+                {viewingOrg.website && (
+                  <div><span className="text-muted-foreground text-xs">Website</span><p className="font-medium break-words">{viewingOrg.website}</p></div>
+                )}
+                <div><span className="text-muted-foreground text-xs">Plan</span><p className="font-medium">{viewingOrg.subscriptionPlan || 'N/A'}</p></div>
+                <div><span className="text-muted-foreground text-xs">Currency</span><p className="font-medium">{viewingOrg.currency || 'BHD'} ({viewingOrg.currencySymbol || 'BD'})</p></div>
+                <div><span className="text-muted-foreground text-xs">Max Branches</span><p className="font-medium">{viewingOrg.maxBranches || '-'}</p></div>
+                <div className="sm:col-span-2">
+                  <span className="text-muted-foreground text-xs">Login URL</span>
+                  <div className="flex items-center gap-1 mt-0.5">
+                    <code className="text-xs bg-muted px-1.5 py-0.5 rounded text-muted-foreground break-all">/org/{viewingOrg.code.toLowerCase()}/login</code>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 w-6 p-0 shrink-0"
+                      title="Copy login URL"
+                      onClick={() => {
+                        const url = `${window.location.origin}/org/${viewingOrg.code.toLowerCase()}/login`;
+                        navigator.clipboard.writeText(url);
+                        toast({ title: 'Copied!', description: `Login URL for ${viewingOrg.name} copied to clipboard` });
+                      }}
+                    >
+                      <Copy className="w-3 h-3" />
+                    </Button>
+                  </div>
+                </div>
+                {viewingOrg.address && (
+                  <div className="sm:col-span-2"><span className="text-muted-foreground text-xs">Address</span><p className="font-medium whitespace-pre-wrap break-words">{viewingOrg.address}</p></div>
+                )}
+              </div>
+              <DialogFooter className="flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline">
+                      <Settings2 className="w-4 h-4 mr-2" /> More Settings
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => openBrandingDialog(viewingOrg)}>
+                      <Palette className="w-4 h-4 mr-2" /> Branding
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => openBranchDialog(viewingOrg)}>
+                      <GitBranch className="w-4 h-4 mr-2" /> Branches
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => openDomainDialog(viewingOrg)}>
+                      <Globe className="w-4 h-4 mr-2" /> Domains
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => openFeatureDialog(viewingOrg)}>
+                      <Settings2 className="w-4 h-4 mr-2" /> Feature Settings
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => openPaymentDialog(viewingOrg)}>
+                      <CreditCard className="w-4 h-4 mr-2" /> Payment Gateway
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => { setViewingOrg(null); handleDelete(viewingOrg.id || viewingOrg._id, viewingOrg.name); }}>
+                  <Trash2 className="w-4 h-4 mr-2" /> Delete
+                </Button>
+                <Button onClick={() => { setViewingOrg(null); handleEdit(viewingOrg); }}>
+                  <Edit className="w-4 h-4 mr-2" /> Edit Organization
+                </Button>
+              </DialogFooter>
+            </div>
           )}
         </DialogContent>
       </Dialog>

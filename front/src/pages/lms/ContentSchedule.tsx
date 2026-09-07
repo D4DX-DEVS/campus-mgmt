@@ -281,14 +281,14 @@ const ContentSchedule = () => {
             <Input placeholder="Search..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
           </div>
           <Select value={filterClassId || '__all__'} onValueChange={v => setFilterClassId(v === '__all__' ? '' : v)}>
-            <SelectTrigger className="w-[160px]"><SelectValue placeholder="Class" /></SelectTrigger>
+            <SelectTrigger className="w-full sm:w-[160px]"><SelectValue placeholder="Class" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="__all__">All Classes</SelectItem>
               {classes.map(c => <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={filterContentType || '__all__'} onValueChange={v => setFilterContentType(v === '__all__' ? '' : v)}>
-            <SelectTrigger className="w-[140px]"><SelectValue placeholder="Type" /></SelectTrigger>
+            <SelectTrigger className="w-full sm:w-[140px]"><SelectValue placeholder="Type" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="__all__">All Types</SelectItem>
               <SelectItem value="lesson">Lesson</SelectItem>
@@ -296,7 +296,7 @@ const ContentSchedule = () => {
             </SelectContent>
           </Select>
           <Select value={filterStatus || '__all__'} onValueChange={v => setFilterStatus(v === '__all__' ? '' : v)}>
-            <SelectTrigger className="w-[140px]"><SelectValue placeholder="Status" /></SelectTrigger>
+            <SelectTrigger className="w-full sm:w-[140px]"><SelectValue placeholder="Status" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="__all__">All Status</SelectItem>
               <SelectItem value="scheduled">Scheduled</SelectItem>
@@ -426,14 +426,14 @@ const ContentSchedule = () => {
             {/* Target classes (multi-select) */}
             <div>
               <Label>Assign to Classes *</Label>
-              <div className="grid grid-cols-3 gap-2 mt-1 max-h-32 overflow-y-auto border rounded-md p-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1 max-h-32 overflow-y-auto border rounded-md p-2">
                 {classes.map(c => (
-                  <label key={c._id} className="flex items-center gap-2 text-sm cursor-pointer">
+                  <label key={c._id} className="flex items-center gap-2 text-sm cursor-pointer min-w-0">
                     <Checkbox
                       checked={form.classIds.includes(c._id)}
                       onCheckedChange={() => toggleClass(c._id)}
                     />
-                    {c.name}
+                    <span className="truncate">{c.name}</span>
                   </label>
                 ))}
               </div>

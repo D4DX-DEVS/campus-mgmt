@@ -313,10 +313,10 @@ const ChapterContent = () => {
                               <h3 className="font-medium truncate">{c.title}</h3>
                               <Badge variant="outline" className="text-[10px] flex-shrink-0">{cfg.label}</Badge>
                             </div>
-                            <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
-                              {c.fileName && <span>{c.fileName} ({formatFileSize(c.fileSize)})</span>}
-                              {c.duration && <span>{Math.floor(c.duration / 60)}:{(c.duration % 60).toString().padStart(2, '0')} min</span>}
-                              {c.tags?.length > 0 && <span>Tags: {c.tags.join(', ')}</span>}
+                            <div className="flex items-center gap-2 flex-wrap text-xs text-muted-foreground mt-0.5">
+                              {c.fileName && <span className="truncate max-w-[200px]">{c.fileName} ({formatFileSize(c.fileSize)})</span>}
+                              {c.duration && <span className="flex-shrink-0">{Math.floor(c.duration / 60)}:{(c.duration % 60).toString().padStart(2, '0')} min</span>}
+                              {c.tags?.length > 0 && <span className="truncate max-w-[200px]">Tags: {c.tags.join(', ')}</span>}
                             </div>
                           </div>
                         </div>
@@ -444,9 +444,9 @@ const ChapterContent = () => {
                   />
                   <Upload className="w-8 h-8 mx-auto text-muted-foreground/50 mb-2" />
                   {selectedFile ? (
-                    <p className="text-sm font-medium">{selectedFile.name} ({formatFileSize(selectedFile.size)})</p>
+                    <p className="text-sm font-medium break-words">{selectedFile.name} ({formatFileSize(selectedFile.size)})</p>
                   ) : editing?.fileName ? (
-                    <p className="text-sm text-muted-foreground">Current: {editing.fileName} — Click to replace</p>
+                    <p className="text-sm text-muted-foreground break-words">Current: {editing.fileName} — Click to replace</p>
                   ) : (
                     <p className="text-sm text-muted-foreground">Click to upload or drag and drop</p>
                   )}

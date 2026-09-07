@@ -4,7 +4,7 @@ import { PageSkeleton } from '@/components/ui/page-skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -16,7 +16,8 @@ import { useBranches, useCreateBranch, useUpdateBranch, useDeleteBranch } from '
 import { useOrganizations } from '@/hooks/useOrganizations';
 import { useUsers } from '@/hooks/useUsers';
 import { Branch, FeatureKey, FeatureRegistryItem } from '@/types';
-import { Plus, Search, Edit, Trash2, Building, MapPin, Phone, Mail, User as UserIcon, Calendar, Loader2, Settings2, Save, Lock } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Plus, Search, Edit, Trash2, Building, MapPin, Phone, Mail, User as UserIcon, Calendar, Loader2, Settings2, Save, Lock, MoreHorizontal } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { useToast } from '@/hooks/use-toast';
@@ -36,6 +37,7 @@ const BranchManagement = () => {
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingBranch, setEditingBranch] = useState<any>(null);
+  const [viewingBranch, setViewingBranch] = useState<any>(null);
   const { toast } = useToast();
   const { confirm, ConfirmationComponent } = useConfirmation();
   const { user } = useAuth();
@@ -679,70 +681,91 @@ const BranchManagement = () => {
                   <p className="text-muted-foreground">No branches found</p>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <>
                   <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
-                  <table className="w-full border-collapse">
-                    <thead>
-                      <tr className="border-b bg-muted/50">
-                        <th className="w-10 p-4"><Checkbox checked={selection.allSelected(filteredBranches)} onCheckedChange={() => selection.toggleAll(filteredBranches)} aria-label="Select all" /></th>
-                        <th className="text-left p-4 font-semibold">Branch Name</th>
-                        <th className="text-left p-4 font-semibold">Code</th>
-                        <th className="text-left p-4 font-semibold">Address</th>
-                        <th className="text-left p-4 font-semibold">Contact</th>
-                        <th className="text-left p-4 font-semibold">Principal</th>
-                        <th className="text-left p-4 font-semibold">Users</th>
-                        <th className="text-left p-4 font-semibold">Status</th>
-                        <th className="text-left p-4 font-semibold">Established</th>
-                        <th className="text-right p-4 font-semibold">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredBranches.map(branch => {
-                        const stats = getBranchStats(branch.id);
-                        return (
-                          <tr key={branch.id} className="border-b hover:bg-muted/50 transition-colors">
-                          <td className="w-10 p-4" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(branch)} onCheckedChange={() => selection.toggle(branch)} aria-label="Select row" /></td>
-                            <td className="p-4 font-medium">{branch.name}</td>
+
+                  {/* Mobile card list */}
+                  <div className="md:hidden space-y-3">
+                    {filteredBranches.map(branch => {
+                      const stats = getBranchStats(branch.id);
+                      return (
+                        <div key={branch.id} className="min-w-0 rounded-lg border bg-background p-3 space-y-2.5">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <div className="pt-0.5 shrink-0" onClick={e => e.stopPropagation()}>
+                              <Checkbox checked={selection.isSelected(branch)} onCheckedChange={() => selection.toggle(branch)} aria-label={`Select ${branch.name}`} />
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <p className="font-semibold text-[15px] leading-snug break-words">{branch.name}</p>
+                                <Badge variant="outline" className="font-mono">{branch.code}</Badge>
+                              </div>
+                              <p className="text-sm text-muted-foreground break-words">{branch.address}</p>
+                              <p className="text-sm text-muted-foreground">
+                                Users: {stats.totalUsers}
+                              </p>
+                              <div className="pt-0.5 flex items-center gap-2 flex-wrap">
+                                <Badge variant={branch.status === 'active' ? 'default' : 'secondary'}>{branch.status}</Badge>
+                                <span className="text-xs text-muted-foreground">Est. {new Date(branch.establishedDate).toLocaleDateString()}</span>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <Button size="sm" variant="outline" className="h-10 min-w-0" onClick={() => setViewingBranch(branch)}>
+                              View Details
+                            </Button>
+                            <Button size="sm" variant="outline" className="h-10 w-10 p-0 shrink-0" onClick={() => handleEdit(branch)} aria-label={`Edit ${branch.name}`}>
+                              <Edit className="w-4 h-4" />
+                            </Button>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button size="sm" variant="outline" className="h-10 w-10 p-0 shrink-0" aria-label={`More actions for ${branch.name}`}>
+                                  <MoreHorizontal className="w-4 h-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => openFeatureDialog(branch)}>
+                                  <Settings2 className="w-4 h-4 mr-2" /> Feature Settings
+                                </DropdownMenuItem>
+                                <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(branch.id, branch.name)}>
+                                  <Trash2 className="w-4 h-4 mr-2" /> Delete
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop table */}
+                  <div className="hidden md:block min-w-0 overflow-x-auto">
+                    <table className="w-full border-collapse">
+                      <thead>
+                        <tr className="border-b bg-muted/50">
+                          <th className="w-10 p-4"><Checkbox checked={selection.allSelected(filteredBranches)} onCheckedChange={() => selection.toggleAll(filteredBranches)} aria-label="Select all" /></th>
+                          <th className="text-left p-4 font-semibold">Branch</th>
+                          <th className="text-left p-4 font-semibold">Address</th>
+                          <th className="text-left p-4 font-semibold">Status</th>
+                          <th className="text-left p-4 font-semibold">Established</th>
+                          <th className="text-right p-4 font-semibold">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredBranches.map(branch => (
+                          <tr
+                            key={branch.id}
+                            className="border-b hover:bg-muted/30 cursor-pointer"
+                            onClick={() => setViewingBranch(branch)}
+                          >
+                            <td className="w-10 p-4" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(branch)} onCheckedChange={() => selection.toggle(branch)} aria-label="Select row" /></td>
                             <td className="p-4">
-                              <Badge variant="outline" className="font-mono">
-                                {branch.code}
-                              </Badge>
-                            </td>
-                            <td className="p-4 text-sm">
-                              <div className="flex items-start gap-1">
-                                <MapPin className="w-4 h-4 text-muted-foreground mt-0.5" />
-                                <span>{branch.address}</span>
+                              <div className="min-w-0 max-w-[220px]">
+                                <div className="font-medium truncate">{branch.name}</div>
+                                <Badge variant="outline" className="font-mono mt-0.5">{branch.code}</Badge>
                               </div>
                             </td>
                             <td className="p-4 text-sm">
-                              <div className="space-y-1">
-                                <div className="flex items-center gap-1">
-                                  <Phone className="w-3 h-3 text-muted-foreground" />
-                                  <span>{branch.phone}</span>
-                                </div>
-                                <div className="flex items-center gap-1">
-                                  <Mail className="w-3 h-3 text-muted-foreground" />
-                                  <span>{branch.email}</span>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="p-4 text-sm">
-                              {branch.principalName ? (
-                                <div className="flex items-center gap-1">
-                                  <UserIcon className="w-3 h-3 text-muted-foreground" />
-                                  <span>{branch.principalName}</span>
-                                </div>
-                              ) : (
-                                <span className="text-muted-foreground">N/A</span>
-                              )}
-                            </td>
-                            <td className="p-4 text-sm">
-                              <div className="space-y-0.5">
-                                <div>Total: {stats.totalUsers}</div>
-                                <div className="text-xs text-muted-foreground">
-                                  A:{stats.admins} T:{stats.teachers} S:{stats.staff}
-                                </div>
-                              </div>
+                              <span className="block max-w-[240px] truncate">{branch.address}</span>
                             </td>
                             <td className="p-4">
                               <Badge variant={branch.status === 'active' ? 'default' : 'secondary'}>
@@ -750,30 +773,36 @@ const BranchManagement = () => {
                               </Badge>
                             </td>
                             <td className="p-4 text-sm">
-                              <div className="flex items-center gap-1">
-                                <Calendar className="w-3 h-3 text-muted-foreground" />
-                                <span>{new Date(branch.establishedDate).toLocaleDateString()}</span>
-                              </div>
+                              <span>{new Date(branch.establishedDate).toLocaleDateString()}</span>
                             </td>
-                            <td className="p-4">
+                            <td className="p-4" onClick={e => e.stopPropagation()}>
                               <div className="flex gap-1 justify-end">
-                                <Button size="sm" variant="outline" title="Feature Settings" onClick={() => openFeatureDialog(branch)}>
-                                  <Settings2 className="w-4 h-4" />
-                                </Button>
-                                <Button size="sm" variant="outline" onClick={() => handleEdit(branch)}>
+                                <Button size="sm" variant="outline" onClick={() => handleEdit(branch)} aria-label={`Edit ${branch.name}`}>
                                   <Edit className="w-4 h-4" />
                                 </Button>
-                                <Button size="sm" variant="outline" onClick={() => handleDelete(branch.id, branch.name)}>
-                                  <Trash2 className="w-4 h-4" />
-                                </Button>
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button size="sm" variant="outline" aria-label={`More actions for ${branch.name}`}>
+                                      <MoreHorizontal className="w-4 h-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    <DropdownMenuItem onClick={() => openFeatureDialog(branch)}>
+                                      <Settings2 className="w-4 h-4 mr-2" /> Feature Settings
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(branch.id, branch.name)}>
+                                      <Trash2 className="w-4 h-4 mr-2" /> Delete
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
                               </div>
                             </td>
                           </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </CardContent>
@@ -853,6 +882,51 @@ const BranchManagement = () => {
               </div>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* View Details Dialog */}
+      <Dialog open={!!viewingBranch} onOpenChange={(open) => { if (!open) setViewingBranch(null); }}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{viewingBranch?.name}</DialogTitle>
+          </DialogHeader>
+          {viewingBranch && (() => {
+            const stats = getBranchStats(viewingBranch.id);
+            return (
+              <div className="space-y-4 text-sm">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div><span className="text-muted-foreground text-xs">Branch Code</span><p className="font-medium break-words">{viewingBranch.code}</p></div>
+                  <div><span className="text-muted-foreground text-xs">Status</span><p className="font-medium capitalize">{viewingBranch.status}</p></div>
+                  <div><span className="text-muted-foreground text-xs">Phone</span><p className="font-medium break-words">{viewingBranch.phone}</p></div>
+                  <div><span className="text-muted-foreground text-xs">Email</span><p className="font-medium break-words">{viewingBranch.email}</p></div>
+                  <div><span className="text-muted-foreground text-xs">Principal</span><p className="font-medium break-words">{viewingBranch.principalName || 'N/A'}</p></div>
+                  <div><span className="text-muted-foreground text-xs">Established</span><p className="font-medium">{new Date(viewingBranch.establishedDate).toLocaleDateString()}</p></div>
+                  <div className="sm:col-span-2"><span className="text-muted-foreground text-xs">Address</span><p className="font-medium whitespace-pre-wrap break-words">{viewingBranch.address}</p></div>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground mb-1">Users</p>
+                  <div className="rounded-lg border p-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span>Total: <strong>{stats.totalUsers}</strong></span>
+                    <span className="text-muted-foreground">Admins: {stats.admins}</span>
+                    <span className="text-muted-foreground">Teachers: {stats.teachers}</span>
+                    <span className="text-muted-foreground">Staff: {stats.staff}</span>
+                  </div>
+                </div>
+                <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <Button variant="outline" onClick={() => openFeatureDialog(viewingBranch)}>
+                    <Settings2 className="w-4 h-4 mr-2" /> Feature Settings
+                  </Button>
+                  <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => { setViewingBranch(null); handleDelete(viewingBranch.id, viewingBranch.name); }}>
+                    <Trash2 className="w-4 h-4 mr-2" /> Delete
+                  </Button>
+                  <Button onClick={() => { setViewingBranch(null); handleEdit(viewingBranch); }}>
+                    <Edit className="w-4 h-4 mr-2" /> Edit Branch
+                  </Button>
+                </DialogFooter>
+              </div>
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </AppLayout>

@@ -17,7 +17,7 @@ import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/ui/data-table';
 import { EnhancedPagination } from '@/components/ui/enhanced-pagination';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ArrowLeft, ArrowRight, CalendarDays, CircleOff, Clock3, Download, FileSpreadsheet, FileText, Loader2, MoreHorizontal, Pencil, Plus, Receipt, Search, Share2, User, Users, Wallet, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, CircleOff, Clock3, Download, Eye, FileSpreadsheet, FileText, Loader2, MoreHorizontal, Pencil, Plus, Receipt, Search, Share2, User, Users, Wallet, Zap } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useCancelFeePayment, useCreateBulkFeePayment, useCreateFeePayment, useFeePayments, useFeeStats, usePaidFeeStructureIds, usePaidStudentIds, useUpdateFeePayment, usePreviousYearDueStudents } from '@/hooks/useFees';
 import { useStudents } from '@/hooks/useStudents';
@@ -597,6 +597,7 @@ const Fees = () => {
   const [prevDuesClassId, setPrevDuesClassId] = useState('all');
   const [prevDuesSearch, setPrevDuesSearch] = useState('');
   const [prevDuesPage, setPrevDuesPage] = useState(1);
+  const [prevDuesViewStudent, setPrevDuesViewStudent] = useState<any>(null);
   const PREV_DUES_PAGE_SIZE = 10;
 
   const prevDuesClassIdParam = prevDuesClassId !== 'all' ? prevDuesClassId : undefined;
@@ -1228,6 +1229,7 @@ const Fees = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [filterValues, setFilterValues] = useState<Record<string, any>>({});
+  const [historyViewPayment, setHistoryViewPayment] = useState<HistoryPayment | null>(null);
   const [historyEditPayment, setHistoryEditPayment] = useState<HistoryPayment | null>(null);
   const [historyCancelPayment, setHistoryCancelPayment] = useState<HistoryPayment | null>(null);
   const [historyEditPaymentMethod, setHistoryEditPaymentMethod] = useState<PaymentMethod>('cash');
@@ -2650,165 +2652,124 @@ const Fees = () => {
                 message: 'No fee payments recorded',
               }}
             >
-              <div className="grid gap-3">
-                {payments.map((payment) => (
-                  <Card key={getHistoryPaymentId(payment)} className={cn(payment.status === 'cancelled' && 'border-red-200 bg-red-50/40')}>
-                    <CardContent className="p-3">
-                      <div className="flex justify-between items-start gap-3">
-                        <div className="space-y-2 flex-1">
-                          <div className="flex flex-wrap items-center gap-3">
-                            <h3 className="font-semibold text-sm">{payment.studentName}</h3>
-                            <span className="text-sm text-muted-foreground">{payment.receiptNo}</span>
-                            <Badge variant="outline" className={cn('capitalize', getPaymentStatusClasses(payment.status))}>
-                              {payment.status}
-                            </Badge>
-                            {!!payment.editHistory?.length && (
-                              <Badge variant="secondary">{payment.editHistory.length} edit{payment.editHistory.length > 1 ? 's' : ''}</Badge>
-                            )}
-                          </div>
-
-                          {payment.feeItems?.length > 0 ? (
-                            <div className="space-y-1.5">
-                              <p className="text-xs font-medium text-muted-foreground">Fee Items:</p>
-                              {payment.feeItems.map((item: any, idx: number) => (
-                                <div key={idx} className="flex justify-between items-center text-sm border-l-2 border-primary/30 pl-3">
-                                  <span className="font-medium">
-                                    {item.title}
-                                    {item.transportDistanceGroup && (
-                                      <span className="text-muted-foreground ml-1">({item.transportDistanceGroup})</span>
-                                    )}
-                                  </span>
-                                  <span className="font-medium">{formatFeeAmount(item.amount)}</span>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="text-sm">
-                              <span className="text-muted-foreground">Fee Type:</span>
-                              <span className="ml-2 font-medium capitalize">{payment.feeType}</span>
+              {/* Mobile: stacked summary cards */}
+              <div className="md:hidden space-y-3">
+                {payments.map((payment) => {
+                  const admissionNo = (payment as any).studentId?.admissionNo as string | undefined;
+                  const feeTypeLabel = payment.feeItems?.length
+                    ? (payment.feeItems.length > 1 ? `${payment.feeItems.length} fee items` : payment.feeItems[0].title)
+                    : payment.feeType;
+                  return (
+                    <Card key={getHistoryPaymentId(payment)} className={cn('min-w-0', payment.status === 'cancelled' && 'border-red-200 bg-red-50/40')}>
+                      <CardContent className="p-3 space-y-2">
+                        <div className="flex items-start justify-between gap-2 min-w-0">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm break-words">{payment.studentName}</p>
+                            <p className="text-xs text-muted-foreground break-words">
+                              {admissionNo ? `${admissionNo} · ` : ''}{feeTypeLabel}
                             </p>
-                          )}
-
-                          {payment.cancellation && (
-                            <div className="rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-700">
-                              <p className="font-medium">Cancelled on {new Date(payment.cancellation.cancelledAt).toLocaleString()}</p>
-                              <p className="mt-1">Reason: {payment.cancellation.reason}</p>
-                              <p className="mt-1 text-xs">By {payment.cancellation.cancelledByName}</p>
-                            </div>
-                          )}
-
-                          {!!payment.editHistory?.length && (
-                            <div className="space-y-1.5 rounded-lg border bg-muted/20 p-2">
-                              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Audit Trail</p>
-                              {[...payment.editHistory].reverse().map((entry, index) => (
-                                <div key={`${getHistoryPaymentId(payment)}-edit-${index}`} className="rounded-md border bg-background px-2 py-1.5 text-xs text-muted-foreground">
-                                  <p className="font-medium text-foreground">Edited on {new Date(entry.editedAt).toLocaleString()} by {entry.editedByName}</p>
-                                  <p className="mt-1">Reason: {entry.reason}</p>
-                                  {describePaymentEditChanges(entry).map((change) => (
-                                    <p key={change} className="mt-1">{change}</p>
-                                  ))}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm pt-1.5 border-t">
-                            <div>
-                              <span className="text-muted-foreground">Class:</span>
-                              <span className="ml-1 font-medium">{payment.className || payment.class}</span>
-                            </div>
-                            {(payment as any).discountAmount > 0 ? (
-                              <>
-                                <div>
-                                  <span className="text-muted-foreground">Concession:</span>
-                                  <span className="ml-1 font-medium text-green-700">- {formatFeeAmount((payment as any).discountAmount)}</span>
-                                  {(payment as any).discountNote && (
-                                    <span className="ml-1 text-xs text-muted-foreground">({(payment as any).discountNote})</span>
-                                  )}
-                                </div>
-                                <div>
-                                  <span className="text-muted-foreground">After Concession:</span>
-                                  <span className="ml-1 font-semibold text-primary">{formatFeeAmount(payment.totalAmount || payment.amount)}</span>
-                                </div>
-                              </>
-                            ) : (
-                              <div>
-                                <span className="text-muted-foreground">Total:</span>
-                                <span className="ml-1 font-semibold text-primary">{formatFeeAmount(payment.totalAmount || payment.amount)}</span>
-                              </div>
-                            )}
-                            <div>
-                              <span className="text-muted-foreground">Method:</span>
-                              <span className="ml-1 font-medium capitalize">{payment.paymentMethod}</span>
-                            </div>
-                            <div>
-                              <span className="text-muted-foreground">Date:</span>
-                              <span className="ml-1 font-medium">{new Date(payment.paymentDate).toLocaleDateString()}</span>
-                            </div>
-                            {payment.academicYear && (
-                              <div>
-                                <span className="text-muted-foreground">Year:</span>
-                                <span className="ml-1 font-medium">{payment.academicYear}</span>
-                              </div>
-                            )}
-                            {payment.feeMonth && (
-                              <div>
-                                <span className="text-muted-foreground">Month:</span>
-                                <span className="ml-1 font-medium">{payment.feeMonth}</span>
-                              </div>
-                            )}
                           </div>
+                          <Badge variant="outline" className={cn('capitalize shrink-0', getPaymentStatusClasses(payment.status))}>
+                            {payment.status}
+                          </Badge>
                         </div>
-                        <div className="ml-3 flex shrink-0 items-start gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleDownloadReceipt(payment)}
-                            title="Download Receipt"
-                            className="gap-2"
-                          >
-                            <Download className="w-4 h-4" />
-                            <span className="hidden sm:inline">Receipt</span>
-                          </Button>
+                        <div className="flex items-center justify-between gap-2 text-sm">
+                          <span className="text-muted-foreground">{new Date(payment.paymentDate).toLocaleDateString()}</span>
+                          <span className="font-semibold text-primary">{formatFeeAmount(payment.totalAmount || payment.amount)}</span>
+                        </div>
+                        <Button type="button" size="sm" variant="outline" className="w-full gap-2" onClick={() => setHistoryViewPayment(payment)}>
+                          <Eye className="h-3.5 w-3.5" />
+                          View Details
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
 
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button type="button" variant="outline" className="h-9 w-9 p-0">
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => handleDownloadReceipt(payment)}>
-                                <Download className="mr-2 h-4 w-4" />
-                                Download Receipt
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => handleShareReceipt(payment)}>
-                                <Share2 className="mr-2 h-4 w-4" />
-                                Share via WhatsApp
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem disabled={payment.status === 'cancelled'} onClick={() => openHistoryEditDialog(payment)}>
-                                <Pencil className="mr-2 h-4 w-4" />
-                                Edit Payment
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                disabled={payment.status === 'cancelled'}
-                                onClick={() => {
-                                  setHistoryCancelPayment(payment);
-                                  setHistoryCancelReason('');
-                                }}
-                                className="text-red-600 focus:text-red-600"
-                              >
-                                <CircleOff className="mr-2 h-4 w-4" />
-                                Cancel Payment
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
+              {/* Desktop: compact table */}
+              <div className="hidden md:block min-w-0 rounded-xl border overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40">
+                        <th className="px-4 py-3 text-left font-medium text-muted-foreground">Student</th>
+                        <th className="px-4 py-3 text-left font-medium text-muted-foreground">Fee Type</th>
+                        <th className="px-4 py-3 text-left font-medium text-muted-foreground">Date</th>
+                        <th className="px-4 py-3 text-right font-medium text-muted-foreground">Paid Amount</th>
+                        <th className="px-4 py-3 text-left font-medium text-muted-foreground">Status</th>
+                        <th className="px-4 py-3 text-right font-medium text-muted-foreground">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {payments.map((payment) => {
+                        const admissionNo = (payment as any).studentId?.admissionNo as string | undefined;
+                        const feeTypeLabel = payment.feeItems?.length
+                          ? (payment.feeItems.length > 1 ? `${payment.feeItems.length} fee items` : payment.feeItems[0].title)
+                          : payment.feeType;
+                        return (
+                          <tr
+                            key={getHistoryPaymentId(payment)}
+                            className={cn('hover:bg-muted/20 cursor-pointer', payment.status === 'cancelled' && 'bg-red-50/40')}
+                            onClick={() => setHistoryViewPayment(payment)}
+                          >
+                            <td className="px-4 py-3">
+                              <p className="font-medium">{payment.studentName}</p>
+                              {admissionNo && <p className="text-xs text-muted-foreground">{admissionNo}</p>}
+                            </td>
+                            <td className="px-4 py-3">{feeTypeLabel}</td>
+                            <td className="px-4 py-3">{new Date(payment.paymentDate).toLocaleDateString()}</td>
+                            <td className="px-4 py-3 text-right font-semibold">{formatFeeAmount(payment.totalAmount || payment.amount)}</td>
+                            <td className="px-4 py-3">
+                              <Badge variant="outline" className={cn('capitalize', getPaymentStatusClasses(payment.status))}>
+                                {payment.status}
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button type="button" variant="ghost" size="icon" className="h-8 w-8">
+                                    <MoreHorizontal className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem onClick={() => setHistoryViewPayment(payment)}>
+                                    <Eye className="mr-2 h-4 w-4" />
+                                    View Details
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => handleDownloadReceipt(payment)}>
+                                    <Download className="mr-2 h-4 w-4" />
+                                    Download Receipt
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => handleShareReceipt(payment)}>
+                                    <Share2 className="mr-2 h-4 w-4" />
+                                    Share via WhatsApp
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem disabled={payment.status === 'cancelled'} onClick={() => openHistoryEditDialog(payment)}>
+                                    <Pencil className="mr-2 h-4 w-4" />
+                                    Edit Payment
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    disabled={payment.status === 'cancelled'}
+                                    onClick={() => {
+                                      setHistoryCancelPayment(payment);
+                                      setHistoryCancelReason('');
+                                    }}
+                                    className="text-red-600 focus:text-red-600"
+                                  >
+                                    <CircleOff className="mr-2 h-4 w-4" />
+                                    Cancel Payment
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </DataTable>
           </TabsContent>
@@ -2911,52 +2872,82 @@ const Fees = () => {
                   </p>
                 </div>
               ) : (
-                <div className="rounded-xl border overflow-hidden">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b bg-muted/40">
-                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Student</th>
-                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Class</th>
-                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Guardian Contact</th>
-                          <th className="px-4 py-3 text-left font-medium text-muted-foreground">Outstanding Fees</th>
-                          <th className="px-4 py-3 text-right font-medium text-muted-foreground">Total Due</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {prevDuesStudents.map((student) => (
-                          <tr key={student.studentId} className="hover:bg-muted/20 transition-colors">
-                            <td className="px-4 py-3">
-                              <p className="font-medium">{student.studentName}</p>
-                              <p className="text-xs text-muted-foreground">{student.admissionNo}</p>
-                            </td>
-                            <td className="px-4 py-3">
-                              <p>{student.class}</p>
-                              {student.section && <p className="text-xs text-muted-foreground">{student.section}</p>}
-                            </td>
-                            <td className="px-4 py-3">
-                              {student.guardianName && <p className="text-xs">{student.guardianName}</p>}
-                              {student.guardianPhone && <p className="text-xs text-muted-foreground">{student.guardianPhone}</p>}
-                              {student.guardianEmail && <p className="text-xs text-muted-foreground">{student.guardianEmail}</p>}
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="flex flex-wrap gap-1">
-                                {student.unpaidFees.map((fee) => (
-                                  <Badge key={fee.feeStructureId} variant="secondary" className="text-xs">
-                                    {fee.title}: {formatFeeAmount(fee.discountedAmount)}
-                                  </Badge>
-                                ))}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 text-right font-semibold text-destructive">
-                              {formatFeeAmount(student.totalDueAmount)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                <>
+                  {/* Mobile: stacked summary cards */}
+                  <div className="md:hidden space-y-3">
+                    {prevDuesStudents.map((student) => (
+                      <Card key={student.studentId} className="min-w-0">
+                        <CardContent className="p-3 space-y-2">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm break-words">{student.studentName}</p>
+                            <p className="text-xs text-muted-foreground break-words">
+                              {student.admissionNo} · {student.class}{student.section ? `-${student.section}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="text-muted-foreground">{student.unpaidFees.length} outstanding fee{student.unpaidFees.length > 1 ? 's' : ''}</span>
+                            <span className="font-semibold text-destructive">{formatFeeAmount(student.totalDueAmount)}</span>
+                          </div>
+                          <Button type="button" size="sm" variant="outline" className="w-full gap-2" onClick={() => setPrevDuesViewStudent(student)}>
+                            <Eye className="h-3.5 w-3.5" />
+                            View Details
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    ))}
                   </div>
-                </div>
+
+                  {/* Desktop: compact table */}
+                  <div className="hidden md:block rounded-xl border overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b bg-muted/40">
+                            <th className="px-4 py-3 text-left font-medium text-muted-foreground">Student</th>
+                            <th className="px-4 py-3 text-left font-medium text-muted-foreground">Class</th>
+                            <th className="px-4 py-3 text-left font-medium text-muted-foreground">Outstanding Fees</th>
+                            <th className="px-4 py-3 text-right font-medium text-muted-foreground">Total Due</th>
+                            <th className="px-4 py-3 text-right font-medium text-muted-foreground">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {prevDuesStudents.map((student) => (
+                            <tr key={student.studentId} className="hover:bg-muted/20 transition-colors">
+                              <td className="px-4 py-3">
+                                <p className="font-medium">{student.studentName}</p>
+                                <p className="text-xs text-muted-foreground">{student.admissionNo}</p>
+                              </td>
+                              <td className="px-4 py-3">
+                                <p>{student.class}</p>
+                                {student.section && <p className="text-xs text-muted-foreground">{student.section}</p>}
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="flex flex-wrap gap-1">
+                                  {student.unpaidFees.slice(0, 2).map((fee) => (
+                                    <Badge key={fee.feeStructureId} variant="secondary" className="text-xs">
+                                      {fee.title}: {formatFeeAmount(fee.discountedAmount)}
+                                    </Badge>
+                                  ))}
+                                  {student.unpaidFees.length > 2 && (
+                                    <Badge variant="outline" className="text-xs">+{student.unpaidFees.length - 2} more</Badge>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 text-right font-semibold text-destructive">
+                                {formatFeeAmount(student.totalDueAmount)}
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <Button type="button" size="sm" variant="outline" onClick={() => setPrevDuesViewStudent(student)}>
+                                  View Details
+                                </Button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
               )}
 
               {prevDuesMeta?.pagination && prevDuesMeta.pagination.total > 0 && (
@@ -2972,6 +2963,248 @@ const Fees = () => {
             </div>
           </TabsContent>
         </Tabs>
+
+        <Dialog open={Boolean(prevDuesViewStudent)} onOpenChange={(open) => { if (!open) setPrevDuesViewStudent(null); }}>
+          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="break-words">{prevDuesViewStudent?.studentName}</DialogTitle>
+              <DialogDescription className="break-words">
+                {prevDuesViewStudent?.admissionNo} · {prevDuesViewStudent?.class}{prevDuesViewStudent?.section ? `-${prevDuesViewStudent.section}` : ''}
+              </DialogDescription>
+            </DialogHeader>
+            {prevDuesViewStudent && (
+              <div className="space-y-4 text-sm min-w-0">
+                {(prevDuesViewStudent.guardianName || prevDuesViewStudent.guardianPhone || prevDuesViewStudent.guardianEmail) && (
+                  <div className="space-y-1 rounded-lg border p-3">
+                    <p className="text-xs font-medium text-muted-foreground">Guardian Contact</p>
+                    {prevDuesViewStudent.guardianName && <p className="break-words">{prevDuesViewStudent.guardianName}</p>}
+                    {prevDuesViewStudent.guardianPhone && <p className="text-muted-foreground break-words">{prevDuesViewStudent.guardianPhone}</p>}
+                    {prevDuesViewStudent.guardianEmail && <p className="text-muted-foreground break-words">{prevDuesViewStudent.guardianEmail}</p>}
+                  </div>
+                )}
+                <div className="space-y-1.5 rounded-lg border p-3">
+                  <p className="text-xs font-medium text-muted-foreground">Outstanding Fees</p>
+                  {prevDuesViewStudent.unpaidFees.map((fee: any) => (
+                    <div key={fee.feeStructureId} className="flex justify-between gap-3 min-w-0">
+                      <span className="break-words min-w-0">{fee.title}</span>
+                      <span className="shrink-0 font-medium">{formatFeeAmount(fee.discountedAmount)}</span>
+                    </div>
+                  ))}
+                  <div className="flex justify-between pt-2 border-t font-semibold text-destructive">
+                    <span>Total Due</span>
+                    <span>{formatFeeAmount(prevDuesViewStudent.totalDueAmount)}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={Boolean(historyViewPayment)} onOpenChange={(open) => { if (!open) setHistoryViewPayment(null); }}>
+          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="break-words">{historyViewPayment?.studentName}</DialogTitle>
+              <DialogDescription className="break-words">
+                {(historyViewPayment as any)?.studentId?.admissionNo ? `${(historyViewPayment as any).studentId.admissionNo} · ` : ''}
+                {historyViewPayment?.className || historyViewPayment?.class}
+              </DialogDescription>
+            </DialogHeader>
+            {historyViewPayment && (
+              <div className="space-y-4 text-sm min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className={cn('capitalize', getPaymentStatusClasses(historyViewPayment.status))}>
+                    {historyViewPayment.status}
+                  </Badge>
+                  {!!historyViewPayment.editHistory?.length && (
+                    <Badge variant="secondary">{historyViewPayment.editHistory.length} edit{historyViewPayment.editHistory.length > 1 ? 's' : ''}</Badge>
+                  )}
+                </div>
+
+                {/* Fee items */}
+                {historyViewPayment.feeItems?.length > 0 ? (
+                  <div className="space-y-1.5 rounded-lg border p-3">
+                    <p className="text-xs font-medium text-muted-foreground">Fee Items</p>
+                    {historyViewPayment.feeItems.map((item: any, idx: number) => (
+                      <div key={idx} className="flex justify-between items-start gap-3 text-sm min-w-0">
+                        <span className="font-medium break-words min-w-0">
+                          {item.title}
+                          {item.transportDistanceGroup && (
+                            <span className="text-muted-foreground ml-1">({item.transportDistanceGroup})</span>
+                          )}
+                        </span>
+                        <span className="font-medium shrink-0">{formatFeeAmount(item.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm">
+                    <span className="text-muted-foreground">Fee Type:</span>
+                    <span className="ml-2 font-medium capitalize">{historyViewPayment.feeType}</span>
+                  </p>
+                )}
+
+                {/* Amounts */}
+                <div className="space-y-1 rounded-lg border p-3">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Total Fee</span>
+                    <span>
+                      {formatFeeAmount(
+                        (historyViewPayment.feeItems?.length
+                          ? historyViewPayment.feeItems.reduce((s: number, i: any) => s + (i.amount || 0), 0)
+                          : (historyViewPayment.totalAmount || historyViewPayment.amount || 0) + ((historyViewPayment as any).discountAmount || 0))
+                      )}
+                    </span>
+                  </div>
+                  {(historyViewPayment as any).discountAmount > 0 && (
+                    <div className="flex justify-between text-green-700">
+                      <span>
+                        Discount{(historyViewPayment as any).discountNote ? ` (${(historyViewPayment as any).discountNote})` : ''}
+                      </span>
+                      <span>- {formatFeeAmount((historyViewPayment as any).discountAmount)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between pt-1 border-t font-semibold text-primary">
+                    <span>Paid Amount</span>
+                    <span>{formatFeeAmount(historyViewPayment.totalAmount || historyViewPayment.amount)}</span>
+                  </div>
+                </div>
+
+                {/* Payment details */}
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg border p-3">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Receipt No.</p>
+                    <p className="font-medium break-words">{historyViewPayment.receiptNo}</p>
+                  </div>
+                  {(historyViewPayment as any).invoiceId?.invoiceNo && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">Invoice No.</p>
+                      <p className="font-medium break-words">{(historyViewPayment as any).invoiceId.invoiceNo}</p>
+                    </div>
+                  )}
+                  {(historyViewPayment as any).transactionId && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">Transaction Ref.</p>
+                      <p className="font-medium break-words">{(historyViewPayment as any).transactionId}</p>
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-xs text-muted-foreground">Payment Method</p>
+                    <p className="font-medium capitalize">{historyViewPayment.paymentMethod}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Payment Date</p>
+                    <p className="font-medium">{new Date(historyViewPayment.paymentDate).toLocaleDateString()}</p>
+                  </div>
+                  {historyViewPayment.academicYear && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">Academic Year</p>
+                      <p className="font-medium">{historyViewPayment.academicYear}</p>
+                    </div>
+                  )}
+                  {historyViewPayment.feeMonth && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">Fee Month</p>
+                      <p className="font-medium">{historyViewPayment.feeMonth}</p>
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-xs text-muted-foreground">Recorded By</p>
+                    <p className="font-medium break-words">{(historyViewPayment as any).createdBy?.name || '—'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Recorded On</p>
+                    <p className="font-medium">{historyViewPayment.createdAt ? new Date(historyViewPayment.createdAt).toLocaleString() : '—'}</p>
+                  </div>
+                  {(historyViewPayment as any).updatedAt && (historyViewPayment as any).updatedAt !== historyViewPayment.createdAt && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">Last Updated</p>
+                      <p className="font-medium">{new Date((historyViewPayment as any).updatedAt).toLocaleString()}</p>
+                    </div>
+                  )}
+                </div>
+
+                {historyViewPayment.remarks && (
+                  <div className="rounded-lg border bg-muted/20 p-3">
+                    <p className="text-xs font-medium text-muted-foreground">Notes</p>
+                    <p className="mt-1 break-words">{historyViewPayment.remarks}</p>
+                  </div>
+                )}
+
+                {historyViewPayment.cancellation && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
+                    <p className="font-medium">Cancelled on {new Date(historyViewPayment.cancellation.cancelledAt).toLocaleString()}</p>
+                    <p className="mt-1">Reason: {historyViewPayment.cancellation.reason}</p>
+                    <p className="mt-1 text-xs">By {historyViewPayment.cancellation.cancelledByName}</p>
+                  </div>
+                )}
+
+                {!!historyViewPayment.editHistory?.length && (
+                  <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3">
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Audit Trail</p>
+                    {[...historyViewPayment.editHistory].reverse().map((entry, index) => (
+                      <div key={`${getHistoryPaymentId(historyViewPayment)}-view-edit-${index}`} className="rounded-md border bg-background px-2 py-1.5 text-xs text-muted-foreground">
+                        <p className="font-medium text-foreground">Edited on {new Date(entry.editedAt).toLocaleString()} by {entry.editedByName}</p>
+                        <p className="mt-1">Reason: {entry.reason}</p>
+                        {describePaymentEditChanges(entry).map((change) => (
+                          <p key={change} className="mt-1">{change}</p>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            <DialogFooter className="flex flex-col-reverse sm:flex-row flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-2"
+                onClick={() => historyViewPayment && handleDownloadReceipt(historyViewPayment)}
+              >
+                <Download className="h-4 w-4" />
+                Download Receipt
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-2"
+                onClick={() => historyViewPayment && handleShareReceipt(historyViewPayment)}
+              >
+                <Share2 className="h-4 w-4" />
+                Share
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-2"
+                disabled={historyViewPayment?.status === 'cancelled'}
+                onClick={() => {
+                  if (historyViewPayment) openHistoryEditDialog(historyViewPayment);
+                  setHistoryViewPayment(null);
+                }}
+              >
+                <Pencil className="h-4 w-4" />
+                Edit Payment
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-2 text-red-600 hover:text-red-600"
+                disabled={historyViewPayment?.status === 'cancelled'}
+                onClick={() => {
+                  if (historyViewPayment) {
+                    setHistoryCancelPayment(historyViewPayment);
+                    setHistoryCancelReason('');
+                  }
+                  setHistoryViewPayment(null);
+                }}
+              >
+                <CircleOff className="h-4 w-4" />
+                Cancel Payment
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <Dialog open={Boolean(historyEditPayment)} onOpenChange={(open) => {
           if (!open) {

@@ -47,6 +47,8 @@ export interface CalendarEvent {
   color?: string;
   isHoliday?: boolean;
   createdBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export const calendarService = {

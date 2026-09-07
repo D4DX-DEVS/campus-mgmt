@@ -312,7 +312,7 @@ const QuestionPools = () => {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="font-semibold text-sm truncate">{pool.name}</p>
-                        <p className="text-xs text-muted-foreground">{cls} • {subj}{ch ? ` • ${ch}` : ''}</p>
+                        <p className="text-xs text-muted-foreground truncate">{cls} • {subj}{ch ? ` • ${ch}` : ''}</p>
                       </div>
                       <Badge variant="secondary">{pool.questionCount || 0} Q</Badge>
                     </div>
@@ -501,7 +501,7 @@ const QuestionPools = () => {
                   <Button variant="outline" size="sm" onClick={copyGeneratedToClipboard} className="gap-1 text-xs"><Copy className="w-3 h-3" /> Copy JSON</Button>
                 </div>
                 {generatedQuestions.map((q, i) => (
-                  <div key={i} className="text-xs p-2 bg-muted rounded">
+                  <div key={i} className="text-xs p-2 bg-muted rounded break-words">
                     <span className="font-medium">Q{q.questionNumber}.</span> {q.questionText} <span className="text-muted-foreground">({q.marks}m)</span>
                   </div>
                 ))}

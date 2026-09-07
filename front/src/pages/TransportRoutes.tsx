@@ -11,7 +11,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { BulkActionBar } from '@/components/ui/bulk-action-bar';
 import { useRowSelection } from '@/hooks/useRowSelection';
 import { useConfirmation } from '@/hooks/useConfirmation';
-import { Plus, Edit, Trash2, Loader2, MapPin, Users, Car, Route, Info, AlertCircle, Check, Map as MapIcon, Clock, Phone } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Plus, Edit, Trash2, Loader2, MapPin, Users, Car, Route, Info, AlertCircle, Check, Map as MapIcon, Clock, Phone, Eye, MoreHorizontal } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatCard, StatGrid } from '@/components/common/StatCard';
 import { RouteMap } from '@/components/transport/RouteMap';
@@ -37,6 +38,7 @@ const TransportRoutes = () => {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingRoute, setEditingRoute] = useState<any>(null);
   const [mapRoute, setMapRoute] = useState<any>(null);
+  const [viewingRoute, setViewingRoute] = useState<any>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const { toast } = useToast();
@@ -639,10 +641,10 @@ const TransportRoutes = () => {
         </StatGrid>
 
         {isSuperAdmin && branches.length > 0 && (
-          <div className="flex items-center gap-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
             <Label className="text-sm font-medium shrink-0">Filter by Branch:</Label>
             <Select value={filterBranchId} onValueChange={(val) => { setFilterBranchId(val); setCurrentPage(1); }}>
-              <SelectTrigger className="w-56">
+              <SelectTrigger className="w-full sm:w-56">
                 <SelectValue placeholder="All Branches" />
               </SelectTrigger>
               <SelectContent>
@@ -682,8 +684,64 @@ const TransportRoutes = () => {
             message: "No transport routes found"
           }}
         >
-          <div className="overflow-x-auto">
-            <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
+          <BulkActionBar count={selection.count} onClear={selection.clear}><Button size="sm" variant="destructive" className="h-7 gap-1" onClick={handleBulkDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></BulkActionBar>
+
+          {/* Mobile: stacked cards */}
+          <div className="md:hidden space-y-3">
+            {routes.map((route: any) => (
+              <div key={route._id} className="min-w-0 rounded-lg border bg-background p-3 space-y-2.5">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="pt-0.5 shrink-0">
+                    <Checkbox checked={selection.isSelected(route)} onCheckedChange={() => selection.toggle(route)} aria-label={`Select ${route.routeName}`} />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-semibold break-words">{route.routeName}</p>
+                      <Badge variant={route.status === 'active' ? 'default' : 'secondary'} className={`shrink-0 ${route.status === 'active' ? 'bg-green-500' : ''}`}>
+                        {route.status === 'active' ? '✓ Active' : 'Inactive'}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground font-mono break-words">{route.routeCode}</p>
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <Car className="w-3 h-3 shrink-0" />
+                      {route.vehicles?.length > 0 ? `${route.vehicles.length} vehicle(s)` : 'No vehicles'}
+                    </div>
+                    {isSuperAdmin && (
+                      <p className="text-xs text-muted-foreground break-words">
+                        {branches.find((b: any) => b._id === route.branchId)?.name || '—'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" className="h-10" onClick={() => setViewingRoute(route)}>
+                    <Eye className="w-4 h-4 mr-1" /> View Details
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-10 w-10 p-0 shrink-0" onClick={() => handleEdit(route)} aria-label={`Edit ${route.routeName}`}>
+                    <Edit className="w-4 h-4" />
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="sm" variant="outline" className="h-10 w-10 p-0 shrink-0" aria-label={`More actions for ${route.routeName}`}>
+                        <MoreHorizontal className="w-4 h-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => setMapRoute(route)}>
+                        <MapIcon className="w-4 h-4 mr-2" /> View Route Map
+                      </DropdownMenuItem>
+                      <DropdownMenuItem className="text-destructive" disabled={deleteRouteMutation.isPending} onClick={() => handleDelete(route._id, route.routeName)}>
+                        <Trash2 className="w-4 h-4 mr-2" /> Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop: essential columns — description and per-vehicle list live in View Details */}
+          <div className="hidden md:block min-w-0 overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b bg-muted/50">
@@ -698,74 +756,68 @@ const TransportRoutes = () => {
               </thead>
               <tbody>
                 {routes.map((route: any) => (
-                  <tr key={route._id} className="border-b hover:bg-muted/30">
+                  <tr key={route._id} className="border-b hover:bg-muted/30 cursor-pointer" onClick={() => setViewingRoute(route)}>
                     <td className="w-10 p-3" onClick={e => e.stopPropagation()}><Checkbox checked={selection.isSelected(route)} onCheckedChange={() => selection.toggle(route)} aria-label="Select row" /></td>
                     <td className="p-3">
                       <span className="font-mono text-sm font-semibold">{route.routeCode}</span>
                     </td>
-                    <td className="p-3">
-                      <div>
-                        <span className="font-semibold">{route.routeName}</span>
-                        {route.description && (
-                          <p className="text-xs text-muted-foreground mt-1">{route.description}</p>
-                        )}
-                      </div>
+                    <td className="p-3 max-w-[220px]">
+                      <span className="font-semibold block truncate">{route.routeName}</span>
                     </td>
                     {isSuperAdmin && (
-                      <td className="p-3">
-                        <span className="text-sm">
+                      <td className="p-3 max-w-[160px]">
+                        <span className="text-sm block truncate">
                           {branches.find((b: any) => b._id === route.branchId)?.name || <span className="text-muted-foreground text-xs">—</span>}
                         </span>
                       </td>
                     )}
                     <td className="p-3">
                       {route.vehicles?.length > 0 ? (
-                        <div className="space-y-1">
-                          {route.vehicles.map((v: any, idx: number) => (
-                            <div key={idx} className="flex items-center gap-1 text-xs text-muted-foreground">
-                              <Car className="w-3 h-3" />
-                              <span className="font-medium">{v.vehicleNumber}</span>
-                              {v.driverName && <span>— {v.driverName}</span>}
-                            </div>
-                          ))}
-                        </div>
+                        <span className="text-xs text-muted-foreground">{route.vehicles.length} vehicle(s)</span>
                       ) : (
                         <span className="text-xs text-muted-foreground">No vehicles</span>
                       )}
                     </td>
                     <td className="p-3">
-                      <Badge 
+                      <Badge
                         variant={route.status === 'active' ? 'default' : 'secondary'}
                         className={route.status === 'active' ? 'bg-green-500' : ''}
                       >
                         {route.status === 'active' ? '✓ Active' : 'Inactive'}
                       </Badge>
                     </td>
-                    <td className="p-3">
+                    <td className="p-3" onClick={e => e.stopPropagation()}>
                       <div className="flex gap-2 justify-end">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setMapRoute(route)}
-                          title="View route map"
-                        >
-                          <MapIcon className="w-4 h-4" />
-                        </Button>
                         <Button size="sm" variant="outline" onClick={() => handleEdit(route)}>
                           <Edit className="w-4 h-4" />
                         </Button>
-                        <Button 
-                          size="sm" 
-                          variant="outline" 
-                          onClick={() => handleDelete(route._id, route.routeName)}
-                          disabled={deleteRouteMutation.isPending}
-                        >
-                          {deleteRouteMutation.isPending ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Trash2 className="w-4 h-4" />
-                          )}
-                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button size="sm" variant="outline">
+                              <MoreHorizontal className="w-4 h-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => setViewingRoute(route)}>
+                              <Eye className="w-4 h-4 mr-2" /> View Details
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setMapRoute(route)}>
+                              <MapIcon className="w-4 h-4 mr-2" /> View Route Map
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="text-destructive"
+                              disabled={deleteRouteMutation.isPending}
+                              onClick={() => handleDelete(route._id, route.routeName)}
+                            >
+                              {deleteRouteMutation.isPending ? (
+                                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-4 h-4 mr-2" />
+                              )}
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     </td>
                   </tr>
@@ -775,6 +827,104 @@ const TransportRoutes = () => {
           </div>
         </DataTable>
       </div>
+
+      {/* View Details Dialog */}
+      <Dialog open={!!viewingRoute} onOpenChange={(open) => !open && setViewingRoute(null)}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 break-words">
+              <Route className="w-5 h-5 shrink-0" />
+              {viewingRoute?.routeName}
+            </DialogTitle>
+            <DialogDescription>Route details and vehicle information</DialogDescription>
+          </DialogHeader>
+          {viewingRoute && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <p className="text-xs text-muted-foreground">Route Code</p>
+                  <p className="font-mono font-semibold break-words">{viewingRoute.routeCode}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Status</p>
+                  <Badge
+                    variant={viewingRoute.status === 'active' ? 'default' : 'secondary'}
+                    className={viewingRoute.status === 'active' ? 'bg-green-500' : ''}
+                  >
+                    {viewingRoute.status === 'active' ? '✓ Active' : 'Inactive'}
+                  </Badge>
+                </div>
+                {isSuperAdmin && (
+                  <div className="sm:col-span-2">
+                    <p className="text-xs text-muted-foreground">Branch</p>
+                    <p className="break-words">
+                      {branches.find((b: any) => b._id === viewingRoute.branchId)?.name || '—'}
+                    </p>
+                  </div>
+                )}
+                {viewingRoute.description && (
+                  <div className="sm:col-span-2">
+                    <p className="text-xs text-muted-foreground">Description</p>
+                    <p className="break-words whitespace-normal">{viewingRoute.description}</p>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <p className="text-xs text-muted-foreground mb-2">Vehicles</p>
+                {viewingRoute.vehicles?.length > 0 ? (
+                  <div className="space-y-2">
+                    {viewingRoute.vehicles.map((v: any, idx: number) => (
+                      <div key={idx} className="rounded-md border p-3 text-sm space-y-1">
+                        <div className="flex items-center gap-1 font-medium">
+                          <Car className="w-3 h-3 shrink-0" />
+                          <span className="break-words">{v.vehicleNumber}</span>
+                        </div>
+                        {v.driverName && (
+                          <div className="flex items-center gap-1 text-muted-foreground">
+                            <Users className="w-3 h-3 shrink-0" />
+                            <span className="break-words">{v.driverName}</span>
+                          </div>
+                        )}
+                        {v.driverPhone && (
+                          <div className="flex items-center gap-1 text-muted-foreground">
+                            <Phone className="w-3 h-3 shrink-0" />
+                            <span className="break-words">{v.driverPhone}</span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No vehicles added</p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2 justify-end pt-2 border-t">
+                <Button variant="outline" onClick={() => { setMapRoute(viewingRoute); setViewingRoute(null); }}>
+                  <MapIcon className="w-4 h-4 mr-2" /> View Map
+                </Button>
+                <Button variant="outline" onClick={() => { handleEdit(viewingRoute); setViewingRoute(null); }}>
+                  <Edit className="w-4 h-4 mr-2" /> Edit
+                </Button>
+                <Button
+                  variant="outline"
+                  className="text-destructive hover:text-destructive"
+                  disabled={deleteRouteMutation.isPending}
+                  onClick={() => { handleDelete(viewingRoute._id, viewingRoute.routeName); setViewingRoute(null); }}
+                >
+                  {deleteRouteMutation.isPending ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-4 h-4 mr-2" />
+                  )}
+                  Delete
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Route map viewer */}
       <Dialog open={!!mapRoute} onOpenChange={(open) => { if (!open) setMapRoute(null); }}>

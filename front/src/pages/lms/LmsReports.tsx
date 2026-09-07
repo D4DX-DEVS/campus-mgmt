@@ -202,9 +202,9 @@ const LmsReports = () => {
                     <CardContent className="space-y-3">
                       {classReport.contentEngagement.map(ce => (
                         <div key={ce.chapterId} className="space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm font-medium">Ch {ce.chapterNumber}: {ce.chapterName}</span>
-                            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-sm font-medium truncate min-w-0">Ch {ce.chapterNumber}: {ce.chapterName}</span>
+                            <div className="flex items-center gap-3 text-xs text-muted-foreground flex-shrink-0">
                               <span><Users className="w-3 h-3 inline mr-0.5" /> {ce.studentCount}</span>
                               <span><Clock className="w-3 h-3 inline mr-0.5" /> {formatTime(Math.round(ce.avgTimeSpent))}</span>
                               <span className="font-medium text-foreground">{Math.round(ce.completionRate)}%</span>

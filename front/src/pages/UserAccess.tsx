@@ -4,7 +4,7 @@ import { PageSkeleton } from '@/components/ui/page-skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -17,7 +17,8 @@ import { useOrganizations } from '@/hooks/useOrganizations';
 import { useUsers, useCreateUser, useUpdateUser, useDeleteUser, useResetPin, useApproveUser, useRejectUser } from '@/hooks/useUsers';
 import { useRoles } from '@/hooks/useRoles';
 import { User, UserRole, Permission, Role } from '@/types';
-import { Plus, Edit, Trash2, Users, Shield, Smartphone, Eye, EyeOff, Loader2, KeyRound, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Plus, Edit, Trash2, Users, Shield, Smartphone, Eye, EyeOff, Loader2, KeyRound, CheckCircle, XCircle, Clock, MoreHorizontal } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -32,6 +33,7 @@ const UserAccess = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [viewingUser, setViewingUser] = useState<User | null>(null);
   const [membershipUser, setMembershipUser] = useState<User | null>(null);
   const [showPin, setShowPin] = useState(false);
   const [revealedPins, setRevealedPins] = useState<Record<string, boolean>>({});
@@ -949,12 +951,12 @@ const UserAccess = () => {
                         onCheckedChange={() => selection.toggle(user)}
                         aria-label="Select user"
                       />
-                    <div className="min-w-0 flex-1 space-y-4">
+                    <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
                         <div className="min-w-0">
                           <h3 className="truncate text-lg font-semibold">{user.name}</h3>
-                          <p className="mt-1 text-sm text-muted-foreground">
-                            {(user as any).roleId?.name || getRoleLabel(user.role)}
+                          <p className="mt-1 text-sm text-muted-foreground break-words">
+                            {getDisplayEmail(user.email)}
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -970,70 +972,6 @@ const UserAccess = () => {
                             {getLoginStatusLabel(user.status)}
                           </Badge>
                           {getApprovalBadge((user as any).approvalStatus)}
-                        </div>
-                      </div>
-
-                      <div className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
-                        <div className="rounded-md border bg-muted/30 px-3 py-2">
-                          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Email</div>
-                          <div className="mt-1 break-all font-medium">{getDisplayEmail(user.email)}</div>
-                        </div>
-                        <div className="rounded-md border bg-muted/30 px-3 py-2">
-                          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Mobile</div>
-                          <div className="mt-1 font-medium">{(user as any).staffId?.phone || user.mobile || 'Not provided'}</div>
-                        </div>
-                        <div className="rounded-md border bg-muted/30 px-3 py-2">
-                          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">PIN</div>
-                          <div className="mt-1 flex items-center gap-2">
-                            <span className="font-medium tracking-widest">
-                              {revealedPins[user._id || user.id]
-                                ? ((user as any).pinPlain || 'Reset to view')
-                                : '••••'}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setRevealedPins((prev) => ({
-                                  ...prev,
-                                  [user._id || user.id]: !prev[user._id || user.id],
-                                }))
-                              }
-                              className="text-muted-foreground hover:text-foreground transition-colors"
-                              title={revealedPins[user._id || user.id] ? 'Hide PIN' : 'Show PIN'}
-                              aria-label={revealedPins[user._id || user.id] ? 'Hide PIN' : 'Show PIN'}
-                            >
-                              {revealedPins[user._id || user.id] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                            </button>
-                          </div>
-                        </div>
-                        <div className="rounded-md border bg-muted/30 px-3 py-2">
-                          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Last Login</div>
-                          <div className="mt-1 font-medium">
-                            {user.lastLogin ? new Date(user.lastLogin).toLocaleDateString() : 'Never'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
-                        <div>
-                          <span className="text-muted-foreground">Organization:</span>
-                          <span className="ml-2 font-medium">
-                            {(user as any).organizationId?.name || 'Not assigned'}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground">Branch:</span>
-                          <span className="ml-2 font-medium">
-                            {(user as any).branchId?.name || 'Organization Level'}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground">Permissions:</span>
-                          <span className="ml-2 font-medium">
-                            {user.permissions?.length > 0
-                              ? `${user.permissions.length} modules`
-                              : 'No permissions assigned'}
-                          </span>
                         </div>
                       </div>
                     </div>
@@ -1058,26 +996,35 @@ const UserAccess = () => {
                           Approve
                         </Button>
                       )}
-                      {(user as any).approvalStatus !== 'pending' && (
-                        <Button size="sm" variant="outline" className="gap-2" title="Reset PIN" onClick={() => handleResetPin(user._id || user.id, user.name)}>
-                          <KeyRound className="h-4 w-4" />
-                          Reset PIN
-                        </Button>
-                      )}
+                      <Button size="sm" variant="outline" className="gap-2" onClick={() => setViewingUser(user)}>
+                        View Details
+                      </Button>
                       <Button size="sm" variant="outline" className="gap-2" onClick={() => handleEdit(user)}>
                         <Edit className="h-4 w-4" />
                         Edit
                       </Button>
-                      {(currentUser?.role === 'platform_admin' || currentUser?.role === 'org_admin') && user.role !== 'platform_admin' && (
-                        <Button size="sm" variant="outline" className="gap-2" title="Organization access" onClick={() => setMembershipUser(user)}>
-                          <Building2 className="h-4 w-4" />
-                          Orgs
-                        </Button>
-                      )}
-                      <Button size="sm" variant="outline" className="gap-2" onClick={() => handleDelete(user._id || user.id, user.name)}>
-                        <Trash2 className="h-4 w-4" />
-                        Delete
-                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button size="sm" variant="outline" className="gap-2" aria-label={`More actions for ${user.name}`}>
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {(user as any).approvalStatus !== 'pending' && (
+                            <DropdownMenuItem onClick={() => handleResetPin(user._id || user.id, user.name)}>
+                              <KeyRound className="h-4 w-4 mr-2" /> Reset PIN
+                            </DropdownMenuItem>
+                          )}
+                          {(currentUser?.role === 'platform_admin' || currentUser?.role === 'org_admin') && user.role !== 'platform_admin' && (
+                            <DropdownMenuItem onClick={() => setMembershipUser(user)}>
+                              <Building2 className="h-4 w-4 mr-2" /> Organization Access
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(user._id || user.id, user.name)}>
+                            <Trash2 className="h-4 w-4 mr-2" /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
                 </CardContent>
@@ -1087,6 +1034,92 @@ const UserAccess = () => {
         </DataTable>
       </div>
       <ConfirmationComponent />
+
+      {/* View Details Dialog */}
+      <Dialog open={!!viewingUser} onOpenChange={(open) => { if (!open) setViewingUser(null); }}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{viewingUser?.name}</DialogTitle>
+            <DialogDescription>
+              {(viewingUser as any)?.roleId?.name || (viewingUser && getRoleLabel(viewingUser.role))}
+            </DialogDescription>
+          </DialogHeader>
+          {viewingUser && (
+            <div className="space-y-4 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                {(viewingUser as any).roleId?.name && (
+                  <Badge variant="outline" className="border-indigo-200 bg-indigo-50 text-indigo-700">
+                    {(viewingUser as any).roleId.name}
+                  </Badge>
+                )}
+                <Badge className={getRoleColor(viewingUser.role)}>{getRoleLabel(viewingUser.role)}</Badge>
+                <Badge variant={viewingUser.status === 'active' ? 'default' : 'secondary'}>
+                  {getLoginStatusLabel(viewingUser.status)}
+                </Badge>
+                {getApprovalBadge((viewingUser as any).approvalStatus)}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div><span className="text-muted-foreground text-xs">Email</span><p className="font-medium break-words">{getDisplayEmail(viewingUser.email)}</p></div>
+                <div><span className="text-muted-foreground text-xs">Mobile</span><p className="font-medium break-words">{(viewingUser as any).staffId?.phone || viewingUser.mobile || 'Not provided'}</p></div>
+                <div>
+                  <span className="text-muted-foreground text-xs">PIN</span>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="font-medium tracking-widest">
+                      {revealedPins[viewingUser._id || viewingUser.id]
+                        ? ((viewingUser as any).pinPlain || 'Reset to view')
+                        : '••••'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRevealedPins((prev) => ({
+                          ...prev,
+                          [viewingUser._id || viewingUser.id]: !prev[viewingUser._id || viewingUser.id],
+                        }))
+                      }
+                      className="text-muted-foreground hover:text-foreground transition-colors"
+                      title={revealedPins[viewingUser._id || viewingUser.id] ? 'Hide PIN' : 'Show PIN'}
+                      aria-label={revealedPins[viewingUser._id || viewingUser.id] ? 'Hide PIN' : 'Show PIN'}
+                    >
+                      {revealedPins[viewingUser._id || viewingUser.id] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div><span className="text-muted-foreground text-xs">Last Login</span><p className="font-medium">{viewingUser.lastLogin ? new Date(viewingUser.lastLogin).toLocaleDateString() : 'Never'}</p></div>
+                <div><span className="text-muted-foreground text-xs">Organization</span><p className="font-medium break-words">{(viewingUser as any).organizationId?.name || 'Not assigned'}</p></div>
+                <div><span className="text-muted-foreground text-xs">Branch</span><p className="font-medium break-words">{(viewingUser as any).branchId?.name || 'Organization Level'}</p></div>
+                <div className="sm:col-span-2">
+                  <span className="text-muted-foreground text-xs">Permissions</span>
+                  <p className="font-medium">
+                    {viewingUser.permissions?.length > 0 ? `${viewingUser.permissions.length} modules` : 'No permissions assigned'}
+                  </p>
+                </div>
+              </div>
+
+              <DialogFooter className="flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+                {(viewingUser as any).approvalStatus !== 'pending' && (
+                  <Button variant="outline" onClick={() => handleResetPin(viewingUser._id || viewingUser.id, viewingUser.name)}>
+                    <KeyRound className="h-4 w-4 mr-2" /> Reset PIN
+                  </Button>
+                )}
+                {(currentUser?.role === 'platform_admin' || currentUser?.role === 'org_admin') && viewingUser.role !== 'platform_admin' && (
+                  <Button variant="outline" onClick={() => { setViewingUser(null); setMembershipUser(viewingUser); }}>
+                    <Building2 className="h-4 w-4 mr-2" /> Organization Access
+                  </Button>
+                )}
+                <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => { setViewingUser(null); handleDelete(viewingUser._id || viewingUser.id, viewingUser.name); }}>
+                  <Trash2 className="h-4 w-4 mr-2" /> Delete
+                </Button>
+                <Button onClick={() => { setViewingUser(null); handleEdit(viewingUser); }}>
+                  <Edit className="h-4 w-4 mr-2" /> Edit User
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {membershipUser && (
         <MembershipManagerDialog
           userId={membershipUser._id || membershipUser.id || ''}

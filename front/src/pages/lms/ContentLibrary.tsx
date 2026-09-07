@@ -258,19 +258,19 @@ const ContentLibrary = () => {
                     onClick={() => navigate(`/lms/chapters/${chapter._id}/content?classId=${selectedClassId}&subjectId=${selectedSubjectId}`)}
                   >
                     <CardContent className="py-4">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10 text-primary font-bold text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10 text-primary font-bold text-sm flex-shrink-0">
                             {chapter.chapterNumber}
                           </div>
-                          <div>
-                            <h3 className="font-medium">{chapter.name}</h3>
+                          <div className="min-w-0 flex-1">
+                            <h3 className="font-medium truncate">{chapter.name}</h3>
                             {chapter.description && (
                               <p className="text-sm text-muted-foreground mt-0.5 line-clamp-1">{chapter.description}</p>
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-shrink-0">
                           <Badge variant={chapter.status === 'active' ? 'default' : 'secondary'}>
                             {chapter.status}
                           </Badge>

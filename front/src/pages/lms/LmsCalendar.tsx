@@ -130,12 +130,12 @@ const LmsCalendar = () => {
         </PageHeader>
 
         {/* Controls */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Button variant="outline" size="icon" onClick={prevMonth}>
               <ChevronLeft className="w-4 h-4" />
             </Button>
-            <h2 className="text-lg font-semibold min-w-[180px] text-center">
+            <h2 className="text-lg font-semibold min-w-[140px] sm:min-w-[180px] text-center">
               {MONTHS[month - 1]} {year}
             </h2>
             <Button variant="outline" size="icon" onClick={nextMonth}>
@@ -144,7 +144,7 @@ const LmsCalendar = () => {
             <Button variant="ghost" size="sm" onClick={goToday}>Today</Button>
           </div>
           <Select value={selectedClassId || '__all__'} onValueChange={v => setSelectedClassId(v === '__all__' ? '' : v)}>
-            <SelectTrigger className="w-[160px]"><SelectValue placeholder="All Classes" /></SelectTrigger>
+            <SelectTrigger className="w-full sm:w-[160px]"><SelectValue placeholder="All Classes" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="__all__">All Classes</SelectItem>
               {classes.map(c => <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>)}

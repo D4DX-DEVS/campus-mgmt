@@ -268,9 +268,9 @@ const AttendanceMarking = () => {
         {/* Attendance Table */}
         {loaded && records.length > 0 && (
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pb-2">
               <CardTitle className="text-lg">Students</CardTitle>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" className="bg-green-50" onClick={() => markAll('present')}>
                   Mark All Present
                 </Button>
@@ -280,30 +280,32 @@ const AttendanceMarking = () => {
               </div>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-12">#</TableHead>
-                    <TableHead>Student Name</TableHead>
-                    <TableHead>Admission No</TableHead>
-                    <TableHead className="text-center w-32">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {records.map((record, i) => (
-                    <TableRow key={record.studentId}>
-                      <TableCell>{i + 1}</TableCell>
-                      <TableCell className="font-medium">{record.studentName}</TableCell>
-                      <TableCell>{record.admissionNo}</TableCell>
-                      <TableCell className="text-center">
-                        <button onClick={() => toggleStatus(i)} className="focus:outline-none">
-                          {getStatusBadge(record.status)}
-                        </button>
-                      </TableCell>
+              <div className="min-w-0 overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-12">#</TableHead>
+                      <TableHead>Student Name</TableHead>
+                      <TableHead>Admission No</TableHead>
+                      <TableHead className="text-center w-32">Status</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {records.map((record, i) => (
+                      <TableRow key={record.studentId}>
+                        <TableCell>{i + 1}</TableCell>
+                        <TableCell className="font-medium break-words max-w-[200px]">{record.studentName}</TableCell>
+                        <TableCell>{record.admissionNo}</TableCell>
+                        <TableCell className="text-center">
+                          <button onClick={() => toggleStatus(i)} className="focus:outline-none">
+                            {getStatusBadge(record.status)}
+                          </button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
 
               <div className="flex justify-end mt-6">
                 <Button onClick={handleSave} disabled={markAttendanceMutation.isPending} className="min-w-[140px]">

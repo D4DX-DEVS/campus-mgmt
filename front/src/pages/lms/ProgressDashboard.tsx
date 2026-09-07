@@ -250,8 +250,8 @@ const ProgressDashboard = () => {
                       const content = a.contentId as any;
                       const subject = a.subjectId as any;
                       return (
-                        <div key={a._id} className="flex items-center justify-between p-2 rounded-lg bg-muted/30 text-sm">
-                          <div>
+                        <div key={a._id} className="flex items-center justify-between gap-2 flex-wrap p-2 rounded-lg bg-muted/30 text-sm">
+                          <div className="min-w-0 break-words">
                             <span className="font-medium">{student?.name || 'Student'}</span>
                             <span className="text-muted-foreground"> viewed </span>
                             <span className="font-medium">{content?.title || 'Content'}</span>
@@ -259,7 +259,7 @@ const ProgressDashboard = () => {
                               <Badge variant="outline" className="ml-2 text-xs">{subject.name}</Badge>
                             )}
                           </div>
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground flex-shrink-0">
                             {a.isCompleted && <CheckCircle2 className="w-3.5 h-3.5 text-green-500" />}
                             {a.lastAccessedAt && new Date(a.lastAccessedAt).toLocaleDateString()}
                           </div>

@@ -338,42 +338,35 @@ export const FeeDueTab = ({
                   </div>
                   <Badge variant="outline" className={statusBadge(row.status)}>{row.status}</Badge>
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-sm min-w-0">
-                  <div className="min-w-0"><p className="text-xs text-muted-foreground">Fee</p><p className="break-words">{row.title}</p></div>
-                  <div className="min-w-0"><p className="text-xs text-muted-foreground">Month</p><p>{row.feeMonth}</p></div>
-                  <div className="min-w-0"><p className="text-xs text-muted-foreground">Total</p><p className="break-words">{formatFeeAmount(row.totalFee)}</p></div>
-                  <div className="min-w-0"><p className="text-xs text-muted-foreground">Due</p><p className="font-semibold text-destructive break-words">{formatFeeAmount(row.amountDue)}</p></div>
+                <div className="flex items-center justify-between gap-2 text-sm min-w-0">
+                  <p className="break-words">{row.feeType || row.title}</p>
+                  <p className="font-semibold text-destructive whitespace-nowrap">{formatFeeAmount(row.amountDue)}</p>
                 </div>
-                <p className="text-xs text-muted-foreground">Due date {formatDueDate(row.dueDate)}</p>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => setDetailRow(row)}>View</Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setDetailRow(row)}>View Details</Button>
                   {canCreate && row.status !== 'paid' && !row.invoiceId && (
                     <Button type="button" size="sm" variant="outline" onClick={() => handleGenerateInvoice(row)} disabled={createInvoice.isPending}>
                       Invoice
                     </Button>
                   )}
                   {canCreate && row.status !== 'paid' && (
-                    <Button type="button" size="sm" onClick={() => handleRecordPayment(row)}>Pay</Button>
+                    <Button type="button" size="sm" onClick={() => handleRecordPayment(row)}>Collect Fee</Button>
                   )}
                 </div>
               </div>
             ))}
           </div>
 
+          {/* Desktop: essential columns only — Admission No, Month, Total, Paid, Due date live in View Details */}
           <div className="hidden md:block min-w-0 rounded-xl border overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b bg-muted/40">
                     <th className="px-4 py-3 text-left font-medium text-muted-foreground">Student</th>
-                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">Admission No</th>
                     <th className="px-4 py-3 text-left font-medium text-muted-foreground">Class</th>
-                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">Fee Month</th>
                     <th className="px-4 py-3 text-left font-medium text-muted-foreground">Fee Type</th>
-                    <th className="px-4 py-3 text-right font-medium text-muted-foreground">Total Fee</th>
-                    <th className="px-4 py-3 text-right font-medium text-muted-foreground">Paid</th>
-                    <th className="px-4 py-3 text-right font-medium text-muted-foreground">Amount Due</th>
-                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">Due Date</th>
+                    <th className="px-4 py-3 text-right font-medium text-muted-foreground">Due Amount</th>
                     <th className="px-4 py-3 text-left font-medium text-muted-foreground">Status</th>
                     <th className="px-4 py-3 text-right font-medium text-muted-foreground">Actions</th>
                   </tr>
@@ -381,31 +374,31 @@ export const FeeDueTab = ({
                 <tbody className="divide-y">
                   {rows.map((row) => (
                     <tr key={`${row.studentId}-${row.feeStructureId}`} className="hover:bg-muted/20">
-                      <td className="px-4 py-3 font-medium">{row.studentName}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{row.admissionNo}</td>
-                      <td className="px-4 py-3">{row.className}{row.divisionName ? `-${row.divisionName}` : ''}</td>
-                      <td className="px-4 py-3">{row.feeMonth}</td>
-                      <td className="px-4 py-3">{row.feeType || row.title}</td>
-                      <td className="px-4 py-3 text-right">{formatFeeAmount(row.totalFee)}</td>
-                      <td className="px-4 py-3 text-right">{formatFeeAmount(row.amountPaid)}</td>
-                      <td className="px-4 py-3 text-right font-semibold text-destructive">{formatFeeAmount(row.amountDue)}</td>
-                      <td className="px-4 py-3">{formatDueDate(row.dueDate)}</td>
+                      <td className="px-4 py-3 font-medium max-w-[220px]">
+                        <span className="block truncate">{row.studentName}</span>
+                        <span className="block truncate text-xs font-normal text-muted-foreground">{row.admissionNo}</span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">{row.className}{row.divisionName ? `-${row.divisionName}` : ''}</td>
+                      <td className="px-4 py-3 max-w-[180px] truncate">{row.feeType || row.title}</td>
+                      <td className="px-4 py-3 text-right font-semibold text-destructive whitespace-nowrap">{formatFeeAmount(row.amountDue)}</td>
                       <td className="px-4 py-3"><Badge variant="outline" className={statusBadge(row.status)}>{row.status}</Badge></td>
                       <td className="px-4 py-3 text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="h-4 w-4" /></Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => setDetailRow(row)}>View Details</DropdownMenuItem>
-                            {canCreate && row.status !== 'paid' && !row.invoiceId && (
-                              <DropdownMenuItem onClick={() => handleGenerateInvoice(row)}>Generate Invoice</DropdownMenuItem>
-                            )}
-                            {canCreate && row.status !== 'paid' && (
-                              <DropdownMenuItem onClick={() => handleRecordPayment(row)}>Record Payment</DropdownMenuItem>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        <div className="flex justify-end gap-1">
+                          <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => setDetailRow(row)}>View Details</Button>
+                          {canCreate && row.status !== 'paid' && (
+                            <Button type="button" size="sm" className="h-8" onClick={() => handleRecordPayment(row)}>Collect Fee</Button>
+                          )}
+                          {canCreate && row.status !== 'paid' && !row.invoiceId && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`More actions for ${row.studentName}`}><MoreHorizontal className="h-4 w-4" /></Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => handleGenerateInvoice(row)}>Generate Invoice</DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

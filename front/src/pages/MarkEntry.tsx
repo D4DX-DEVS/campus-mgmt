@@ -338,7 +338,7 @@ const MarkEntryPage = () => {
               </div>
               <div>
                 <Label className="text-xs font-semibold">Class/Division</Label>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Select value={selectedClassId} onValueChange={setSelectedClassId}>
                     <SelectTrigger className="w-[140px]"><SelectValue placeholder="Class" /></SelectTrigger>
                     <SelectContent>
@@ -397,7 +397,7 @@ const MarkEntryPage = () => {
             </div>
 
             {/* Action buttons */}
-            <div className="flex gap-2 print:hidden">
+            <div className="flex flex-wrap gap-2 print:hidden">
               <Button onClick={() => handleSave(false)} disabled={saving}>
                 <Save className="w-4 h-4 mr-2" />{saving ? 'Saving...' : 'Save'}
               </Button>

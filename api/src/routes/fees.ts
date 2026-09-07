@@ -265,6 +265,8 @@ router.get('/', checkPermission('fees', 'read'), async (req: AuthenticatedReques
         .skip(skip)
         .limit(Number(limit))
         .populate('studentId', 'name admissionNo class section')
+        .populate('createdBy', 'name')
+        .populate('invoiceId', 'invoiceNo')
         .lean(),
       FeePayment.countDocuments(filter)
     ]);

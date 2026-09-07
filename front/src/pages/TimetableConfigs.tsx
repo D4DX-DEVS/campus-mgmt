@@ -179,12 +179,12 @@ export default function TimetableConfigs() {
               return (
                 <Card key={config._id}>
                   <CardContent className="p-4">
-                    <div className="flex items-start justify-between mb-3">
-                      <div>
-                        <h3 className="font-medium">{config.name}</h3>
-                        {ayName && <p className="text-xs text-muted-foreground">{ayName}</p>}
+                    <div className="flex items-start justify-between gap-2 mb-3">
+                      <div className="min-w-0">
+                        <h3 className="font-medium break-words">{config.name}</h3>
+                        {ayName && <p className="text-xs text-muted-foreground break-words">{ayName}</p>}
                       </div>
-                      <Badge variant={config.status === 'active' ? 'default' : 'secondary'}>
+                      <Badge variant={config.status === 'active' ? 'default' : 'secondary'} className="shrink-0">
                         {config.status}
                       </Badge>
                     </div>

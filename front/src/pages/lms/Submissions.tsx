@@ -218,7 +218,7 @@ const Submissions = () => {
                   const totalMarks = assessment?.totalMarks ?? assessmentData?.totalMarks;
                   return (
                   <TableRow key={sub._id}>
-                    <TableCell className="font-medium">{getStudentName(sub)}</TableCell>
+                    <TableCell className="font-medium max-w-[160px] truncate">{getStudentName(sub)}</TableCell>
                     <TableCell>{getAdmNo(sub)}</TableCell>
                     {!assessmentId && <TableCell className="text-sm">{assessmentData?.title || '-'}</TableCell>}
                     <TableCell>{sub.attemptNumber}</TableCell>
@@ -265,9 +265,9 @@ const Submissions = () => {
                 if (!q) return null;
                 return (
                   <div key={ans.questionNumber} className="border rounded-lg p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-medium">Q{ans.questionNumber}: {q.questionText}</p>
-                      <Badge variant="outline">{q.marks} marks</Badge>
+                    <div className="flex items-start justify-between gap-2 flex-wrap">
+                      <p className="text-sm font-medium break-words min-w-0 flex-1">Q{ans.questionNumber}: {q.questionText}</p>
+                      <Badge variant="outline" className="flex-shrink-0">{q.marks} marks</Badge>
                     </div>
                     <p className="text-sm text-muted-foreground">
                       Answer: {ans.selectedOption
@@ -331,8 +331,8 @@ const Submissions = () => {
                 const q = assessment.questions.find(qq => qq.questionNumber === ans.questionNumber);
                 return (
                   <div key={ans.questionNumber} className="border rounded-lg p-3 space-y-1">
-                    <p className="text-sm font-medium">Q{ans.questionNumber}: {q?.questionText}</p>
-                    <p className="text-sm">Answer: {ans.selectedOption
+                    <p className="text-sm font-medium break-words">Q{ans.questionNumber}: {q?.questionText}</p>
+                    <p className="text-sm break-words">Answer: {ans.selectedOption
                       ? q?.options.find(o => o.optionId === ans.selectedOption)?.text || ans.selectedOption
                       : ans.textAnswer || '(no answer)'}</p>
                     <div className="flex gap-2">
