@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import websiteService, {
+  getWebsiteOrgId,
   type WebsiteContent,
   type WebsiteFacility,
   type WebsiteFeature,
@@ -153,8 +154,11 @@ export function useOrgSettings() {
   return useQuery({
     queryKey: ['org-settings'],
     queryFn: async () => {
-      const cur = await organizationsApi.getCurrentOrganization();
-      const id = (cur.data as any)?._id || (cur.data as any)?.id;
+      let id = getWebsiteOrgId();
+      if (!id) {
+        const cur = await organizationsApi.getCurrentOrganization();
+        id = (cur.data as any)?._id || (cur.data as any)?.id;
+      }
       if (!id) throw new Error('No organization found');
       const full = await organizationsApi.getOrganization(id);
       return { ...(full.data as unknown as OrgThemeSettings), _id: id };

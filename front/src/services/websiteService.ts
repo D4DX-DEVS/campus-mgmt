@@ -123,6 +123,19 @@ export interface WebsiteMessage {
   createdAt: string;
 }
 
+// School targeted by the Website screens. Only set for platform admins, who have
+// no organization of their own.
+let targetOrgId: string | null = null;
+export const setWebsiteOrgId = (id: string | null) => { targetOrgId = id; };
+export const getWebsiteOrgId = () => targetOrgId;
+
+api.interceptors.request.use((config) => {
+  if (targetOrgId && config.url?.startsWith('/website')) {
+    config.params = { ...config.params, organizationId: targetOrgId };
+  }
+  return config;
+});
+
 const websiteService = {
   // Site content (singleton per org)
   getContent: () => api.get('/website/content').then((r) => r.data),
