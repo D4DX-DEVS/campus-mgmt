@@ -76,11 +76,7 @@ const Website = () => {
 
   const queryClient = useQueryClient();
   const isPlatformAdmin = useAuth().user?.role === 'platform_admin';
-  const [orgId, setOrgId] = useState(() => {
-    // Logout doesn't reload the page, so drop a school picked by a previous user.
-    if (!isPlatformAdmin) setWebsiteOrgId(null);
-    return getWebsiteOrgId();
-  });
+  const [orgId, setOrgId] = useState(getWebsiteOrgId);
   const { data: orgs = [] } = useQuery({
     queryKey: ['website-orgs'],
     queryFn: async () => {

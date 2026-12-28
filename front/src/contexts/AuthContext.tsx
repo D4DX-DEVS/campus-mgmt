@@ -1,6 +1,8 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User, LoginCredentials } from '@/types';
 import { useToast } from '@/hooks/use-toast';
+import { useQueryClient } from '@tanstack/react-query';
+import { setWebsiteOrgId } from '@/services/websiteService';
 import { authService, AccessibleOrg } from '@/services/authService';
 
 interface AuthContextType {
@@ -30,6 +32,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   );
   const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const isAuthenticated = !!user && authService.isAuthenticated();
 
@@ -99,6 +102,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       setIsLoading(true);
       await authService.logout();
+      // Logout doesn't reload the page, so drop everything loaded for this user.
+      setWebsiteOrgId(null);
+      queryClient.clear();
       
       setUser(null);
       setOrganizations([]);
