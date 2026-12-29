@@ -181,7 +181,7 @@ router.get('/next-employee-id', checkPermission('staff', 'read'), async (req: Au
 
     // Find highest existing sequence for this year
     const existing = await Staff.find(
-      { employeeId: { $regex: `^${prefix}\\d+$` } },
+      { organizationId: getOrgBranchForCreate(req).organizationId, employeeId: { $regex: `^${prefix}\\d+$` } },
       { employeeId: 1 }
     ).lean();
 
@@ -252,8 +252,9 @@ router.get('/:id', checkPermission('staff', 'read'), async (req: AuthenticatedRe
 // @access  Private
 router.post('/', checkPermission('staff', 'create'), validate(createStaffSchema), async (req: AuthenticatedRequest, res) => {
   try {
-    // Check if employee ID already exists
-    const existingStaff = await Staff.findOne({ employeeId: req.body.employeeId });
+    // Employee IDs are unique within a school
+    const orgBranch = getOrgBranchForCreate(req);
+    const existingStaff = await Staff.findOne({ organizationId: orgBranch.organizationId, employeeId: req.body.employeeId });
     if (existingStaff) {
       const response: ApiResponse = {
         success: false,
@@ -273,8 +274,6 @@ router.post('/', checkPermission('staff', 'create'), validate(createStaffSchema)
         return res.status(400).json(response);
       }
     }
-
-    const orgBranch = getOrgBranchForCreate(req);
 
     if (!orgBranch.branchId) {
       const response: ApiResponse = {
@@ -306,7 +305,7 @@ router.post('/', checkPermission('staff', 'create'), validate(createStaffSchema)
         // Generate a temporary PIN (will be regenerated on approval)
         const tempPin = Math.floor(1000 + Math.random() * 9000).toString();
         const userRecord = new User({
-          email: staff.email || `staff_${staff.employeeId}@placeholder.local`,
+          email: staff.email || `staff_${staff._id}@placeholder.local`,
           mobile: normalizedMobile,
           pin: tempPin,
           name: staff.name,

@@ -153,7 +153,7 @@ router.get('/next-admission-no', checkPermission('students', 'read'), async (req
 
     // Find highest existing sequence number with this prefix
     const existing = await Student.find(
-      { admissionNo: { $regex: `^${prefix}\\d+$` } },
+      { organizationId: classDoc.organizationId, admissionNo: { $regex: `^${prefix}\\d+$` } },
       { admissionNo: 1 }
     ).lean();
 
@@ -221,16 +221,6 @@ router.get('/:id', checkPermission('students', 'read'), async (req: Authenticate
 // @access  Private
 router.post('/', checkPermission('students', 'create'), validate(createStudentSchema), async (req: AuthenticatedRequest, res) => {
   try {
-    // Check if admission number already exists
-    const existingStudent = await Student.findOne({ admissionNo: req.body.admissionNo });
-    if (existingStudent) {
-      const response: ApiResponse = {
-        success: false,
-        message: 'A student with this Admission Number already exists. Please check and try again.'
-      };
-      return res.status(400).json(response);
-    }
-
     // Get class information
     const classInfo = await Class.findById(req.body.class);
     if (!classInfo) {
@@ -253,12 +243,22 @@ router.post('/', checkPermission('students', 'create'), validate(createStudentSc
       return res.status(400).json(response);
     }
 
+    // Admission numbers are unique within a school
+    const organizationId = orgBranch.organizationId || classInfo.organizationId;
+    if (await Student.exists({ organizationId, admissionNo: req.body.admissionNo })) {
+      const response: ApiResponse = {
+        success: false,
+        message: 'A student with this Admission Number already exists. Please check and try again.'
+      };
+      return res.status(400).json(response);
+    }
+
     // Create student with branch ID, organization ID and class information
     const studentData = {
       ...req.body,
       classId: req.body.class,
       class: classInfo.name,
-      organizationId: orgBranch.organizationId || classInfo.organizationId,
+      organizationId,
       branchId: branchId
     };
 

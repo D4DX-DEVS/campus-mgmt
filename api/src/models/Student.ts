@@ -5,7 +5,6 @@ const StudentSchema = new Schema<IStudent>({
   admissionNo: {
     type: String,
     required: true,
-    unique: true,
     trim: true
   },
   name: {
@@ -219,6 +218,8 @@ const StudentSchema = new Schema<IStudent>({
 });
 
 // Indexes (admissionNo already has unique index)
+// Unique within a school, not across every school
+StudentSchema.index({ organizationId: 1, admissionNo: 1 }, { unique: true });
 StudentSchema.index({ branchId: 1 });
 StudentSchema.index({ organizationId: 1 });
 StudentSchema.index({ class: 1, section: 1 });

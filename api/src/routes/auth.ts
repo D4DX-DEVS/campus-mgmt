@@ -181,50 +181,57 @@ router.post('/parent-login', async (req, res) => {
       $or: [{ fatherPhone: suffix }, { motherPhone: suffix }, { guardianPhone: suffix }]
     });
 
-    // --- Find a student matching the identifier ---
-    let student: any = await Student.findOne({ admissionNo: id, status: 'active' });
+    // --- Find the students matching the identifier ---
+    // Admission numbers are unique within a school, so the same one can match in several
     const idSuffix = phoneSuffix(id);
-    if (!student && idSuffix) {
-      student = await Student.findOne({ ...phoneMatch(idSuffix), status: 'active' });
+    let students: any[] = await Student.find({ admissionNo: id, status: 'active' }).limit(20);
+    if (students.length === 0 && idSuffix) {
+      const student = await Student.findOne({ ...phoneMatch(idSuffix), status: 'active' });
+      if (student) students = [student];
     }
-    if (!student) return rejectLogin();
 
-    // --- Find the parent account for that student ---
-    const parentPhone: string = [student.fatherPhone, student.motherPhone, student.guardianPhone]
-      .map((p?: string) => (p || '').trim())
-      .find((p) => phoneSuffix(p)) || '';
-    const parentSuffix = phoneSuffix(parentPhone);
-    if (!parentSuffix) return rejectLogin();
+    // --- Find the parent account whose PIN matches ---
+    let parentUser: any = null;
+    let parentSuffix: RegExp | null = null;
+    for (const student of students) {
+      const parentPhone: string = [student.fatherPhone, student.motherPhone, student.guardianPhone]
+        .map((p?: string) => (p || '').trim())
+        .find((p) => phoneSuffix(p)) || '';
+      const suffix = phoneSuffix(parentPhone);
+      if (!suffix) continue;
 
-    const parentUser = await User.findOne({ mobile: parentSuffix, role: 'parent' }).select('+pin');
-
-    if (!parentUser) {
-      // First attempt: create the account with a random PIN nobody knows, so the
-      // school can find it in User Access and issue a real one with Reset PIN.
-      if (!(await User.exists({ mobile: parentSuffix }))) {
-        await User.create({
-          email: `parent.${parentPhone.replace(/\D/g, '')}@campus.local`,
-          mobile: parentPhone,
-          pin: randomBytes(16).toString('hex'),
-          name: student.fatherName?.trim() || student.motherName?.trim() || 'Parent',
-          role: 'parent',
-          organizationId: student.organizationId,
-          branchId: student.branchId,
-          linkedStudentIds: [student._id],
-          status: 'active',
-          approvalStatus: 'approved'
-        });
+      const candidate = await User.findOne({ mobile: suffix, role: 'parent' }).select('+pin');
+      if (!candidate) {
+        // First attempt: create the account with a random PIN nobody knows, so the
+        // school can find it in User Access and issue a real one with Reset PIN.
+        if (!(await User.exists({ mobile: suffix }))) {
+          await User.create({
+            email: `parent.${parentPhone.replace(/\D/g, '')}@campus.local`,
+            mobile: parentPhone,
+            pin: randomBytes(16).toString('hex'),
+            name: student.fatherName?.trim() || student.motherName?.trim() || 'Parent',
+            role: 'parent',
+            organizationId: student.organizationId,
+            branchId: student.branchId,
+            linkedStudentIds: [student._id],
+            status: 'active',
+            approvalStatus: 'approved'
+          });
+        }
+        continue;
       }
-      return rejectLogin();
-    }
 
-    if (
-      !(await parentUser.comparePin(pin)) ||
-      parentUser.status !== 'active' ||
-      (parentUser.approvalStatus && parentUser.approvalStatus !== 'approved')
-    ) {
-      return rejectLogin();
+      if (
+        candidate.status === 'active' &&
+        (!candidate.approvalStatus || candidate.approvalStatus === 'approved') &&
+        (await candidate.comparePin(pin))
+      ) {
+        parentUser = candidate;
+        parentSuffix = suffix;
+        break;
+      }
     }
+    if (!parentUser || !parentSuffix) return rejectLogin();
 
     // Link every active student in the parent's own school that lists this phone (siblings)
     const children = await Student.find({

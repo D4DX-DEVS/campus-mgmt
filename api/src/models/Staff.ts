@@ -28,7 +28,6 @@ const StaffSchema = new Schema<IStaff>({
   employeeId: {
     type: String,
     required: true,
-    unique: true,
     trim: true
   },
   name: {
@@ -112,6 +111,8 @@ const StaffSchema = new Schema<IStaff>({
 });
 
 // Indexes
+// Unique within a school, not across every school
+StaffSchema.index({ organizationId: 1, employeeId: 1 }, { unique: true });
 StaffSchema.index({ branchId: 1 });
 StaffSchema.index({ organizationId: 1 });
 StaffSchema.index({ category: 1 });

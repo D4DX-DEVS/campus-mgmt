@@ -7,7 +7,7 @@ import { IClass } from '../types';
  * e.g. GRADEA20260001
  */
 export async function generateNextAdmissionNo(
-  classDoc: Pick<IClass, 'name' | 'academicYear'>,
+  classDoc: Pick<IClass, 'name' | 'academicYear' | 'organizationId'>,
   divisionName?: string
 ): Promise<string> {
   const classNamePart = classDoc.name.replace(/\s+/g, '').toUpperCase();
@@ -16,7 +16,7 @@ export async function generateNextAdmissionNo(
   const prefix = `${classNamePart}${divisionPart}${yearPart}`;
 
   const existing = await Student.find(
-    { admissionNo: { $regex: `^${prefix}\\d+$` } },
+    { organizationId: classDoc.organizationId, admissionNo: { $regex: `^${prefix}\\d+$` } },
     { admissionNo: 1 }
   ).lean();
 
