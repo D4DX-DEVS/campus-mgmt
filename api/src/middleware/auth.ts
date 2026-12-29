@@ -131,6 +131,16 @@ export const authenticate = async (
 
     next();
   } catch (error) {
+    // Only a bad token means the session is over. The app signs the user out on a 401,
+    // so a short database problem must not be reported as one.
+    if (!(error instanceof jwt.JsonWebTokenError)) {
+      console.error('Authentication check failed:', error);
+      res.status(503).json({
+        success: false,
+        message: 'The server could not check your session. Please try again in a moment.'
+      });
+      return;
+    }
     res.status(401).json({
       success: false,
       message: 'Your session has expired. Please log in again.'

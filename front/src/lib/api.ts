@@ -58,8 +58,9 @@ api.interceptors.response.use(
       localStorage.removeItem('auth_user');
       window.location.href = '/login';
     }
-    // Store the HTTP status so the toast interceptor can pick it up
-    setLastErrorStatus(error.response?.status);
+    // Store the HTTP status so the toast interceptor can pick it up.
+    // Not for sign-in: its 401 text would say the session has expired.
+    setLastErrorStatus(isSignIn ? undefined : error.response?.status);
     return Promise.reject(error);
   }
 );

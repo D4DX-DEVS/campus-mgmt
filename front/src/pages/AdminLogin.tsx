@@ -32,7 +32,7 @@ const AdminLogin = () => {
     } catch (error: any) {
       toast({
         title: 'Access Denied',
-        description: error.message || 'Invalid credentials or insufficient access.',
+        description: error.response?.data?.message || error.message || 'Invalid credentials or insufficient access.',
         variant: 'destructive',
       });
     } finally {

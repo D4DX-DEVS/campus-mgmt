@@ -189,7 +189,7 @@ const ExamManagement = () => {
           // Dynamically add academic year options to the filter
           const filters = config.filters.map((f: any) => {
             if (f.key === 'academicYear') {
-              return { ...f, options: academicYears.map(y => ({ label: y.name, value: y.name })) };
+              return { ...f, options: [...new Set(academicYears.map(y => y.name))].map(name => ({ label: name, value: name })) };
             }
             return f;
           });
