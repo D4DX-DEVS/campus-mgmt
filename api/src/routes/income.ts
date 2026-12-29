@@ -12,6 +12,7 @@ import { getNextNumber } from '../utils/sequence';
 import { getAuthorisedSignatureUrl } from '../utils/authorisedSignature';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { toEndOfDay } from '../utils/dateRange';
 
 const router = express.Router();
 
@@ -52,7 +53,7 @@ router.get('/', checkPermission('income', 'read'), async (req: AuthenticatedRequ
     if (startDate && endDate) {
       filter.date = {
         $gte: new Date(startDate as string),
-        $lte: new Date(endDate as string)
+        $lte: toEndOfDay(endDate)
       };
     }
 

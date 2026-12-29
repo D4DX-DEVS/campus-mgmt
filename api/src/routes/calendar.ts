@@ -5,6 +5,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { toEndOfDay } from '../utils/dateRange';
 
 const router = express.Router();
 router.use(authenticate);
@@ -58,7 +59,7 @@ router.get('/', checkPermission('calendar', 'read'), validateQuery(querySchema),
     if (from || to) {
       filter.startDate = {};
       if (from) filter.startDate.$gte = new Date(from);
-      if (to) filter.startDate.$lte = new Date(to);
+      if (to) filter.startDate.$lte = toEndOfDay(to);
     }
     const items = await CalendarEvent.find(filter).sort({ startDate: 1 }).lean();
     res.json({ success: true, message: 'Calendar events retrieved successfully', data: items } as ApiResponse);

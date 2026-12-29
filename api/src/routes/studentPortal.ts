@@ -14,6 +14,7 @@ import { LessonContent } from '../models/LessonContent';
 import { ContentProgress } from '../models/ContentProgress';
 import { LmsAssessment } from '../models/LmsAssessment';
 import { StudentSubmission } from '../models/StudentSubmission';
+import { academicYearMonths, currentFeeMonth, paidMonthsByStructure } from '../utils/feeMonths';
 
 const router = express.Router();
 router.use(authenticate);
@@ -72,11 +73,13 @@ router.get('/my-attendance', async (req: AuthenticatedRequest, res) => {
       organizationId: req.user!.organizationId,
       branchId: req.user!.branchId,
     })
-      .sort({ date: 1 })
+      .sort({ date: 1, updatedAt: 1 })
       .lean();
 
     // Extract only this student's record from each day
-    const dailyAttendance = records.map((rec: any) => {
+    // Keep the latest sheet per day, in case a student is on two
+    const sheetByDay = new Map(records.map((rec: any) => [new Date(rec.date).getTime(), rec]));
+    const dailyAttendance = [...sheetByDay.values()].map((rec: any) => {
       const myRecord = rec.records?.find(
         (r: any) => r.studentId?.toString() === req.user!.studentId?.toString()
       );
@@ -207,6 +210,13 @@ router.get('/my-fees', async (req: AuthenticatedRequest, res) => {
     const totalStructureAmount = feeStructures.reduce((sum: number, fs: any) => sum + (fs.amount || 0), 0);
     const totalPaid = payments.reduce((sum: number, p: any) => sum + (p.totalAmount || 0), 0);
 
+    // The same fees fall due every month, so the balance is what is unpaid for the current month
+    const feeMonth = currentFeeMonth();
+    const paidMonths = paidMonthsByStructure(payments, currentAY?.name || '');
+    const balance = feeStructures
+      .filter((fs: any) => !paidMonths.get(String(fs._id))?.has(feeMonth))
+      .reduce((sum: number, fs: any) => sum + (fs.amount || 0), 0);
+
     res.json({
       success: true,
       data: {
@@ -214,12 +224,17 @@ router.get('/my-fees', async (req: AuthenticatedRequest, res) => {
         className: student.class,
         admissionNo: student.admissionNo,
         academicYear: currentAY?.name || '',
+        feeMonth,
+        feeMonths: currentAY ? academicYearMonths(currentAY) : [],
         payments,
-        feeStructures,
+        feeStructures: feeStructures.map((fs: any) => ({
+          ...fs,
+          paidMonths: [...(paidMonths.get(String(fs._id)) || [])],
+        })),
         summary: {
           totalDue: totalStructureAmount,
           totalPaid,
-          balance: totalStructureAmount - totalPaid,
+          balance,
         },
       },
     });

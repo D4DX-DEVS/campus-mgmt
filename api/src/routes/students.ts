@@ -527,7 +527,8 @@ router.post('/promote', checkPermission('students', 'update'), async (req: Authe
     }
 
     // Verify target class and optional division exist
-    const targetClass = await Class.findById(targetClassId);
+    const { organizationId } = getOrgBranchFilter(req);
+    const targetClass = await Class.findOne({ _id: targetClassId, ...(organizationId && { organizationId }) });
     if (!targetClass) {
       const response: ApiResponse = {
         success: false,
@@ -539,7 +540,7 @@ router.post('/promote', checkPermission('students', 'update'), async (req: Authe
     let targetDivision: any = null;
     if (targetDivisionId && Types.ObjectId.isValid(targetDivisionId)) {
       const Division = require('../models/Division').Division;
-      targetDivision = await Division.findById(targetDivisionId);
+      targetDivision = await Division.findOne({ _id: targetDivisionId, classId: targetClassId });
     }
 
     const promoted = [];
@@ -552,6 +553,14 @@ router.post('/promote', checkPermission('students', 'update'), async (req: Authe
         const student = await Student.findOne(studentFilter);
         if (!student) {
           failed.push({ studentId, reason: 'Student was not found.' });
+          continue;
+        }
+        if (String(student.organizationId) !== String(targetClass.organizationId)) {
+          failed.push({ studentId, reason: 'The target class belongs to another organization.' });
+          continue;
+        }
+        if (String(student.classId) === String(targetClass._id)) {
+          failed.push({ studentId, reason: 'Student is already in this class.' });
           continue;
         }
 
@@ -568,6 +577,8 @@ router.post('/promote', checkPermission('students', 'update'), async (req: Authe
           $push: {
             promotionHistory: {
               fromClass: student.class,
+              fromClassId: student.classId,
+              fromBranchId: student.branchId,
               toClass: targetClass.name,
               fromSection: student.section || '',
               toSection: targetDivision?.name || '',
@@ -659,6 +670,10 @@ router.post('/:id/transfer', checkPermission('students', 'update'), async (req: 
         message: 'Student was not found.'
       };
       return res.status(404).json(response);
+    }
+
+    if (student.status === 'tc_issued') {
+      return res.status(400).json({ success: false, message: 'A transfer certificate has already been issued for this student.' });
     }
 
     if (isInternal) {

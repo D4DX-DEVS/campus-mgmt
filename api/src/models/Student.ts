@@ -180,6 +180,8 @@ const StudentSchema = new Schema<IStudent>({
   },
   promotionHistory: [{
     fromClass: { type: String, trim: true },
+    fromClassId: { type: Schema.Types.ObjectId as any, ref: 'Class' },
+    fromBranchId: { type: Schema.Types.ObjectId as any, ref: 'Branch' },
     toClass: { type: String, trim: true },
     fromSection: { type: String, trim: true },
     toSection: { type: String, trim: true },

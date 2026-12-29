@@ -24,35 +24,42 @@ router.post('/', checkPermission('attendance', 'create'), validate(markAttendanc
     const attendanceDate = new Date(date);
     attendanceDate.setHours(0, 0, 0, 0);
 
-    // Upsert: update if already exists for the same class+section+date
-    const existing = await Attendance.findOne({
-      classId: new Types.ObjectId(classId),
-      section: section || '',
-      date: attendanceDate,
-      branchId: orgBranch.branchId,
-    });
+    // Store one sheet per division, even when the whole class is marked at once, so that
+    // a student never appears on two sheets for the same day.
+    const statusById = new Map<string, string>(records.map((r: any) => [String(r.studentId), r.status]));
+    const students = await Student.find({
+      _id: { $in: [...statusById.keys()] },
+      classId,
+      ...getOrgBranchFilter(req),
+    }).select('section').lean();
+    if (students.length === 0) {
+      return res.status(400).json({ success: false, message: 'None of these students are in the selected class.' });
+    }
 
-    let attendance;
-    if (existing) {
-      existing.records = records.map((r: any) => ({
-        studentId: new Types.ObjectId(r.studentId),
-        status: r.status,
-      }));
-      existing.markedBy = new Types.ObjectId(req.user!._id);
-      attendance = await existing.save();
-    } else {
-      attendance = await Attendance.create({
-        date: attendanceDate,
-        classId: new Types.ObjectId(classId),
-        section: section || '',
-        academicYear,
-        records: records.map((r: any) => ({
-          studentId: new Types.ObjectId(r.studentId),
-          status: r.status,
-        })),
-        markedBy: new Types.ObjectId(req.user!._id),
-        ...orgBranch,
-      });
+    const recordsBySection = new Map<string, any[]>();
+    for (const student of students) {
+      const key = section || student.section || '';
+      if (!recordsBySection.has(key)) recordsBySection.set(key, []);
+      recordsBySection.get(key)!.push({ studentId: student._id, status: statusById.get(String(student._id)) });
+    }
+
+    const sameDay = { classId: new Types.ObjectId(classId), date: attendanceDate, branchId: orgBranch.branchId };
+    const existing = await Attendance.exists({ ...sameDay, section: { $in: [...recordsBySection.keys()] } });
+
+    let attendance: any;
+    for (const [sectionName, sectionRecords] of recordsBySection) {
+      attendance = await Attendance.findOneAndUpdate(
+        { ...sameDay, section: sectionName },
+        {
+          $set: { records: sectionRecords, markedBy: new Types.ObjectId(req.user!._id), academicYear },
+          $setOnInsert: { organizationId: orgBranch.organizationId },
+        },
+        { new: true, upsert: true, runValidators: true }
+      );
+      await Attendance.updateMany(
+        { ...sameDay, section: { $ne: sectionName } },
+        { $pull: { records: { studentId: { $in: sectionRecords.map((r) => r.studentId) } } } } as any
+      );
     }
 
     // Log activity (non-blocking — don't fail the main operation)
@@ -162,7 +169,7 @@ router.get('/report/monthly', checkPermission('attendance', 'read'), async (req:
     filter.date = { $gte: startDate, $lte: endDate };
 
     // Get all attendance records for the month
-    const attendanceRecords = await Attendance.find(filter).sort({ date: 1 }).lean();
+    const attendanceRecords = await Attendance.find(filter).sort({ date: 1, updatedAt: 1 }).lean();
 
     // Get all active students in this class/section
     const studentFilter: any = {
@@ -191,14 +198,18 @@ router.get('/report/monthly', checkPermission('attendance', 'read'), async (req:
         );
         if (studentRecord) {
           daily[day] = studentRecord.status;
-          if (studentRecord.status === 'present' || studentRecord.status === 'late') {
-            presentCount++;
-          } else if (studentRecord.status === 'absent') {
-            absentCount++;
-          } else if (studentRecord.status === 'half_day') {
-            presentCount += 0.5;
-            absentCount += 0.5;
-          }
+        }
+      }
+
+      // Count each day once: older data can hold the same student on two sheets
+      for (const status of Object.values(daily)) {
+        if (status === 'present' || status === 'late') {
+          presentCount++;
+        } else if (status === 'absent') {
+          absentCount++;
+        } else if (status === 'half_day') {
+          presentCount += 0.5;
+          absentCount += 0.5;
         }
       }
 

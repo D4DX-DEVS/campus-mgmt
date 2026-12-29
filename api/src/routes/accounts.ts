@@ -6,6 +6,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { toEndOfDay } from '../utils/dateRange';
 
 const router = express.Router();
 
@@ -181,7 +182,7 @@ router.get('/:id/transactions', checkPermission('accounting', 'read'), async (re
     if (startDate && endDate) {
       filter.transactionDate = {
         $gte: new Date(startDate as string),
-        $lte: new Date(endDate as string)
+        $lte: toEndOfDay(endDate)
       };
     }
 

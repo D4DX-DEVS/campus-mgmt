@@ -5,6 +5,8 @@ import { User } from '../models/User';
 import { OrgMembership } from '../models/OrgMembership';
 import { Organization } from '../models/Organization';
 import { Role } from '../models/Role';
+import { Branch } from '../models/Branch';
+import { Student } from '../models/Student';
 import { authenticate, authorize } from '../middleware/auth';
 import { validate } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
@@ -55,6 +57,34 @@ const updateUserSchema = Joi.object({
     .optional(),
   status: Joi.string().valid('active', 'inactive').optional(),
 });
+
+/**
+ * Checks that apply to creating and editing any account. Returns an error message or null.
+ * Only platform admins may hand out the platform_admin role, and everyone else may only
+ * link branches and students that belong to their own organization.
+ */
+const findAccountScopeError = async (
+  req: AuthenticatedRequest,
+  data: { role?: string; branchId?: string; linkedStudentIds?: string[] }
+): Promise<string | null> => {
+  if (req.user!.role === 'platform_admin') return null;
+  if (data.role === 'platform_admin') return 'Only platform admins can create platform admin accounts';
+
+  const organizationId = req.user!.organizationId;
+  if (data.branchId) {
+    const branch = Types.ObjectId.isValid(data.branchId)
+      && await Branch.exists({ _id: data.branchId, organizationId });
+    if (!branch) return 'The selected branch does not belong to your organization';
+  }
+  if (data.linkedStudentIds?.length) {
+    const ids = [...new Set(data.linkedStudentIds)];
+    if (!ids.every((id) => Types.ObjectId.isValid(id))) return 'One or more linked students were not found';
+    const scope: any = { _id: { $in: ids }, organizationId };
+    if (req.user!.role === 'branch_admin') scope.branchId = req.user!.branchId;
+    if (await Student.countDocuments(scope) !== ids.length) return 'One or more linked students were not found';
+  }
+  return null;
+};
 
 /**
  * Resolve and authorize a Role assignment (roleId) for the caller.
@@ -225,6 +255,11 @@ router.post('/', authorize('platform_admin', 'org_admin', 'branch_admin'), valid
       return res.status(403).json(response);
     }
 
+    const scopeError = await findAccountScopeError(req, { role, branchId, linkedStudentIds: req.body.linkedStudentIds });
+    if (scopeError) {
+      return res.status(403).json({ success: false, message: scopeError });
+    }
+
     const existingUser = await User.findOne({
       $or: [{ email }, { mobile }]
     });
@@ -369,7 +404,12 @@ router.put('/:id', authorize('platform_admin', 'org_admin', 'branch_admin'), val
         return res.status(403).json(response);
       }
 
-      if (req.body.role && ['platform_admin', 'org_admin', 'branch_admin'].includes(req.body.role)) {
+      const isSelf = userToUpdate._id.toString() === req.user!._id.toString();
+      if (!isSelf && ['platform_admin', 'org_admin', 'branch_admin'].includes(userToUpdate.role)) {
+        return res.status(403).json({ success: false, message: 'Branch admins cannot edit other admin accounts' });
+      }
+
+      if (req.body.role && req.body.role !== userToUpdate.role && ['platform_admin', 'org_admin', 'branch_admin'].includes(req.body.role)) {
         const response: ApiResponse = {
           success: false,
           message: 'Branch admins cannot assign admin roles'
@@ -384,6 +424,11 @@ router.put('/:id', authorize('platform_admin', 'org_admin', 'branch_admin'), val
         };
         return res.status(403).json(response);
       }
+    }
+
+    const scopeError = await findAccountScopeError(req, req.body);
+    if (scopeError) {
+      return res.status(403).json({ success: false, message: scopeError });
     }
 
     if (req.body.email && req.body.email !== userToUpdate.email) {

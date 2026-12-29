@@ -6,6 +6,7 @@ import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { toEndOfDay } from '../utils/dateRange';
 
 const router = express.Router();
 
@@ -69,12 +70,12 @@ router.get('/', checkPermission('activity_logs', 'read'), validateQuery(queryAct
     if (startDate && endDate) {
       filter.timestamp = {
         $gte: new Date(startDate as string),
-        $lte: new Date(endDate as string)
+        $lte: toEndOfDay(endDate)
       };
     } else if (startDate) {
       filter.timestamp = { $gte: new Date(startDate as string) };
     } else if (endDate) {
-      filter.timestamp = { $lte: new Date(endDate as string) };
+      filter.timestamp = { $lte: toEndOfDay(endDate) };
     }
 
     // Calculate pagination
@@ -265,12 +266,12 @@ router.get('/user/:userId', checkPermission('activity_logs', 'read'), validateQu
     if (startDate && endDate) {
       filter.timestamp = {
         $gte: new Date(startDate as string),
-        $lte: new Date(endDate as string)
+        $lte: toEndOfDay(endDate)
       };
     } else if (startDate) {
       filter.timestamp = { $gte: new Date(startDate as string) };
     } else if (endDate) {
-      filter.timestamp = { $lte: new Date(endDate as string) };
+      filter.timestamp = { $lte: toEndOfDay(endDate) };
     }
 
     // Calculate pagination
@@ -325,12 +326,16 @@ router.delete('/cleanup', checkPermission('activity_logs', 'delete'), async (req
       return res.status(403).json(response);
     }
 
-    const { days = 20 } = req.query;
+    const days = Number(req.query.days ?? 20);
+    if (!Number.isFinite(days) || days < 1) {
+      return res.status(400).json({ success: false, message: 'Days must be 1 or more.' });
+    }
     const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - Number(days));
+    cutoffDate.setDate(cutoffDate.getDate() - days);
 
     const result = await ActivityLog.deleteMany({
-      timestamp: { $lt: cutoffDate }
+      timestamp: { $lt: cutoffDate },
+      ...getOrgBranchFilter(req)
     });
 
     // Log the cleanup activity
@@ -341,7 +346,8 @@ router.delete('/cleanup', checkPermission('activity_logs', 'delete'), async (req
       action: 'CLEANUP',
       module: 'ActivityLogs',
       details: `Cleaned up ${result.deletedCount} activity logs older than ${days} days`,
-      ipAddress: req.ip
+      ipAddress: req.ip,
+      organizationId: req.user!.organizationId
     });
 
     const response: ApiResponse = {

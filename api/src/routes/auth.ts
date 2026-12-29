@@ -393,6 +393,10 @@ router.post('/register', authenticate, authorize('platform_admin', 'org_admin'),
   try {
     const { email, mobile, pin, name, role, branchId, organizationId, permissions, status } = req.body;
 
+    if (role === 'platform_admin' && req.user!.role !== 'platform_admin') {
+      return res.status(403).json({ success: false, message: 'Only platform admins can create platform admin accounts' });
+    }
+
     // Determine organizationId
     let assignedOrgId;
     if (role === 'platform_admin') {

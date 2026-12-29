@@ -692,7 +692,7 @@ router.get(
       }
 
       // Build query
-      const query: any = { ...branchFilter, ...searchFilter };
+      const query: any = { ...branchFilter, ...searchFilter, status: { $ne: 'cancelled' } };
       if (Object.keys(dateFilter).length > 0) {
         query.paymentDate = dateFilter;
       }
@@ -978,7 +978,7 @@ router.get(
 
       // Fiscal year: April to March
       const startDate = new Date(reportYear, 3, 1); // April 1st
-      const endDate = new Date(reportYear + 1, 2, 31); // March 31st
+      const endDate = new Date(reportYear + 1, 2, 31, 23, 59, 59, 999); // March 31st
 
       // Branch filter
       const branchFilter: any = {};

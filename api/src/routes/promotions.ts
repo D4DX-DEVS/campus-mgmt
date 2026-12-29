@@ -62,24 +62,35 @@ router.post('/promote', checkPermission('promotions', 'update'), validate(promot
   try {
     const orgBranch = getOrgBranchForCreate(req);
     const { fromAcademicYear, toAcademicYear, promotions } = req.body;
+    const scope = getOrgBranchFilter(req);
 
     let promotedCount = 0;
     let detainedCount = 0;
     let tcCount = 0;
+    let skippedCount = 0;
 
     for (const promo of promotions) {
       try {
+        // Only students of the caller's own school, and only once per academic year
+        const currentStudent = await Student.findOne({ _id: promo.studentId, ...scope });
+        const alreadyDone = ((currentStudent as any)?.promotionHistory || [])
+          .some((h: any) => h.status === 'promoted' && h.fromAcademicYear === fromAcademicYear && h.toAcademicYear === toAcademicYear);
+        if (!currentStudent || currentStudent.status === 'tc_issued' || alreadyDone) {
+          skippedCount++;
+          continue;
+        }
+
         if (promo.status === 'promoted') {
-          const targetClass = await Class.findById(promo.toClassId);
+          // The target may be in another branch of the same organization
+          const targetClass = await Class.findOne({ _id: promo.toClassId, organizationId: currentStudent.organizationId });
           let targetDivision = (promo.toDivisionId && Types.ObjectId.isValid(promo.toDivisionId))
-            ? await Division.findById(promo.toDivisionId)
+            ? await Division.findOne({ _id: promo.toDivisionId, classId: promo.toClassId })
             : null;
 
-          if (!targetClass) continue;
-
-          // Fetch the current student to record from-class info in history
-          const currentStudent = await Student.findById(promo.studentId);
-          if (!currentStudent) continue;
+          if (!targetClass) {
+            skippedCount++;
+            continue;
+          }
 
           const studentUpdate: any = {
             classId: new Types.ObjectId(promo.toClassId),
@@ -90,6 +101,8 @@ router.post('/promote', checkPermission('promotions', 'update'), validate(promot
             $push: {
               promotionHistory: {
                 fromClass: currentStudent.class,
+                fromClassId: currentStudent.classId,
+                fromBranchId: currentStudent.branchId,
                 toClass: targetClass.name,
                 fromSection: currentStudent.section || '',
                 toSection: targetDivision?.name || '',
@@ -116,8 +129,8 @@ router.post('/promote', checkPermission('promotions', 'update'), validate(promot
             lastPromotedYear: fromAcademicYear,
             $push: {
               promotionHistory: {
-                fromClass: (await Student.findById(promo.studentId))?.class || '',
-                toClass: (await Student.findById(promo.studentId))?.class || '',
+                fromClass: currentStudent.class || '',
+                toClass: currentStudent.class || '',
                 fromAcademicYear,
                 toAcademicYear,
                 status: 'detained',
@@ -128,14 +141,13 @@ router.post('/promote', checkPermission('promotions', 'update'), validate(promot
           });
           detainedCount++;
         } else if (promo.status === 'tc_issued') {
-          const currentStudent = await Student.findById(promo.studentId);
           await Student.findByIdAndUpdate(promo.studentId, {
             status: 'inactive',
             lastPromotedAt: new Date(),
             lastPromotedYear: fromAcademicYear,
             $push: {
               promotionHistory: {
-                fromClass: currentStudent?.class || '',
+                fromClass: currentStudent.class || '',
                 toClass: '',
                 fromAcademicYear,
                 toAcademicYear,
@@ -165,8 +177,8 @@ router.post('/promote', checkPermission('promotions', 'update'), validate(promot
 
     res.json({
       success: true,
-      message: `Promoted ${promotedCount} students. Detained: ${detainedCount}. TC Issued: ${tcCount}.`,
-      data: { promoted: promotedCount, detained: detainedCount, tcIssued: tcCount }
+      message: `Promoted ${promotedCount} students. Detained: ${detainedCount}. TC Issued: ${tcCount}.${skippedCount ? ` Skipped: ${skippedCount} (already processed for this year, or not found).` : ''}`,
+      data: { promoted: promotedCount, detained: detainedCount, tcIssued: tcCount, skipped: skippedCount }
     });
   } catch (err) {
     console.error('Promotion error:', err);
@@ -180,7 +192,7 @@ router.post('/revert/:studentId', checkPermission('promotions', 'update'), async
     const { studentId } = req.params;
     const orgBranch = getOrgBranchForCreate(req);
 
-    const student = await Student.findById(studentId);
+    const student = await Student.findOne({ _id: studentId, ...getOrgBranchFilter(req) });
     if (!student) {
       return res.status(404).json({ success: false, message: 'Student not found.' });
     }
@@ -205,10 +217,15 @@ router.post('/revert/:studentId', checkPermission('promotions', 'update'), async
     const fromClassName = lastPromotion.fromClass;
     const fromSection = lastPromotion.fromSection || '';
 
-    // Find the class document matching fromClass name (prefer same branch)
-    const classFilter: any = { name: fromClassName, status: 'active' };
-    Object.assign(classFilter, getOrgBranchFilter(req));
-    const fromClassDoc = await Class.findOne(classFilter) || await Class.findOne({ name: fromClassName, status: 'active' });
+    // Use the recorded class; older entries only have its name, so match that within the same school and year
+    const sameSchool = { organizationId: student.organizationId };
+    const byName = { ...sameSchool, branchId: student.branchId, name: fromClassName, status: 'active' };
+    const fromClassDoc = lastPromotion.fromClassId
+      ? await Class.findOne({ _id: lastPromotion.fromClassId, ...sameSchool })
+      : await Class.findOne({ ...byName, academicYear: lastPromotion.fromAcademicYear }) || await Class.findOne(byName);
+    if (!fromClassDoc) {
+      return res.status(400).json({ success: false, message: `The previous class "${fromClassName}" no longer exists, so this promotion cannot be reverted.` });
+    }
 
     // Remove only the specific promoted entry (not just the last element)
     const newHistory = history.filter((_: any, i: number) => i !== lastPromotionIdx);
@@ -224,10 +241,8 @@ router.post('/revert/:studentId', checkPermission('promotions', 'update'), async
       lastPromotedYear: lastRemaining?.toAcademicYear || null,
     };
 
-    if (fromClassDoc) {
-      revertSetFields.classId = fromClassDoc._id;
-      if (fromClassDoc.branchId) revertSetFields.branchId = fromClassDoc.branchId;
-    }
+    revertSetFields.classId = fromClassDoc._id;
+    if (fromClassDoc.branchId) revertSetFields.branchId = fromClassDoc.branchId;
 
     await Student.findByIdAndUpdate(studentId, { $set: revertSetFields });
 

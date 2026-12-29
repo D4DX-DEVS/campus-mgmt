@@ -167,7 +167,7 @@ const SECRET_SELECT = '+communication.whatsapp.apiSecret +communication.email.sm
 async function getScopedConfigDoc(req: AuthenticatedRequest, scope: 'org' | 'branch', branchId?: string): Promise<{ doc: any; error?: string; status?: number }> {
   const role = req.user!.role;
   const orgId = req.user!.organizationId?.toString() || (req.query.organizationId as string) || undefined;
-  if (!orgId) return { doc: null, error: 'Organization context is required.', status: 400 };
+  if (!orgId) return { doc: null, error: 'These settings belong to a school. Sign in as that school\'s admin to change them.', status: 400 };
 
   if (scope === 'branch') {
     const targetBranch = role === 'branch_admin' ? req.user!.branchId?.toString() : branchId;
@@ -441,11 +441,12 @@ function templateOrgId(req: AuthenticatedRequest): any {
 router.get('/templates', checkPermission('communication', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const organizationId = templateOrgId(req);
-    if (!organizationId) return res.status(400).json({ success: false, message: 'Organization context is required.' } as ApiResponse);
-
     const filter: any = { organizationId };
     if (req.query.purpose) filter.purpose = req.query.purpose;
-    const saved = await CommunicationTemplate.find(filter).sort({ purpose: 1, updatedAt: -1 }).lean();
+    // A platform admin has no school of their own, so only the standard templates are shown
+    const saved = organizationId
+      ? await CommunicationTemplate.find(filter).sort({ purpose: 1, updatedAt: -1 }).lean()
+      : [];
 
     // Synthesize defaults for standard purposes the org hasn't customized yet.
     const covered = new Set(saved.map((t) => t.purpose));

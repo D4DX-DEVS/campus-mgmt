@@ -7,6 +7,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { User } from '../models/User';
 
 const router = express.Router();
 router.use(authenticate);
@@ -61,11 +62,13 @@ router.post('/', validate(createSchema), async (req: AuthenticatedRequest, res) 
 
     if (staffId && isAdmin) {
       // Admin creating on behalf of a staff member
-      const staff = await Staff.findById(staffId);
+      const staff = await Staff.findOne({ _id: staffId, ...getOrgBranchFilter(req) });
       if (!staff) {
         return res.status(404).json({ success: false, message: 'Staff member not found' });
       }
-      userId = staff._id as any;
+      // File it under the person's login, so they can see it themselves
+      const login = await User.findOne({ staffId: staff._id }).select('_id').lean();
+      userId = (login?._id || staff._id) as any;
       userName = staff.name;
       role = staff.designation || 'staff';
     } else {
@@ -164,7 +167,7 @@ router.put('/:id/review', checkPermission('staff', 'update'), validate(reviewSch
       return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
     }
 
-    const leave = await StaffLeaveRequest.findById(id);
+    const leave = await StaffLeaveRequest.findOne({ _id: id, ...getOrgBranchFilter(req) });
     if (!leave) {
       return res.status(404).json({ success: false, message: 'Leave request was not found.' });
     }
@@ -195,7 +198,7 @@ router.delete('/:id', async (req: AuthenticatedRequest, res) => {
       return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
     }
 
-    const leave = await StaffLeaveRequest.findById(id);
+    const leave = await StaffLeaveRequest.findOne({ _id: id, ...getOrgBranchFilter(req) });
     if (!leave) {
       return res.status(404).json({ success: false, message: 'Not found' });
     }

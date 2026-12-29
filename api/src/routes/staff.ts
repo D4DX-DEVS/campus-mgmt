@@ -440,6 +440,9 @@ router.delete('/:id', checkPermission('staff', 'delete'), async (req: Authentica
       return res.status(404).json(response);
     }
 
+    // Their login must stop working too
+    await User.updateMany({ staffId: staff._id }, { $set: { status: 'inactive' } });
+
     // Log activity
     await ActivityLog.create({
       userId: req.user!._id,
@@ -654,6 +657,9 @@ router.post('/:id/separation', checkPermission('staff', 'update'), validate(sepa
     staff.lastWorkingDate = lastWorkingDate;
     staff.separationReason = separationReason;
     await staff.save();
+
+    // Their login must stop working too
+    await User.updateMany({ staffId: staff._id }, { $set: { status: 'inactive' } });
 
     const actionLabel = separationType === 'terminated' ? 'Terminated' : 'Resigned';
 

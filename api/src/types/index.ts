@@ -143,6 +143,8 @@ export interface IStudent {
   lastPromotedYear?: string;
   promotionHistory?: Array<{
     fromClass?: string;
+    fromClassId?: string;
+    fromBranchId?: string;
     toClass?: string;
     fromSection?: string;
     toSection?: string;

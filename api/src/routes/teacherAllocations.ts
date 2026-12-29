@@ -191,7 +191,7 @@ router.delete('/:id', authorize('platform_admin', 'org_admin', 'branch_admin'), 
     const { id } = req.params;
     if (!Types.ObjectId.isValid(id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
 
-    const result = await TeacherAllocation.findByIdAndDelete(id);
+    const result = await TeacherAllocation.findOneAndDelete({ _id: id, ...getOrgBranchFilter(req) });
     if (!result) return res.status(404).json({ success: false, message: 'Not found' });
 
     res.json({ success: true, message: 'Allocation removed' });

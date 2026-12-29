@@ -11,6 +11,7 @@ import { AcademicYear } from '../models/AcademicYear';
 import { Timetable } from '../models/Timetable';
 import { TimetableConfig } from '../models/TimetableConfig';
 import { Homework } from '../models/Homework';
+import { Division } from '../models/Division';
 import { LeaveRequest } from '../models/LeaveRequest';
 import { BookIssue } from '../models/BookIssue';
 import { Chapter } from '../models/Chapter';
@@ -18,6 +19,7 @@ import { LessonContent } from '../models/LessonContent';
 import { ContentProgress } from '../models/ContentProgress';
 import { LmsAssessment } from '../models/LmsAssessment';
 import { StudentSubmission } from '../models/StudentSubmission';
+import { academicYearMonths, currentFeeMonth, paidMonthsByStructure } from '../utils/feeMonths';
 
 const router = express.Router();
 router.use(authenticate);
@@ -47,6 +49,13 @@ async function requireParent(
     });
   }
   next();
+}
+
+/** Students store their division by name; homework and timetables use its id. */
+async function findDivisionId(student: any) {
+  if (!student.section) return null;
+  const division = await Division.findOne({ classId: student.classId, name: student.section }).select('_id').lean();
+  return division?._id || null;
 }
 
 /**
@@ -119,10 +128,12 @@ router.get('/child/:id/attendance', async (req: AuthenticatedRequest, res) => {
       organizationId: student.organizationId,
       branchId: student.branchId,
     })
-      .sort({ date: 1 })
+      .sort({ date: 1, updatedAt: 1 })
       .lean();
 
-    const daily = records.map((rec: any) => {
+    // Keep the latest sheet per day, in case a student is on two
+    const sheetByDay = new Map(records.map((rec: any) => [new Date(rec.date).getTime(), rec]));
+    const daily = [...sheetByDay.values()].map((rec: any) => {
       const mine = rec.records?.find(
         (r: any) => r.studentId?.toString() === String(req.params.id)
       );
@@ -256,6 +267,13 @@ router.get('/child/:id/fees', async (req: AuthenticatedRequest, res) => {
       0
     );
 
+    // The same fees fall due every month, so the balance is what is unpaid for the current month
+    const feeMonth = currentFeeMonth();
+    const paidMonths = paidMonthsByStructure(payments, currentAY?.name || '');
+    const balance = feeStructures
+      .filter((fs: any) => !paidMonths.get(String(fs._id))?.has(feeMonth))
+      .reduce((sum: number, fs: any) => sum + (fs.amount || 0), 0);
+
     res.json({
       success: true,
       data: {
@@ -263,9 +281,14 @@ router.get('/child/:id/fees', async (req: AuthenticatedRequest, res) => {
         className: student.class,
         admissionNo: student.admissionNo,
         academicYear: currentAY?.name || '',
+        feeMonth,
+        feeMonths: currentAY ? academicYearMonths(currentAY) : [],
         payments,
-        feeStructures,
-        summary: { totalDue, totalPaid, balance: totalDue - totalPaid },
+        feeStructures: feeStructures.map((fs: any) => ({
+          ...fs,
+          paidMonths: [...(paidMonths.get(String(fs._id)) || [])],
+        })),
+        summary: { totalDue, totalPaid, balance },
       },
     });
   } catch (error: any) {
@@ -284,8 +307,11 @@ router.get('/child/:id/homework', async (req: AuthenticatedRequest, res) => {
       });
     }
 
+    const divisionId = await findDivisionId(student);
     const homework = await Homework.find({
       classId: student.classId,
+      // Homework without a division is for the whole class
+      divisionId: { $in: [null, divisionId] },
       organizationId: student.organizationId,
       branchId: student.branchId,
     })
@@ -309,8 +335,10 @@ router.get('/child/:id/timetable', async (req: AuthenticatedRequest, res) => {
       });
     }
 
+    const divisionId = await findDivisionId(student);
     const timetable = await Timetable.findOne({
       classId: student.classId,
+      ...(divisionId && { divisionId }),
       status: 'active',
       organizationId: student.organizationId,
       branchId: student.branchId,

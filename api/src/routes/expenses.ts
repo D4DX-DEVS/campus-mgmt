@@ -9,6 +9,7 @@ import Joi from 'joi';
 import { getNextNumber } from '../utils/sequence';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { toEndOfDay } from '../utils/dateRange';
 
 const router = express.Router();
 
@@ -157,12 +158,12 @@ router.get('/', checkPermission('expenses', 'read'), validateQuery(queryExpenses
     if (startDate && endDate) {
       filter.date = {
         $gte: new Date(startDate as string),
-        $lte: new Date(endDate as string)
+        $lte: toEndOfDay(endDate)
       };
     } else if (startDate) {
       filter.date = { $gte: new Date(startDate as string) };
     } else if (endDate) {
-      filter.date = { $lte: new Date(endDate as string) };
+      filter.date = { $lte: toEndOfDay(endDate) };
     }
 
     // Calculate pagination

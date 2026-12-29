@@ -147,7 +147,8 @@ router.get('/', checkPermission('classes', 'read'), validateQuery(queryClassesSc
 // @access  Private
 router.get('/:id', checkPermission('classes', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
-    const filter: any = { _id: req.params.id };
+    // Aggregations do not convert ids from text like normal queries do
+    const filter: any = { _id: new Types.ObjectId(req.params.id) };
 
     // Branch filter for non-super admins
     Object.assign(filter, getOrgBranchFilter(req));
@@ -283,6 +284,14 @@ router.put('/:id', checkPermission('classes', 'update'), validate(updateClassSch
       return res.status(404).json(response);
     }
 
+    // Students and divisions keep a copy of the class name
+    if (req.body.name) {
+      await Promise.all([
+        Student.updateMany({ classId: updatedClass._id }, { $set: { class: updatedClass.name } }),
+        Division.updateMany({ classId: updatedClass._id }, { $set: { className: updatedClass.name } })
+      ]);
+    }
+
     // Log activity
     await ActivityLog.create({
       userId: req.user!._id,
@@ -333,7 +342,7 @@ router.delete('/:id', checkPermission('classes', 'delete'), async (req: Authenti
     }
 
     // Check if class has students
-    const studentsCount = await Student.countDocuments({ class: req.params.id });
+    const studentsCount = await Student.countDocuments({ classId: req.params.id });
     if (studentsCount > 0) {
       const response: ApiResponse = {
         success: false,

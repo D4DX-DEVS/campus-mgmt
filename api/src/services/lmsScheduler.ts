@@ -96,7 +96,7 @@ async function processRecurringAssignments() {
           divisionIds: assignment.divisionIds,
           availableFrom: now,
           availableUntil: assignment.availableUntil,
-          dueDate: assignment.dueDate ? calculateNextDue(assignment.dueDate, assignment.recurringConfig.frequency) : undefined,
+          dueDate: assignment.dueDate ? nextDueDate(now, assignment) : undefined,
           status: 'active',
           isPublished: true,
           assignedBy: assignment.assignedBy,
@@ -122,15 +122,10 @@ async function processRecurringAssignments() {
   }
 }
 
-function calculateNextDue(originalDue: Date, frequency: string): Date {
-  const due = new Date(originalDue);
-  switch (frequency) {
-    case 'daily': due.setDate(due.getDate() + 1); break;
-    case 'weekly': due.setDate(due.getDate() + 7); break;
-    case 'bi_weekly': due.setDate(due.getDate() + 14); break;
-    case 'monthly': due.setMonth(due.getMonth() + 1); break;
-  }
-  return due;
+/** Give each new instance as long to finish as the original had. */
+function nextDueDate(now: Date, assignment: { dueDate?: Date; availableFrom: Date }): Date {
+  const timeAllowed = new Date(assignment.dueDate!).getTime() - new Date(assignment.availableFrom).getTime();
+  return new Date(now.getTime() + Math.max(0, timeAllowed));
 }
 
 export function startLmsScheduler() {

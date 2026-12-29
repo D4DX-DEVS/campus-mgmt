@@ -59,7 +59,7 @@ CouponSchema.index({ organizationId: 1, status: 1 });
 
 export interface CouponEvaluationInput {
   subtotal: number;
-  feeTypes: string[];
+  feeItems: Array<{ feeType: string; amount: number }>;
   classId?: string;
   studentUsageCount?: number;
 }
@@ -85,9 +85,12 @@ export function evaluateCoupon(coupon: ICoupon, input: CouponEvaluationInput): C
   if (coupon.minOrderAmount && input.subtotal < coupon.minOrderAmount) {
     return { valid: false, reason: `Minimum order amount for this coupon is ${coupon.minOrderAmount}.`, discount: 0 };
   }
+  // A fee-type coupon only discounts the fees it was made for, not the whole order
+  let eligibleAmount = input.subtotal;
   if (coupon.appliesTo === 'fee_types' && coupon.feeTypes.length > 0) {
-    const matches = input.feeTypes.some((ft) => coupon.feeTypes.includes(ft));
-    if (!matches) return { valid: false, reason: 'This coupon does not apply to the selected fees.', discount: 0 };
+    const eligibleItems = input.feeItems.filter((item) => coupon.feeTypes.includes(item.feeType));
+    eligibleAmount = eligibleItems.reduce((sum, item) => sum + item.amount, 0);
+    if (eligibleItems.length === 0) return { valid: false, reason: 'This coupon does not apply to the selected fees.', discount: 0 };
   }
   if (coupon.appliesTo === 'classes' && coupon.classIds.length > 0) {
     const matches = input.classId && coupon.classIds.some((id) => id.toString() === input.classId);
@@ -95,12 +98,12 @@ export function evaluateCoupon(coupon: ICoupon, input: CouponEvaluationInput): C
   }
 
   let discount = coupon.discountType === 'percentage'
-    ? (input.subtotal * coupon.discountValue) / 100
+    ? (eligibleAmount * coupon.discountValue) / 100
     : coupon.discountValue;
   if (coupon.discountType === 'percentage' && coupon.maxDiscountAmount) {
     discount = Math.min(discount, coupon.maxDiscountAmount);
   }
-  discount = Math.min(discount, input.subtotal);
+  discount = Math.min(discount, eligibleAmount);
   discount = Number(discount.toFixed(3));
 
   return { valid: true, discount };

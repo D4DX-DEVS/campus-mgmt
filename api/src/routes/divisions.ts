@@ -1,5 +1,5 @@
 import express from 'express';
-import mongoose from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 import { Division } from '../models/Division';
 import { Class } from '../models/Class';
 import { Staff } from '../models/Staff';
@@ -11,6 +11,7 @@ import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { Attendance } from '../models/Attendance';
 
 const router = express.Router();
 
@@ -76,7 +77,7 @@ router.get('/', checkPermission('divisions', 'read'), validateQuery(queryDivisio
       ];
     }
 
-    if (classId) filter.classId = classId;
+    if (classId) filter.classId = new Types.ObjectId(String(classId)); // aggregations do not convert ids
     if (status) filter.status = status;
 
     // Calculate pagination
@@ -121,7 +122,7 @@ router.get('/', checkPermission('divisions', 'read'), validateQuery(queryDivisio
     const divisionsWithStudentCount = await Promise.all(
       divisions.map(async (division) => {
         const studentCount = await Student.countDocuments({
-          class: division.className,
+          classId: division.classId,
           section: division.name,
           branchId: division.branchId
         });
@@ -161,7 +162,7 @@ router.get('/', checkPermission('divisions', 'read'), validateQuery(queryDivisio
 // @access  Private
 router.get('/:id', checkPermission('divisions', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
-    const filter: any = { _id: req.params.id };
+    const filter: any = { _id: new Types.ObjectId(req.params.id) };
 
     // Branch filter for non-super admins
     Object.assign(filter, getOrgBranchFilter(req));
@@ -205,7 +206,7 @@ router.get('/:id', checkPermission('divisions', 'read'), async (req: Authenticat
 
     // Get student count
     const studentCount = await Student.countDocuments({
-      class: division.className,
+      classId: division.classId,
       section: division.name,
       branchId: division.branchId
     });
@@ -400,6 +401,15 @@ router.put('/:id', checkPermission('divisions', 'update'), validate(updateDivisi
       { new: true, runValidators: true }
     );
 
+    // Students and attendance refer to their division by name
+    if (req.body.name && req.body.name !== existingDivision.name) {
+      const sameDivision = { classId: existingDivision.classId, section: existingDivision.name };
+      await Promise.all([
+        Student.updateMany(sameDivision, { $set: { section: req.body.name } }),
+        Attendance.updateMany(sameDivision, { $set: { section: req.body.name } })
+      ]);
+    }
+
     // Log activity
     await ActivityLog.create({
       userId: req.user!._id,
@@ -450,7 +460,7 @@ router.delete('/:id', checkPermission('divisions', 'delete'), async (req: Authen
 
     // Check if division has students
     const studentsCount = await Student.countDocuments({
-      class: division.className,
+      classId: division.classId,
       section: division.name,
       branchId: division.branchId
     });

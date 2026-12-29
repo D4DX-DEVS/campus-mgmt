@@ -386,7 +386,7 @@ router.get('/stats/overview', checkPermission('payroll', 'read'), async (req: Au
     ] = await Promise.all([
       PayrollEntry.countDocuments(filter),
       PayrollEntry.aggregate([
-        { $match: filter },
+        { $match: { ...filter, status: 'paid' } },
         { $group: { _id: null, total: { $sum: '$netSalary' } } }
       ]),
       PayrollEntry.aggregate([

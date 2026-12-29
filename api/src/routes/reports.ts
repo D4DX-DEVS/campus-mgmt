@@ -18,6 +18,8 @@ import { AuthenticatedRequest, ApiResponse } from '../types';
 import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { toEndOfDay } from '../utils/dateRange';
+import { currentFeeMonth, paidMonthsByStructure } from '../utils/feeMonths';
 
 const router = express.Router();
 
@@ -141,7 +143,7 @@ router.get('/platform-dashboard', authorize('platform_admin'), async (req: Authe
 // @desc    Get dashboard overview report
 // @route   GET /api/reports/dashboard
 // @access  Private
-router.get('/dashboard', async (req: AuthenticatedRequest, res) => {
+router.get('/dashboard', checkPermission('reports', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = {};
 
@@ -303,7 +305,7 @@ router.get('/financial', checkPermission('reports', 'read'), validateQuery(finan
 
     const dateFilter = {
       $gte: new Date(startDate as string),
-      $lte: new Date(endDate as string)
+      $lte: toEndOfDay(endDate)
     };
 
     const [
@@ -712,7 +714,7 @@ router.get('/fees', checkPermission('reports', 'read'), validateQuery(dateRangeS
 
     const dateFilter = {
       $gte: new Date(startDate as string),
-      $lte: new Date(endDate as string)
+      $lte: toEndOfDay(endDate)
     };
 
     const [
@@ -852,27 +854,30 @@ router.get('/fee-dues', checkPermission('reports', 'read'), async (req: Authenti
           }).lean()
         : [],
       FeePayment.find({ ...orgFilter, status: { $ne: 'cancelled' } })
-        .select('studentId feeItems.feeStructureId')
+        .select('studentId feeItems.feeStructureId feeMonth feeMonths academicYear paymentDate')
         .lean()
     ]);
 
-    const paidIds = new Set<string>();
+    // Fees repeat every month, so a fee is due unless it was paid for the current month
+    const feeMonth = currentFeeMonth();
+    const paymentsByStudent = new Map<string, any[]>();
     for (const payment of paymentsForPaidSet as any[]) {
-      for (const item of payment.feeItems || []) {
-        if (item.feeStructureId) paidIds.add(`${payment.studentId}:${item.feeStructureId}`);
-      }
+      const id = String(payment.studentId);
+      if (!paymentsByStudent.has(id)) paymentsByStudent.set(id, []);
+      paymentsByStudent.get(id)!.push(payment);
     }
 
     const structureDues: any[] = [];
     for (const student of students as any[]) {
       const branchAYName = ayNameByBranch.get(String(student.branchId));
       if (!branchAYName) continue;
+      const paidMonths = paidMonthsByStructure(paymentsByStudent.get(String(student._id)) || [], branchAYName);
       for (const fs of structures as any[]) {
         if (String(fs.branchId) !== String(student.branchId)) continue;
         if (fs.academicYear !== branchAYName) continue;
         const applicable = fs.isCommon || (fs.classId && String(fs.classId) === String(student.classId?._id || student.classId));
         if (!applicable) continue;
-        if (paidIds.has(`${student._id}:${fs._id}`)) continue;
+        if (paidMonths.get(String(fs._id))?.has(feeMonth)) continue;
 
         structureDues.push({
           _id: `${student._id}-${fs._id}`,
@@ -1035,10 +1040,8 @@ router.get('/transport', checkPermission('reports', 'read'), async (req: Authent
     const [students, total] = await Promise.all([
       Student.find(filter)
         .populate('classId', 'name')
-        .populate('divisionId', 'name')
-        .populate('transportRouteId', 'routeName vehicleNumber driverName')
-        .select('admissionNo firstName middleName lastName class division transport transportRouteId guardianContact')
-        .sort({ class: 1, division: 1, lastName: 1 })
+        .select('admissionNo name class section transport transportRoute guardianPhone')
+        .sort({ class: 1, section: 1, name: 1 })
         .skip(skip)
         .limit(limit),
       Student.countDocuments(filter)

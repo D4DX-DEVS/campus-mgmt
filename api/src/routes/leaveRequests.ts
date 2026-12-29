@@ -22,7 +22,15 @@ router.post('/', validate(createLeaveRequestSchema), async (req: AuthenticatedRe
     const orgBranch = getOrgBranchForCreate(req);
 
     // Look up the student to get class info
-    const student = await Student.findById(studentId).lean();
+    const role = req.user!.role as string;
+    const ownStudentIds = role === 'student'
+      ? [String(req.user!.studentId)]
+      : (req.user!.linkedStudentIds || []).map(String);
+    const isFamily = ['student', 'parent'].includes(role);
+    // Families may ask only for their own children, who can be in different branches
+    const student = isFamily && !ownStudentIds.includes(String(studentId))
+      ? null
+      : await Student.findOne({ _id: studentId, ...(isFamily ? {} : getOrgBranchFilter(req)) }).lean();
     if (!student) {
       return res.status(404).json({
         success: false,
@@ -157,7 +165,7 @@ router.put('/:id/review', checkPermission('leave_requests', 'update'), validate(
       return res.status(400).json({ success: false, message: 'The leave request ID is not valid.' });
     }
 
-    const leaveRequest = await LeaveRequest.findById(id);
+    const leaveRequest = await LeaveRequest.findOne({ _id: id, ...getOrgBranchFilter(req) });
     if (!leaveRequest) {
       return res.status(404).json({ success: false, message: 'Leave request was not found.' });
     }
@@ -215,7 +223,7 @@ router.delete('/:id', checkPermission('leave_requests', 'delete'), async (req: A
       return res.status(400).json({ success: false, message: 'The leave request ID is not valid.' });
     }
 
-    const leaveRequest = await LeaveRequest.findByIdAndDelete(id);
+    const leaveRequest = await LeaveRequest.findOneAndDelete({ _id: id, ...getOrgBranchFilter(req) });
     if (!leaveRequest) {
       return res.status(404).json({ success: false, message: 'Leave request was not found.' });
     }

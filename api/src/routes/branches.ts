@@ -2,6 +2,7 @@ import express from 'express';
 import Joi from 'joi';
 import { Branch } from '../models/Branch';
 import { Organization } from '../models/Organization';
+import { Student } from '../models/Student';
 import { authenticate, authorize } from '../middleware/auth';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { resolveSettings } from '../utils/resolveSettings';
@@ -430,6 +431,14 @@ router.delete('/:id', authorize('platform_admin', 'org_admin'), async (req: Auth
       return res.status(404).json(response);
     }
 
+    if (req.user!.role !== 'platform_admin' && branch.organizationId?.toString() !== req.user!.organizationId?.toString()) {
+      return res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
+    }
+
+    if (await Student.exists({ branchId: branch._id })) {
+      return res.status(400).json({ success: false, message: 'Cannot delete a branch that still has students. Please move them first.' });
+    }
+
     await Branch.findByIdAndDelete(req.params.id);
 
     const response: ApiResponse = {
@@ -459,7 +468,7 @@ router.get('/:id/settings', async (req: AuthenticatedRequest, res) => {
     }
 
     // Org isolation
-    if (req.user!.role === 'org_admin' && branch.organizationId?.toString() !== req.user!.organizationId?.toString()) {
+    if (req.user!.role !== 'platform_admin' && branch.organizationId?.toString() !== req.user!.organizationId?.toString()) {
       return res.status(403).json({ success: false, message: 'You do not have permission to perform this action.' });
     }
 

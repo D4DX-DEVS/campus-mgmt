@@ -52,7 +52,7 @@ const bodySchema = Joi.object({
 router.get('/', async (req: AuthenticatedRequest, res) => {
   try {
     const orgId = getTargetOrgId(req);
-    if (!orgId) return res.status(400).json({ success: false, message: 'organizationId required' });
+    if (!orgId) return res.json({ success: true, data: [] }); // platform admin without a school
     const filter: any = { organizationId: orgId };
     if (req.query.category) filter.category = req.query.category;
     const docs = await Signatory.find(filter).sort({ category: 1, order: 1, name: 1 }).limit(500);

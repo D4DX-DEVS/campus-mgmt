@@ -1,7 +1,7 @@
 import express from 'express';
 import multer from 'multer';
 import path from 'path';
-import { authenticate } from '../middleware/auth';
+import { authenticate, authorize } from '../middleware/auth';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { doSpacesService } from '../services/doSpacesService';
 
@@ -120,7 +120,10 @@ router.post('/logo', (req: AuthenticatedRequest, res, next) => {
 // @desc    Delete logo file from CDN
 // @route   DELETE /api/upload/logo/:key
 // @access  Private
-router.delete('/logo/:key(*)', async (req: AuthenticatedRequest, res) => {
+// Stored file names do not say which school owns them, so only platform admins may browse or delete.
+const platformOnly = authorize('platform_admin');
+
+router.delete('/logo/:key(*)', platformOnly, async (req: AuthenticatedRequest, res) => {
   try {
     const { key } = req.params;
 
@@ -162,7 +165,7 @@ router.delete('/logo/:key(*)', async (req: AuthenticatedRequest, res) => {
 // @desc    Delete logo by URL
 // @route   POST /api/upload/logo/delete-by-url
 // @access  Private
-router.post('/logo/delete-by-url', async (req: AuthenticatedRequest, res) => {
+router.post('/logo/delete-by-url', platformOnly, async (req: AuthenticatedRequest, res) => {
   try {
     const { url } = req.body;
 
@@ -204,7 +207,7 @@ router.post('/logo/delete-by-url', async (req: AuthenticatedRequest, res) => {
 // @desc    List files in CDN
 // @route   GET /api/upload/files
 // @access  Private
-router.get('/files', async (req: AuthenticatedRequest, res) => {
+router.get('/files', platformOnly, async (req: AuthenticatedRequest, res) => {
   try {
     const prefix = req.query.prefix as string | undefined;
     const branchId = req.query.branchId as string | undefined;
@@ -243,7 +246,7 @@ router.get('/files', async (req: AuthenticatedRequest, res) => {
 // @desc    Check if file exists in CDN
 // @route   POST /api/upload/check-file
 // @access  Private
-router.post('/check-file', async (req: AuthenticatedRequest, res) => {
+router.post('/check-file', platformOnly, async (req: AuthenticatedRequest, res) => {
   try {
     const { key } = req.body;
 
@@ -277,7 +280,7 @@ router.post('/check-file', async (req: AuthenticatedRequest, res) => {
 // @desc    Test upload endpoint (for debugging)
 // @route   POST /api/upload/test
 // @access  Private
-router.post('/test', upload.single('logo'), async (req: AuthenticatedRequest, res) => {
+router.post('/test', platformOnly, upload.single('logo'), async (req: AuthenticatedRequest, res) => {
   try {
     const response: ApiResponse = {
       success: true,

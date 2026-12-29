@@ -15,6 +15,7 @@ import { getNextNumber } from '../utils/sequence';
 import { getAuthorisedSignatureUrl } from '../utils/authorisedSignature';
 
 import { getOrgBranchFilter } from '../utils/orgFilter';
+import { toEndOfDay } from '../utils/dateRange';
 
 const router = express.Router();
 
@@ -125,8 +126,8 @@ export const createFeePaymentRecord = async ({
     academicYear,
     feeMonth: effectiveFeeMonth,
     feeMonths: feeMonths && feeMonths.length > 1 ? feeMonths : undefined,
-    organizationId: req.user!.organizationId,
-    branchId: req.user!.branchId || student.branchId,
+    organizationId: student.organizationId || req.user!.organizationId,
+    branchId: student.branchId || req.user!.branchId,
     createdBy: req.user!._id
   });
 
@@ -236,15 +237,14 @@ router.get('/', checkPermission('fees', 'read'), async (req: AuthenticatedReques
       });
     }
     if (paymentMethod) filter.paymentMethod = paymentMethod;
-    if (status) filter.status = status;
     if (academicYear) filter.academicYear = academicYear;
     if (feeMonth) filter.feeMonth = feeMonth;
-    filter.status = { $ne: 'cancelled' };
+    filter.status = status || { $ne: 'cancelled' };
 
     if (startDate && endDate) {
       filter.paymentDate = {
         $gte: new Date(startDate as string),
-        $lte: new Date(endDate as string)
+        $lte: toEndOfDay(endDate)
       };
     }
 
@@ -349,7 +349,7 @@ router.get('/paid-student-ids', checkPermission('fees', 'read'), async (req: Aut
       classId = ''
     } = req.query;
 
-    const filter: any = {};
+    const filter: any = { status: { $ne: 'cancelled' } };
 
     Object.assign(filter, getOrgBranchFilter(req));
 
@@ -396,7 +396,7 @@ router.post('/', checkPermission('fees', 'create'), async (req: AuthenticatedReq
     const coveredMonths: string[] = normalizedFeeMonths || (feeMonth ? [feeMonth] : []);
 
     // Validate student exists
-    const student = await Student.findById(studentId);
+    const student = await Student.findOne({ _id: studentId, ...getOrgBranchFilter(req) });
     if (!student) {
       const response: ApiResponse = {
         success: false,
@@ -498,7 +498,7 @@ router.post('/bulk', checkPermission('fees', 'create'), async (req: Authenticate
       return res.status(400).json(response);
     }
 
-    const students = await Student.find({ _id: { $in: studentIds } }).lean();
+    const students = await Student.find({ _id: { $in: studentIds }, ...getOrgBranchFilter(req) }).lean();
     const studentMap = new Map(students.map((student: any) => [student._id.toString(), student]));
 
     for (const payment of payments) {
@@ -519,23 +519,25 @@ router.post('/bulk', checkPermission('fees', 'create'), async (req: Authenticate
       }
     }
 
-    const createdPayments = [];
-
+    // Check every entry before saving any, so a duplicate never leaves the batch half recorded
+    const seenInBatch = new Set<string>();
     for (const payment of payments) {
       const student = studentMap.get(String(payment.studentId));
-      if (!student) {
-        continue;
-      }
-
-      // Check for duplicate fee payments for this student
       const feeStructureIds = payment.feeItems.map((item: any) => item.feeStructureId).filter(Boolean);
+      for (const id of feeStructureIds) {
+        const key = `${payment.studentId}:${id}`;
+        if (seenInBatch.has(key)) {
+          return res.status(409).json({ success: false, message: `The same fee is listed twice for ${(student as any).name}.` });
+        }
+        seenInBatch.add(key);
+      }
       if (feeStructureIds.length > 0) {
         const existing = await FeePayment.findOne({
-          studentId: student._id,
+          studentId: (student as any)._id,
           status: { $ne: 'cancelled' },
           'feeItems.feeStructureId': { $in: feeStructureIds },
           academicYear: academicYear || '',
-          feeMonth: feeMonth || '',
+          ...(feeMonth ? { $or: [{ feeMonth }, { feeMonths: feeMonth }] } : { feeMonth: '' }),
         }).lean();
         if (existing) {
           const paidTitles = (existing as any).feeItems
@@ -549,7 +551,12 @@ router.post('/bulk', checkPermission('fees', 'create'), async (req: Authenticate
           return res.status(409).json(response);
         }
       }
+    }
 
+    const createdPayments = [];
+
+    for (const payment of payments) {
+      const student = studentMap.get(String(payment.studentId));
       const createdPayment = await createFeePaymentRecord({
         req,
         student,
@@ -939,7 +946,7 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
     // Resolve a new student if the payment is being reassigned
     let newStudent: any = null;
     if (newStudentId && String(newStudentId) !== String(payment.studentId)) {
-      newStudent = await Student.findById(newStudentId);
+      newStudent = await Student.findOne({ _id: newStudentId, ...getOrgBranchFilter(req) });
       if (!newStudent) {
         const response: ApiResponse = {
           success: false,
@@ -963,6 +970,14 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
         };
         return res.status(403).json(response);
       }
+    }
+
+    const coveredMonthCount = (payment as any).feeMonths?.length || 1;
+    if (coveredMonthCount > 1 && String(feeMonth || '').trim() !== (payment.feeMonth || '')) {
+      return res.status(400).json({
+        success: false,
+        message: `This receipt covers ${coveredMonthCount} months, so its month cannot be changed. Cancel it and record a new payment instead.`
+      });
     }
 
     const previousValues = getEditablePaymentSnapshot(payment);
@@ -1021,8 +1036,8 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
       payment.feeItems = resolvedFeeItems as any;
     }
 
-    // Recalculate totalAmount so it always equals sum(feeItems) - discountAmount
-    const feeItemsSum = roundCurrency((payment.feeItems || []).reduce((s: number, item: any) => s + (item.amount || 0), 0));
+    // Recalculate totalAmount: monthly fee items x months covered, less the discount
+    const feeItemsSum = roundCurrency((payment.feeItems || []).reduce((s: number, item: any) => s + (item.amount || 0), 0) * coveredMonthCount);
     payment.totalAmount = roundCurrency(Math.max(0, feeItemsSum - newDiscount));
     nextValues.totalAmount = payment.totalAmount;
     payment.editHistory = payment.editHistory || [];

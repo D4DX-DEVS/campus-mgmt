@@ -24,6 +24,15 @@ const roundCurrency = (amount: number) => Number(amount.toFixed(3));
  * Returns the created FeePayment document.
  */
 export async function recordOnlineFeePayment(order: IPaymentOrder) {
+  // An earlier attempt may have saved the receipt and then failed; use that one
+  if (order.gatewayPaymentId) {
+    const existing = await FeePayment.findOne({
+      organizationId: order.organizationId,
+      transactionId: order.gatewayPaymentId
+    });
+    if (existing) return existing;
+  }
+
   const student = await Student.findById(order.studentId);
   if (!student) throw new Error('Student not found for payment order');
 
