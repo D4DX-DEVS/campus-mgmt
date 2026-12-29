@@ -322,8 +322,8 @@ if (children.length == 1) {
 
 - Production API: `https://campus-api-bzg5b.ondigitalocean.app/api`
 - Staging API: `[URL from backend team]`
-- Mobile App Repo: `/Users/fariska/Dev/campus-space/campus-wise`
-- Backend Repo: `/Users/fariska/Dev/campus-space/campusManagement/api`
+- Mobile App Repo: `campus-wise`
+- Backend Repo: `campusManagement/api`
 
 ---
 
