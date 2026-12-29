@@ -33,7 +33,6 @@ export default async function SiteLayout({
     "@context": "https://schema.org",
     "@type": "EducationalOrganization",
     name: s.schoolName,
-    alternateName: "Zenithia",
     url: SITE_URL,
     logo: `${SITE_URL}/brand/logo-mark.png`,
     image: `${SITE_URL}/brand/banner-1.png`,

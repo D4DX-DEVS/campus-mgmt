@@ -43,7 +43,8 @@ const playfair = Playfair_Display({
 export async function generateMetadata(): Promise<Metadata> {
   const { branding } = await getOrgContext();
   const title = branding.pageTitle || `${branding.name}`;
-  const description = branding.metaDescription || SITE_DESCRIPTION;
+  const description =
+    branding.metaDescription || SITE_DESCRIPTION.replace(SITE_NAME, branding.name);
   const ogImage = branding.ogImage || "/brand/banner-1.png";
   const favicon = branding.favicon || "/icon.png";
 
@@ -54,7 +55,7 @@ export async function generateMetadata(): Promise<Metadata> {
       template: `%s | ${branding.name}`,
     },
     description,
-    keywords: SITE_KEYWORDS,
+    keywords: SITE_KEYWORDS.map((k) => k.replace(SITE_NAME, branding.name)),
     applicationName: branding.name || SITE_NAME,
     authors: [{ name: branding.name || SITE_NAME }],
     creator: branding.name || SITE_NAME,

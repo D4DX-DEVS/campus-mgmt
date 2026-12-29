@@ -9,6 +9,7 @@ import {
   getGallery,
   getTestimonials,
 } from "@/lib/data";
+import { getOrgContext } from "@/lib/org";
 import {
   renderAbout,
   renderFacilities,
@@ -18,12 +19,17 @@ import {
   pickDesign,
 } from "./sections";
 
-export const metadata: Metadata = {
-  title: {
-    absolute: "Zenithia Global School — Excellence, Leadership & Success",
-  },
-  alternates: { canonical: "/" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { branding } = await getOrgContext();
+  const s = await getSiteSettings();
+  return {
+    title: {
+      absolute:
+        branding.pageTitle || [s.schoolName, s.tagline].filter(Boolean).join(" — "),
+    },
+    alternates: { canonical: "/" },
+  };
+}
 
 export default async function HomePage() {
   const [s, facilities, programs, gallery, testimonials] = await Promise.all([
@@ -45,6 +51,7 @@ export default async function HomePage() {
     // HERO BANNERS
     hero: (
       <HeroBanner
+        schoolName={s.schoolName}
         images={
           s.bannerImages && s.bannerImages.length > 0
             ? s.bannerImages

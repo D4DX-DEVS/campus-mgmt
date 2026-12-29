@@ -9,7 +9,13 @@ import { useEffect, useState } from "react";
  * (the headline is part of the artwork), so we keep the overlay minimal:
  * just call-to-action buttons, slide indicators and a branded scroll cue.
  */
-export default function HeroBanner({ images }: { images: string[] }) {
+export default function HeroBanner({
+  images,
+  schoolName,
+}: {
+  images: string[];
+  schoolName: string;
+}) {
   const slides = images.filter(Boolean);
   const [index, setIndex] = useState(0);
 
@@ -29,7 +35,7 @@ export default function HeroBanner({ images }: { images: string[] }) {
           <Image
             key={src + i}
             src={src}
-            alt="Zenithia Global School"
+            alt={schoolName}
             fill
             priority={i === 0}
             sizes="100vw"
@@ -52,7 +58,7 @@ export default function HeroBanner({ images }: { images: string[] }) {
               href="/about"
               className="btn-outline border-white/40 text-white hover:bg-white hover:text-brand"
             >
-              Discover Zenithia
+              Discover Our School
             </Link>
           </div>
         </div>

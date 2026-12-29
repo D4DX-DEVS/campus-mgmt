@@ -181,6 +181,7 @@ const authLimiter = rateLimit({
 });
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/admin-login', authLimiter);
+app.use('/api/auth/parent-login', authLimiter);
 
 // Razorpay webhook needs the RAW body for signature verification — mount before json parser
 app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));

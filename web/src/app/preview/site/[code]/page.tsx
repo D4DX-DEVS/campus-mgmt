@@ -88,6 +88,7 @@ export default async function SitePreviewPage({
   const sections: Record<string, React.ReactNode> = {
     hero: (
       <HeroBanner
+        schoolName={s.schoolName}
         images={
           s.bannerImages && s.bannerImages.length > 0
             ? s.bannerImages

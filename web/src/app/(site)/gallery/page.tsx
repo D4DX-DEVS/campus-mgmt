@@ -6,18 +6,21 @@ import Pagination from "@/components/Pagination";
 import { getGalleryPage, getGalleryCategories, getSiteSettings, GALLERY_PAGE_SIZE } from "@/lib/data";
 import { pickPageDesign } from "../sections";
 
-export const metadata: Metadata = {
-  title: "Gallery",
-  description:
-    "A glimpse of life at Zenithia Global School — events, activities and memorable moments from our vibrant campus community.",
-  alternates: { canonical: "/gallery" },
-  openGraph: {
-    title: "Gallery — Zenithia Global School",
-    description: "Events, activities and memorable moments from life at Zenithia.",
-    url: "/gallery",
-    type: "website",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { schoolName } = await getSiteSettings();
+  return {
+    title: "Gallery",
+    description:
+      `A glimpse of life at ${schoolName} — events, activities and memorable moments from our vibrant campus community.`,
+    alternates: { canonical: "/gallery" },
+    openGraph: {
+      title: `Gallery — ${schoolName}`,
+      description: `Events, activities and memorable moments from life at ${schoolName}.`,
+      url: "/gallery",
+      type: "website",
+    },
+  };
+}
 
 export default async function GalleryPage({
   searchParams,
@@ -46,7 +49,7 @@ export default async function GalleryPage({
     <>
       <PageHero
         eyebrow="Gallery"
-        title="Moments from life at Zenithia"
+        title={`Moments from life at ${settings.schoolName}`}
         subtitle="A glimpse into our classrooms, campus, events and the everyday joy of learning."
       />
 

@@ -57,6 +57,7 @@ export default async function PageSegments({ segments }: { segments: PageSegment
       case "hero":
         return (
           <HeroBanner
+            schoolName={s?.schoolName ?? ""}
             images={
               s?.bannerImages && s.bannerImages.length > 0
                 ? s.bannerImages

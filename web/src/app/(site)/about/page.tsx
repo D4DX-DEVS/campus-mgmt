@@ -4,19 +4,22 @@ import PageHero from "@/components/PageHero";
 import SafeImage from "@/components/SafeImage";
 import { getSiteSettings } from "@/lib/data";
 
-export const metadata: Metadata = {
-  title: "About Us",
-  description:
-    "Discover Zenithia Global School — our story, vision, mission and core values. A future-ready school nurturing knowledge, discipline and confidence in every learner.",
-  alternates: { canonical: "/about" },
-  openGraph: {
-    title: "About Zenithia Global School",
+export async function generateMetadata(): Promise<Metadata> {
+  const { schoolName } = await getSiteSettings();
+  return {
+    title: "About Us",
     description:
-      "Our story, vision, mission and the values that shape confident, capable global learners.",
-    url: "/about",
-    type: "website",
-  },
-};
+      `Discover ${schoolName} — our story, vision, mission and core values. A future-ready school nurturing knowledge, discipline and confidence in every learner.`,
+    alternates: { canonical: "/about" },
+    openGraph: {
+      title: `About ${schoolName}`,
+      description:
+        "Our story, vision, mission and the values that shape confident, capable global learners.",
+      url: "/about",
+      type: "website",
+    },
+  };
+}
 
 const values = [
   { icon: "📘", title: "Knowledge", text: "A rigorous, future-ready curriculum that builds strong foundations." },
@@ -49,7 +52,7 @@ export default async function AboutPage() {
           <div className="relative aspect-[4/3] overflow-hidden rounded-3xl">
             <SafeImage
               src={s.heroImageUrl || "/brand/banner-2.png"}
-              alt="About Zenithia Global School"
+              alt={s.aboutTitle || s.schoolName}
               fill
               className="object-cover"
               sizes="(max-width: 1024px) 100vw, 50vw"
@@ -141,7 +144,7 @@ export default async function AboutPage() {
           <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-brand to-brand-700 px-8 py-14 text-center text-white md:px-16 md:py-20">
             <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-gold-400/30 blur-3xl" />
             <h2 className="font-display text-3xl font-bold md:text-4xl">
-              Come and see Zenithia for yourself
+              Come and see {s.schoolName} for yourself
             </h2>
             <p className="mx-auto mt-4 max-w-2xl text-white/80">
               Schedule a campus visit or talk to our team to learn how we can
