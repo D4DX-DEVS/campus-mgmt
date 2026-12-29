@@ -179,19 +179,30 @@ const toStudentOption = (student: any): StudentOption => ({
   transportDistanceGroup: student.transportDistanceGroup,
 });
 
-/** Transport fees the student owes: none without school transport, and only their own distance group. */
-const getTransportSelection = (fees: FeeStructure[], student: StudentOption) => {
-  const feeIds: string[] = [];
+/** Fee years are typed by hand, so "2026" and "2026-27" are the same year. */
+const isFeeOfYear = (fee: FeeStructure, academicYear: string) => {
+  const startYear = (name?: string) => name?.match(/\d{4}/)?.[0];
+  return !academicYear || fee.academicYear === academicYear
+    || (!!startYear(academicYear) && startYear(fee.academicYear) === startYear(academicYear));
+};
+
+/**
+ * Fees of the chosen year that "Select all regular fees" ticks. Transport fees are included only for
+ * students on school transport: the undivided fee, or else the one for their own distance group.
+ */
+const getRegularSelection = (fees: FeeStructure[], student: StudentOption, academicYear: string) => {
+  const feeIds = fees.filter((f) => !isTransportFee(f) && isFeeOfYear(f, academicYear)).map((f) => f._id);
   const groups: Record<string, string> = {};
   if (student.transport !== 'school') return { feeIds, groups };
   Object.values(groupFeesByType(fees.filter(isTransportFee))).forEach((typeFees) => {
-    const isSimple = typeFees.length === 1 && !typeFees[0].transportDistanceGroup;
-    const group = isSimple
-      ? typeFees[0]._id
-      : typeFees.find((f) => f.transportDistanceGroup && f.transportDistanceGroup === student.transportDistanceGroup)?.transportDistanceGroup;
-    if (!group) return;
+    const yearFees = typeFees.filter((f) => isFeeOfYear(f, academicYear));
+    const fee = yearFees.length === 1 && !yearFees[0].transportDistanceGroup
+      ? yearFees[0]
+      : yearFees.find((f) => f.transportDistanceGroup && f.transportDistanceGroup === student.transportDistanceGroup);
+    if (!fee) return;
+    // A fee type with several transport fees is one checkbox, identified by its first fee
     feeIds.push(typeFees[0]._id);
-    groups[typeFees[0]._id] = group;
+    groups[typeFees[0]._id] = fee._id;
   });
   return { feeIds, groups };
 };
@@ -316,7 +327,7 @@ function FeeItemSelector({
                         </SelectTrigger>
                         <SelectContent>
                           {typeFees.map((fee) => {
-                            const val = fee.transportDistanceGroup || fee._id;
+                            const val = fee._id;
                             const disc = getDiscountedFeeAmount(fee);
                             const hasDisc = disc !== roundCurrency(fee.amount);
                             return (
@@ -914,7 +925,7 @@ const Fees = () => {
       let fee = qFees.find((f) => f._id === feeId);
       if (fee && isTransportFee(fee)) {
         const group = qTransportGroups[feeId];
-        fee = qFees.find((f) => isTransportFee(f) && (f.transportDistanceGroup || f._id) === group);
+        fee = qFees.find((f) => isTransportFee(f) && f._id === group);
       }
       if (!fee) continue;
       if (isMonthlyFee(fee)) monthly += getDiscountedFeeAmount(fee);
@@ -950,7 +961,7 @@ const Fees = () => {
       if (isTransportFee(fee)) {
         const group = transportGroups[feeId];
         if (!group) return { items: [], error: 'Select a transport distance range' };
-        const tFee = fees.find((f) => isTransportFee(f) && (f.transportDistanceGroup || f._id) === group);
+        const tFee = fees.find((f) => isTransportFee(f) && f._id === group);
         if (!tFee) return { items: [], error: 'Selected transport slab not available' };
         items.push({
           feeStructureId: tFee._id,
@@ -1052,16 +1063,18 @@ const Fees = () => {
   const hasQuickDraft = Boolean(qSelectedStudent || qSelectedFeeIds.length > 0 || qRemarks.trim());
 
   const handleQSelectRegular = () => {
-    const regularIds = qFees.filter((f) => !isTransportFee(f)).map((f) => f._id);
-
-    const autoTransport = qSelectedStudent ? getTransportSelection(qFees, qSelectedStudent) : { feeIds: [], groups: {} };
+    if (!qSelectedStudent) return;
+    const regular = getRegularSelection(qFees, qSelectedStudent, qAcademicYear || defaultAcademicYear);
+    if (regular.feeIds.length === 0) {
+      toast({ title: 'No fees for this year', description: `This class has no fees for ${qAcademicYear || defaultAcademicYear}.` });
+    }
 
     const transportIds = qSelectedFeeIds.filter((id) => {
-      const f = qFees.find((x) => x._id === id);
-      return f ? isTransportFee(f) : false;
+      const f = qFees.find((x) => x._id === (qTransportGroups[id] || id));
+      return f ? isTransportFee(f) && isFeeOfYear(f, qAcademicYear || defaultAcademicYear) : false;
     });
-    setQSelectedFeeIds([...new Set([...regularIds, ...autoTransport.feeIds, ...transportIds])]);
-    setQTransportGroups((prev) => ({ ...autoTransport.groups, ...prev }));
+    setQSelectedFeeIds([...new Set([...regular.feeIds, ...transportIds])]);
+    setQTransportGroups((prev) => ({ ...prev, ...regular.groups }));
   };
 
   const openQuickWizard = (step: QuickCollectStep = 'student') => {
@@ -1201,7 +1214,7 @@ const Fees = () => {
       if (!fee) return s;
       if (isTransportFee(fee)) {
         const g = sel.transportGroups[feeId];
-        const tf = fees.find((f) => isTransportFee(f) && (f.transportDistanceGroup || f._id) === g);
+        const tf = fees.find((f) => isTransportFee(f) && f._id === g);
         return s + (tf ? getDiscountedFeeAmount(tf) : 0);
       }
       return s + getDiscountedFeeAmount(fee);
@@ -2260,7 +2273,7 @@ const Fees = () => {
                               const amount = isTransportFee(fee)
                                 ? (() => {
                                     const group = qTransportGroups[feeId];
-                                    const transportFee = qFees.find((item) => isTransportFee(item) && (item.transportDistanceGroup || item._id) === group);
+                                    const transportFee = qFees.find((item) => isTransportFee(item) && item._id === group);
                                     return transportFee ? getDiscountedFeeAmount(transportFee) : 0;
                                   })()
                                 : getDiscountedFeeAmount(fee);
@@ -2581,7 +2594,7 @@ const Fees = () => {
                       if (!fee) return s;
                       if (isTransportFee(fee)) {
                         const g = sel.transportGroups[feeId];
-                        const tf = fees.find((f) => isTransportFee(f) && (f.transportDistanceGroup || f._id) === g);
+                        const tf = fees.find((f) => isTransportFee(f) && f._id === g);
                         return s + (tf ? getDiscountedFeeAmount(tf) : 0);
                       }
                       return s + getDiscountedFeeAmount(fee);
@@ -2620,18 +2633,20 @@ const Fees = () => {
                           ));
                         }}
                         onSelectRegular={() => {
-                          const autoTransport = getTransportSelection(fees, sel.student);
+                          const regular = getRegularSelection(fees, sel.student, bAcademicYear || defaultAcademicYear);
+                          if (regular.feeIds.length === 0) {
+                            toast({ title: 'No fees for this year', description: `This class has no fees for ${bAcademicYear || defaultAcademicYear}.` });
+                          }
                           setBSelections((p) => p.map((x) => {
                             if (x.student._id !== sel.student._id) return x;
-                            const regularIds = fees.filter((f) => !isTransportFee(f)).map((f) => f._id);
                             const transportIds = x.selectedFeeIds.filter((id) => {
-                              const fee = fees.find((f) => f._id === id);
-                              return fee ? isTransportFee(fee) : false;
+                              const fee = fees.find((f) => f._id === (x.transportGroups[id] || id));
+                              return fee ? isTransportFee(fee) && isFeeOfYear(fee, bAcademicYear || defaultAcademicYear) : false;
                             });
                             return {
                               ...x,
-                              selectedFeeIds: [...new Set([...regularIds, ...autoTransport.feeIds, ...transportIds])],
-                              transportGroups: { ...autoTransport.groups, ...x.transportGroups },
+                              selectedFeeIds: [...new Set([...regular.feeIds, ...transportIds])],
+                              transportGroups: { ...x.transportGroups, ...regular.groups },
                             };
                           }));
                         }}
