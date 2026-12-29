@@ -11,6 +11,7 @@ import 'express-async-errors';
 
 import { connectDB } from './config/database';
 import { netlifyService } from './services/netlifyService';
+import { startLmsScheduler } from './services/lmsScheduler';
 import { errorHandler } from './middleware/errorHandler';
 import { notFound } from './middleware/notFound';
 import { sanitizeRequest } from './middleware/sanitize';
@@ -115,6 +116,10 @@ netlifyService.validateCredentials().then((result) => {
 // Security middleware
 app.use(helmet());
 
+// `npm run dev` sets this. Anything else is treated as production, so a host that forgets
+// NODE_ENV still gets the strict origin check and the request limits.
+const isDev = process.env.NODE_ENV === 'development';
+
 // Allow main frontend URL + extra origins from env + org custom domains (DomainMapping)
 const allowedOriginBase = process.env.FRONTEND_URL || 'http://localhost:3002';
 const extraOrigins = new Set(
@@ -149,7 +154,7 @@ app.use(cors({
     if (!origin) return callback(null, true);
     if (origin === allowedOriginBase || extraOrigins.has(origin)) return callback(null, true);
     // Allow any origin in development
-    if ((process.env.NODE_ENV || 'development') === 'development') return callback(null, true);
+    if (isDev) return callback(null, true);
     // In production, allow org custom domains registered via DomainMapping
     const domainOrigins = await refreshDomainOrigins();
     if (domainOrigins.has(origin)) return callback(null, true);
@@ -159,7 +164,6 @@ app.use(cors({
 }));
 
 // Rate limiting — higher ceiling in development, configurable via .env in production
-const isDev = (process.env.NODE_ENV || 'development') === 'development';
 const limiter = rateLimit({
   windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000'), // 15 minutes
   max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || (isDev ? '5000' : '500')),
@@ -200,7 +204,7 @@ app.use(compression());
 app.use('/uploads', express.static('uploads'));
 
 // Logging middleware
-if (process.env.NODE_ENV === 'development') {
+if (isDev) {
   app.use(morgan('dev'));
 } else {
   app.use(morgan('combined'));
@@ -212,7 +216,7 @@ app.get('/health', (req, res) => {
     status: 'OK',
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
-    environment: process.env.NODE_ENV || 'development'
+    environment: isDev ? 'development' : 'production'
   });
 });
 
@@ -308,6 +312,8 @@ app.use(errorHandler);
 
 // Start server
 app.listen(PORT, () => {
+  // A developer's machine may be connected to the shared database, so only the deployed server runs this
+  if (!isDev) startLmsScheduler();
 });
 
 export default app;
