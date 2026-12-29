@@ -44,6 +44,10 @@ export async function recordOnlineFeePayment(order: IPaymentOrder) {
       .select('_id name role')
       .lean();
   }
+  // A school may have no org admin yet; the money is already taken, so it must still be recorded
+  if (!createdBy) {
+    createdBy = await User.findOne({ role: 'platform_admin', status: 'active' }).select('_id name role').lean();
+  }
   if (!createdBy) throw new Error('No user available to attribute the payment record');
 
   const subtotal = roundCurrency(order.subtotal);

@@ -47,7 +47,7 @@ test("payments, marks, attendance, timetables and record edits stay correct", as
   const h = await Promise.all([hook('o1', 'p1'), hook('o1', 'p1'), hook('o1', 'p1')]);
   check('one receipt from simultaneous notices', recs('p1') === 1, { h, n: recs('p1') });
   orderOf('o2');
-  rows('User').forEach(z => { z.role0 = z.role; if (z.role === 'org_admin')
+  rows('User').forEach(z => { z.role0 = z.role; if (['org_admin', 'platform_admin'].includes(z.role))
     z.role = 'zz'; }); // no one to record it: fails
   await hook('o2', 'p2');
   const n0 = recs('p2');
