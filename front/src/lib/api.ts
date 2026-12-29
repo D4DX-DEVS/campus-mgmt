@@ -50,7 +50,9 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
-    if (error.response?.status === 401) {
+    // A wrong PIN is also a 401, but it is an answer for the sign-in form, not an expired session
+    const isSignIn = /\/auth\/(login|admin-login)$/.test(error.config?.url || '');
+    if (error.response?.status === 401 && !isSignIn) {
       // Token expired or invalid
       localStorage.removeItem('auth_token');
       localStorage.removeItem('auth_user');

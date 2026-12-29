@@ -83,14 +83,6 @@ const IncomeContent = () => {
     }
   };
 
-  if (error && (error as any).response?.status === 401) {
-    return (
-      <div className="text-center py-12">
-        <p className="text-destructive">Authentication error. Please log in again.</p>
-      </div>
-    );
-  }
-
   const [formData, setFormData] = useState({
     date: new Date().toISOString().split('T')[0],
     category: '',
@@ -285,6 +277,14 @@ const IncomeContent = () => {
     const res = await incomeService.getIncomes({ search: debouncedSearchTerm, page: 1, limit: 10000 });
     return res?.data || [];
   };
+
+  if (error && (error as any).response?.status === 401) {
+    return (
+      <div className="text-center py-12">
+        <p className="text-destructive">Authentication error. Please log in again.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

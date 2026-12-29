@@ -3403,13 +3403,14 @@ const Fees = () => {
 
                   <div className="border-t pt-3 space-y-1 text-sm">
                     {(() => {
-                      const feeItemsTotal = historyEditFeeItems.reduce((s, i) => s + (i.amount || 0), 0);
+                      const editMonthCount = historyEditPayment.feeMonths?.length || 1;
+                      const feeItemsTotal = historyEditFeeItems.reduce((s, i) => s + (i.amount || 0), 0) * editMonthCount;
                       const editDiscount = historyEditDiscountAmount !== '' ? Math.max(0, parseFloat(historyEditDiscountAmount) || 0) : (historyEditPayment.discountAmount || 0);
                       const net = Math.max(0, feeItemsTotal - editDiscount);
                       return (
                         <>
                           <div className="flex justify-between text-muted-foreground">
-                            <span>Fee Total</span>
+                            <span>Fee Total{editMonthCount > 1 ? ` (${editMonthCount} months)` : ''}</span>
                             <span>{formatFeeAmount(feeItemsTotal)}</span>
                           </div>
                           {editDiscount > 0 && (

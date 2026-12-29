@@ -88,17 +88,6 @@ const ExpensesContent = () => {
 
 
 
-  // Early return if there's a critical error
-  if (error && (error as any).response?.status === 401) {
-    return (
-      <div className="text-center py-12">
-        <p className="text-destructive">Authentication error. Please log in again.</p>
-      </div>
-    );
-  }
-
-
-
   const [formData, setFormData] = useState({
     date: new Date().toISOString().split('T')[0],
     month: new Date().toLocaleString('en-US', { month: 'long' }),
@@ -451,6 +440,14 @@ const ExpensesContent = () => {
   };
 
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+  if (error && (error as any).response?.status === 401) {
+    return (
+      <div className="text-center py-12">
+        <p className="text-destructive">Authentication error. Please log in again.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

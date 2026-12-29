@@ -353,7 +353,7 @@ const BranchDashboard = () => {
     return 'Good evening';
   };
 
-  const { data: dashboardData, isLoading, error } = useDashboardStats();
+  const { data: dashboardData, isLoading, error } = useDashboardStats(userHasAccess(user, { module: 'reports' }));
   const { formatCurrency } = useCurrency();
   const { isModuleEnabled } = useFeatureAccess();
   const d = dashboardData?.data;

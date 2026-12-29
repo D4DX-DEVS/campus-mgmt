@@ -42,7 +42,7 @@ export interface DashboardStats {
   generatedAt: string;
 }
 
-export const useDashboardStats = () => {
+export const useDashboardStats = (enabled: boolean = true) => {
   const branchId = getSelectedBranchId();
   return useQuery({
     queryKey: ['dashboard', 'stats', branchId],
@@ -50,6 +50,7 @@ export const useDashboardStats = () => {
       const response = await apiClient.get<DashboardStats>('/reports/dashboard');
       return response.data;
     },
+    enabled,
     staleTime: 5 * 60 * 1000, // 5 minutes
     refetchInterval: 10 * 60 * 1000, // Refetch every 10 minutes
   });

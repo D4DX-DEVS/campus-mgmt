@@ -223,7 +223,7 @@ export function SetupTab() {
 
   const set = (patch: Partial<DraftTheme>) => setDraft((d) => ({ ...d, ...patch }));
 
-  const applyPreset = (p: { id?: number; brand: string; brand700?: string; accent?: string; bg?: string; text?: string; headingFont?: string; bodyFont?: string }) => {
+  const applyPreset = (p: { id?: number | string; brand: string; brand700?: string; accent?: string; bg?: string; text?: string; headingFont?: string; bodyFont?: string }) => {
     const palette = {
       primaryColor: p.brand,
       secondaryColor: p.brand700 ?? '',
@@ -232,7 +232,8 @@ export function SetupTab() {
       textColor: p.text ?? '',
     };
     set({
-      themePreset: p.id ?? draft.themePreset,
+      // Saved presets have text ids; only the built-in ones are theme numbers
+      themePreset: typeof p.id === 'number' ? p.id : draft.themePreset,
       ...palette,
       ...(p.headingFont !== undefined ? { headingFont: p.headingFont } : {}),
       ...(p.bodyFont !== undefined ? { bodyFont: p.bodyFont } : {}),

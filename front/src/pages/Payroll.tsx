@@ -122,17 +122,6 @@ const PayrollContent = () => {
     }
   };
 
-  // Early return if there's a critical error
-  if (error && (error as any).response?.status === 401) {
-    return (
-      <div className="text-center py-12">
-        <p className="text-destructive">Authentication error. Please log in again.</p>
-      </div>
-    );
-  }
-
-
-
   const [formData, setFormData] = useState({
     staffId: '',
     month: '',
@@ -213,6 +202,14 @@ const PayrollContent = () => {
   };
 
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+  if (error && (error as any).response?.status === 401) {
+    return (
+      <div className="text-center py-12">
+        <p className="text-destructive">Authentication error. Please log in again.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, DollarSign, Receipt, AlertCircle, CheckCircle2, CreditCard, TicketPercent } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { studentPortalApi } from '@/services/studentPortalService';
@@ -25,6 +26,7 @@ const MyFees = () => {
   const queryClient = useQueryClient();
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [chosenMonth, setChosenMonth] = useState('');
   const [couponCode, setCouponCode] = useState('');
   const [couponPreview, setCouponPreview] = useState<{ couponDiscount: number; totalAmount: number } | null>(null);
   const [isPaying, setIsPaying] = useState(false);
@@ -71,18 +73,14 @@ const MyFees = () => {
 
   const fees = data?.data;
 
-  // Fee structures not covered by a non-cancelled payment
-  const unpaidStructures = useMemo(() => {
-    if (!fees) return [] as any[];
-    const paidStructureIds = new Set<string>();
-    for (const payment of fees.payments || []) {
-      if (payment.status === 'cancelled') continue;
-      for (const item of payment.feeItems || []) {
-        if (item.feeStructureId) paidStructureIds.add(String(item.feeStructureId));
-      }
-    }
-    return (fees.feeStructures || []).filter((fs: any) => !paidStructureIds.has(String(fs._id)));
-  }, [fees]);
+  const feeMonths = fees?.feeMonths || [];
+  const feeMonth = chosenMonth || (feeMonths.includes(fees?.feeMonth || '') ? fees!.feeMonth : feeMonths[0]) || '';
+
+  // Fees repeat every month: list the ones not yet paid for the chosen month
+  const unpaidStructures = useMemo(
+    () => (fees?.feeStructures || []).filter((fs: any) => !fs.paidMonths.includes(feeMonth)),
+    [fees, feeMonth]
+  );
 
   const selectedStructures = unpaidStructures.filter((fs: any) => selectedIds.includes(fs._id));
   const selectionSubtotal = selectedStructures.reduce((sum: number, fs: any) => sum + (fs.amount || 0), 0);
@@ -98,6 +96,7 @@ const MyFees = () => {
     try {
       const response = await paymentService.validateCoupon({
         feeStructureIds: selectedIds,
+        feeMonth,
         couponCode: couponCode.trim(),
       });
       if (response.data) {
@@ -125,6 +124,7 @@ const MyFees = () => {
     try {
       const orderResponse = await paymentService.createOrder({
         feeStructureIds: selectedIds,
+        feeMonth,
         couponCode: couponPreview ? couponCode.trim() : undefined,
         returnUrl: `${window.location.origin}${window.location.pathname}`,
       });
@@ -203,7 +203,7 @@ const MyFees = () => {
                   <div className="flex items-center gap-3">
                     <DollarSign className="w-8 h-8 text-blue-600" />
                     <div>
-                      <p className="text-sm text-muted-foreground">Total Fees</p>
+                      <p className="text-sm text-muted-foreground">Fees per month</p>
                       <p className="text-xl font-bold">{formatCurrency(fees.summary.totalDue)}</p>
                     </div>
                   </div>
@@ -229,9 +229,9 @@ const MyFees = () => {
                       <CheckCircle2 className="w-8 h-8 text-green-600" />
                     )}
                     <div>
-                      <p className="text-sm text-muted-foreground">Balance</p>
+                      <p className="text-sm text-muted-foreground">Due for {fees.feeMonth}</p>
                       <p className={`text-xl font-bold ${fees.summary.balance > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                        {fees.summary.balance > 0 ? formatCurrency(fees.summary.balance) : 'Fully Paid'}
+                        {fees.summary.balance > 0 ? formatCurrency(fees.summary.balance) : 'Paid'}
                       </p>
                     </div>
                   </div>
@@ -240,7 +240,7 @@ const MyFees = () => {
             </div>
 
             {/* Pay Online */}
-            {paymentsEnabled && unpaidStructures.length > 0 && (
+            {paymentsEnabled && feeMonths.length > 0 && fees.feeStructures.length > 0 && (
               <Card className="border-primary/30">
                 <CardHeader>
                   <CardTitle className="text-base flex items-center gap-2">
@@ -250,6 +250,26 @@ const MyFees = () => {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="space-y-2">
+                    <Select
+                      value={feeMonth}
+                      onValueChange={(month) => {
+                        setChosenMonth(month);
+                        setSelectedIds([]);
+                        setCouponPreview(null);
+                      }}
+                    >
+                      <SelectTrigger className="sm:w-56" aria-label="Fee month">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {feeMonths.map((month) => (
+                          <SelectItem key={month} value={month}>{month}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {unpaidStructures.length === 0 && (
+                      <p className="text-sm text-muted-foreground">All fees for {feeMonth} are paid.</p>
+                    )}
                     {unpaidStructures.map((fs: any) => (
                       <label
                         key={fs._id}

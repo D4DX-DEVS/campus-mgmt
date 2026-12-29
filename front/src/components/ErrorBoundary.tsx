@@ -6,6 +6,8 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
 interface Props {
   children: React.ReactNode;
   fallback?: React.ReactNode;
+  /** When this changes (e.g. the page address), a shown error is cleared and the children render again. */
+  resetKey?: string;
 }
 
 interface State {
@@ -27,6 +29,12 @@ export class ErrorBoundary extends React.Component<Props, State> {
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
     this.setState({ error, errorInfo });
+  }
+
+  componentDidUpdate(prevProps: Props) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, error: undefined, errorInfo: undefined });
+    }
   }
 
   render() {

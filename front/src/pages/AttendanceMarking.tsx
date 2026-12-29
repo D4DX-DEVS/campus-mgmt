@@ -54,10 +54,9 @@ const AttendanceMarking = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Load attendance if previously marked
-  const cleanSection = selectedSection && selectedSection !== '__all__' ? selectedSection : '';
   const { data: existingAttendance } = useAttendance(
     selectedClassId && selectedDate
-      ? { classId: selectedClassId, section: cleanSection, date: selectedDate }
+      ? { classId: selectedClassId, date: selectedDate }
       : undefined
   );
 
@@ -117,9 +116,12 @@ const AttendanceMarking = () => {
       // Check if attendance was already marked for that day
       const existingRecords = existingAttendance?.data;
       let existingMap: Record<string, string> = {};
-      if (Array.isArray(existingRecords) && existingRecords.length > 0) {
-        for (const rec of existingRecords[0].records || []) {
-          existingMap[rec.studentId] = rec.status;
+      if (Array.isArray(existingRecords)) {
+        // Each division has its own sheet; the most recently saved one wins
+        const sheets = [...existingRecords].sort((a: any, b: any) =>
+          String(a.updatedAt).localeCompare(String(b.updatedAt)));
+        for (const sheet of sheets) {
+          for (const rec of sheet.records || []) existingMap[rec.studentId] = rec.status;
         }
       }
 

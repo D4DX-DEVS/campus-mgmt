@@ -431,7 +431,7 @@ export default function PhotoFrameMaker() {
 
             <div className="mt-5">
               <span className="mb-2 block text-sm font-medium text-ink/70">Frame</span>
-              <DesignPicker options={FRAMES} value={frame} onChange={setFrame} />
+              <DesignPicker options={FRAMES} value={frame} onChange={(id) => setFrame(id as FrameId)} />
             </div>
           </MakerSection>
 

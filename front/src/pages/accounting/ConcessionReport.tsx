@@ -51,7 +51,7 @@ export const ConcessionReport = () => {
 
   const { currencyCode, formatCurrency } = useCurrency();
   const { data: classesResponse } = useClasses({ status: 'active', limit: 200 });
-  const classes = classesResponse?.data?.classes || [];
+  const classes = classesResponse?.data || [];
 
   const { data: response, isLoading, error } = useConcessionReport({
     startDate,
