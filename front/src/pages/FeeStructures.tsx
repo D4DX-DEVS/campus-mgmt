@@ -21,8 +21,16 @@ import { classesApi } from '@/services/classes';
 import { useClasses } from '@/hooks/useClasses';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranches } from '@/hooks/useBranches';
+import { useAcademicYears } from '@/hooks/useAcademicYears';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useCurrency } from '@/hooks/useCurrency';
+
+type Frequency = NonNullable<FeeStructure['frequency']>;
+const FREQUENCY_LABELS: Record<Frequency, string> = {
+  monthly: 'Every month',
+  yearly: 'Once a year',
+  one_time: 'One time only'
+};
 
 const FeeStructures = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -138,13 +146,21 @@ const FeeStructures = () => {
     }
   });
 
+  // Parents and students only see fees whose year matches the current academic year's name
+  const { data: academicYearsResponse } = useAcademicYears();
+  const yearBranchId = effectiveBranchId || branches[0]?._id;
+  const currentYears = (academicYearsResponse?.data || []).filter((y) => y.isCurrent);
+  const currentYearName = (currentYears.find((y) => String(y.branchId) === String(yearBranchId)) || currentYears[0])?.name
+    || new Date().getFullYear().toString();
+
   const [formData, setFormData] = useState({
     title: '',
     feeTypeId: '',
     transportDistanceGroup: '' as any,
     distanceRange: '',
     isActive: true,
-    academicYear: new Date().getFullYear().toString()
+    frequency: 'monthly' as Frequency,
+    academicYear: currentYearName
   });
 
   const selectedFeeType = feeTypes.find(ft => ft._id === formData.feeTypeId);
@@ -157,7 +173,8 @@ const FeeStructures = () => {
       transportDistanceGroup: '',
       distanceRange: '',
       isActive: true,
-      academicYear: new Date().getFullYear().toString()
+      frequency: 'monthly',
+      academicYear: currentYearName
     });
     setEditingFee(null);
     setDialogBranchId('');
@@ -189,6 +206,7 @@ const FeeStructures = () => {
         queryFn: () => classesApi.getClasses(classParams)
       }),
       feeStructureService.getFeeStructures({
+        limit: 0,
         search: fee.title,
         branchId: branchId || undefined
       })
@@ -204,7 +222,8 @@ const FeeStructures = () => {
       const relatedFees = relatedResponse.data.filter((f: FeeStructure) =>
         f.title === fee.title &&
         toId(f.feeTypeId) === feeTypeId &&
-        f.academicYear === fee.academicYear
+        f.academicYear === fee.academicYear &&
+        (f.transportDistanceGroup || '') === (fee.transportDistanceGroup || '')
       );
 
       if (fee.isCommon) {
@@ -231,6 +250,7 @@ const FeeStructures = () => {
       transportDistanceGroup: fee.transportDistanceGroup || '',
       distanceRange: fee.distanceRange || '',
       isActive: fee.isActive,
+      frequency: fee.frequency || 'monthly',
       academicYear: fee.academicYear
     });
     setClassAmounts(amounts);
@@ -282,6 +302,7 @@ const FeeStructures = () => {
         transportDistanceGroup: formData.transportDistanceGroup || undefined,
         distanceRange: formData.distanceRange || undefined,
         isActive: formData.isActive,
+        frequency: formData.frequency,
         academicYear: formData.academicYear,
         branchId
       }];
@@ -299,6 +320,7 @@ const FeeStructures = () => {
           transportDistanceGroup: formData.transportDistanceGroup || undefined,
           distanceRange: formData.distanceRange || undefined,
           isActive: formData.isActive,
+          frequency: formData.frequency,
           academicYear: formData.academicYear,
           branchId
         }));
@@ -314,6 +336,7 @@ const FeeStructures = () => {
         const editBranchId = toId(editingFee.branchId);
         const editFeeTypeId = toId(editingFee.feeTypeId);
         const response = await feeStructureService.getFeeStructures({
+          limit: 0,
           search: editingFee.title,
           branchId: editBranchId || undefined
         });
@@ -322,14 +345,24 @@ const FeeStructures = () => {
           const relatedFees = response.data.filter((f: FeeStructure) =>
             f.title === editingFee.title &&
             toId(f.feeTypeId) === editFeeTypeId &&
-            f.academicYear === editingFee.academicYear
+            f.academicYear === editingFee.academicYear &&
+            (f.transportDistanceGroup || '') === (editingFee.transportDistanceGroup || '')
           );
-          await Promise.all(relatedFees.map((f: FeeStructure) =>
-            feeStructureService.deleteFeeStructure(f._id)
-          ));
+          // Update in place: payments point at a fee by its id, so replacing it would make paid fees look unpaid
+          const existingFor = (item: any) => relatedFees.find((f: FeeStructure) => toId(f.classId) === toId(item.classId));
+          const kept = bulkData.map(existingFor).filter(Boolean);
+          await Promise.all([
+            ...bulkData.map(item => {
+              const existing = existingFor(item);
+              return existing
+                ? feeStructureService.updateFeeStructure(existing._id, item)
+                : feeStructureService.createFeeStructure(item);
+            }),
+            ...relatedFees.filter((f: FeeStructure) => !kept.includes(f))
+              .map((f: FeeStructure) => feeStructureService.deleteFeeStructure(f._id))
+          ]);
         }
 
-        await Promise.all(bulkData.map(item => feeStructureService.createFeeStructure(item)));
         queryClient.invalidateQueries({ queryKey: ['feeStructures'] });
         toast({ title: 'Success', description: 'Fee structures updated successfully' });
         setIsDialogOpen(false);
@@ -392,7 +425,7 @@ const FeeStructures = () => {
 
             <Dialog open={isDialogOpen} onOpenChange={(open) => {
               setIsDialogOpen(open);
-              if (!open) resetForm();
+              resetForm();
             }}>
               <DialogTrigger asChild>
                 <Button className="gap-2">
@@ -521,12 +554,29 @@ const FeeStructures = () => {
                     )}
 
                     <div className="space-y-2">
+                      <Label>How often it is due</Label>
+                      <Select
+                        value={formData.frequency}
+                        onValueChange={(value) => setFormData({ ...formData, frequency: value as Frequency })}
+                      >
+                        <SelectTrigger aria-label="How often it is due">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Object.entries(FREQUENCY_LABELS).map(([value, label]) => (
+                            <SelectItem key={value} value={value}>{label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-2">
                       <Label htmlFor="academicYear">Academic Year *</Label>
                       <Input
                         id="academicYear"
                         value={formData.academicYear}
                         onChange={e => setFormData({ ...formData, academicYear: e.target.value })}
-                        placeholder="e.g., 2025"
+                        placeholder="e.g., 2026-27"
                         required
                       />
                     </div>
@@ -716,6 +766,10 @@ const FeeStructures = () => {
                             <span className="ml-2 font-medium">{fee.distanceRange}</span>
                           </div>
                         )}
+                        <div>
+                          <span className="text-muted-foreground">Due:</span>
+                          <span className="ml-2 font-medium">{FREQUENCY_LABELS[fee.frequency || 'monthly']}</span>
+                        </div>
                         <div>
                           <span className="text-muted-foreground">Year:</span>
                           <span className="ml-2 font-medium">{fee.academicYear}</span>

@@ -15,6 +15,8 @@ import { useCurrency } from '@/hooks/useCurrency';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 
+const FREQUENCY_NOTE: Record<string, string> = { yearly: ' · once a year', one_time: ' · one time only' };
+
 const MyFees = () => {
   const { data, isLoading } = useQuery({
     queryKey: ['my-fees'],
@@ -282,7 +284,7 @@ const MyFees = () => {
                           />
                           <div>
                             <p className="text-sm font-medium">{fs.title}</p>
-                            <p className="text-xs text-muted-foreground">{fs.feeTypeName}</p>
+                            <p className="text-xs text-muted-foreground">{fs.feeTypeName}{FREQUENCY_NOTE[fs.frequency] || ''}</p>
                           </div>
                         </div>
                         <span className="text-sm font-semibold">{formatCurrency(fs.amount)}</span>
@@ -365,12 +367,12 @@ const MyFees = () => {
                         {fees.feeStructures.map((fs: any) => (
                           <tr key={fs._id} className="border-b last:border-b-0">
                             <td className="py-2">{fs.feeTypeName}</td>
-                            <td className="py-2">{fs.title}</td>
+                            <td className="py-2">{fs.title}{FREQUENCY_NOTE[fs.frequency] || ''}</td>
                             <td className="py-2 text-right font-medium">{formatCurrency(fs.amount)}</td>
                           </tr>
                         ))}
                         <tr className="font-bold">
-                          <td className="py-2" colSpan={2}>Total</td>
+                          <td className="py-2" colSpan={2}>Total per month</td>
                           <td className="py-2 text-right">{formatCurrency(fees.summary.totalDue)}</td>
                         </tr>
                       </tbody>

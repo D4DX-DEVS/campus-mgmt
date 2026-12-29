@@ -16,6 +16,8 @@ import { getAuthorisedSignatureUrl } from '../utils/authorisedSignature';
 
 import { getOrgBranchFilter } from '../utils/orgFilter';
 import { toEndOfDay } from '../utils/dateRange';
+import { postToAccount, reverseAccountPosting, updateAccountPosting } from '../utils/accountPosting';
+import { academicYearMonths, feeItemsTotal, isMonthly, isSameAcademicYear, paidMonthsByStructure } from '../utils/feeMonths';
 
 const router = express.Router();
 
@@ -28,6 +30,31 @@ const generateReference = (prefix: string) => {
 };
 
 const roundCurrency = (amount: number) => Number(amount.toFixed(3));
+
+/** Stamp each item with its fee structure's frequency, so a yearly or one-time fee is never multiplied by months. */
+const withFrequency = async (feeItems: any[]): Promise<any[]> => {
+  const ids = feeItems.map((item) => item.feeStructureId).filter(Boolean);
+  const structures = ids.length > 0 ? await FeeStructure.find({ _id: { $in: ids } }).select('frequency').lean() : [];
+  const frequencies = new Map(structures.map((fs: any) => [String(fs._id), fs.frequency]));
+  return feeItems.map((item) => ({ ...item, frequency: frequencies.get(String(item.feeStructureId)) }));
+};
+
+/** Ids of the yearly and one-time fees among `structures` that this student has already paid. */
+const settledOneOffIds = async (studentId: any, structures: any[], academicYear: string): Promise<string[]> => {
+  const oneOffs = structures.filter((fs) => !isMonthly(fs));
+  if (oneOffs.length === 0) return [];
+  const payments = await FeePayment.find({ studentId, status: { $ne: 'cancelled' } })
+    .select('status feeItems feeMonth feeMonths academicYear paymentDate').lean();
+  const paid = paidMonthsByStructure(payments, academicYear, oneOffs);
+  return oneOffs.map((fs) => String(fs._id)).filter((id) => paid.has(id));
+};
+
+/** Titles of the yearly and one-time fees in this list that the student has already paid. */
+const paidOneOffTitles = async (studentId: any, feeStructureIds: any[], academicYear: string): Promise<string> => {
+  const structures = await FeeStructure.find({ _id: { $in: feeStructureIds } }).select('title frequency').lean();
+  const settled = await settledOneOffIds(studentId, structures, academicYear);
+  return structures.filter((fs: any) => settled.includes(String(fs._id))).map((fs: any) => fs.title).join(', ');
+};
 
 const getPaymentAccessError = (req: AuthenticatedRequest, payment: any) => {
   if (req.user!.role === 'org_admin' && payment.organizationId?.toString() !== req.user!.organizationId?.toString()) {
@@ -57,6 +84,7 @@ const getEditablePaymentSnapshot = (payment: any) => ({
     feeType: item.feeType,
     amount: item.amount,
     transportDistanceGroup: item.transportDistanceGroup,
+    frequency: item.frequency,
   })),
   totalAmount: payment.totalAmount,
 });
@@ -76,7 +104,7 @@ const normalizeEditablePaymentSnapshot = (snapshot: ReturnType<typeof getEditabl
 export const createFeePaymentRecord = async ({
   req,
   student,
-  feeItems,
+  feeItems: rawFeeItems,
   paymentMethod,
   remarks,
   academicYear,
@@ -98,10 +126,9 @@ export const createFeePaymentRecord = async ({
   discountAmount?: number;
   discountNote?: string;
 }) => {
+  const feeItems = await withFrequency(rawFeeItems);
   const monthCount = (feeMonths && feeMonths.length > 1) ? feeMonths.length : 1;
-  const subtotal = roundCurrency(
-    feeItems.reduce((sum: number, item: any) => sum + (item.amount || 0), 0) * monthCount
-  );
+  const subtotal = roundCurrency(feeItemsTotal(feeItems, monthCount));
   const discount = roundCurrency(Math.max(0, discountAmount || 0));
   const totalAmount = roundCurrency(Math.max(0, subtotal - discount));
 
@@ -132,6 +159,17 @@ export const createFeePaymentRecord = async ({
   });
 
   await feePayment.save();
+  await postToAccount({
+    referenceType: 'fee_payment',
+    record: feePayment,
+    transactionType: 'credit',
+    amount: feePayment.totalAmount || 0,
+    paymentMethod: feePayment.paymentMethod,
+    date: feePayment.paymentDate,
+    referenceNo: feePayment.receiptNo,
+    description: `Fee: ${feePayment.studentName}`,
+    createdBy: req.user!._id
+  });
 
   const [branch, org] = await Promise.all([
     Branch.findById(feePayment.branchId).lean(),
@@ -319,6 +357,13 @@ router.get('/paid-fee-structures', checkPermission('fees', 'read'), async (req: 
     const paidFeeStructureIds = payments.flatMap((p: any) =>
       (p.feeItems || []).map((item: any) => String(item.feeStructureId)).filter(Boolean)
     );
+    // Yearly and one-time fees stay paid whichever month is chosen
+    const student = await Student.findOne({ _id: studentId, ...getOrgBranchFilter(req) }).select('branchId').lean();
+    if (student) {
+      const oneOffs = await FeeStructure.find({ branchId: student.branchId, frequency: { $in: ['yearly', 'one_time'] } })
+        .select('title frequency').lean();
+      paidFeeStructureIds.push(...await settledOneOffIds(student._id, oneOffs, String(academicYear || '')));
+    }
     const unique = [...new Set(paidFeeStructureIds)];
 
     const response: ApiResponse = {
@@ -441,6 +486,12 @@ router.post('/', checkPermission('fees', 'create'), async (req: AuthenticatedReq
         return res.status(409).json(response);
       }
     }
+    if (feeStructureIds.length > 0) {
+      const paidTitles = await paidOneOffTitles(student._id, feeStructureIds, academicYear || '');
+      if (paidTitles) {
+        return res.status(409).json({ success: false, message: `This student has already paid: ${paidTitles}` });
+      }
+    }
 
     const feePayment = await createFeePaymentRecord({
       req,
@@ -549,6 +600,10 @@ router.post('/bulk', checkPermission('fees', 'create'), async (req: Authenticate
             message: `Fee already paid for ${(student as any).name}: ${paidTitles}`
           };
           return res.status(409).json(response);
+        }
+        const paidOneOffs = await paidOneOffTitles((student as any)._id, feeStructureIds, academicYear || '');
+        if (paidOneOffs) {
+          return res.status(409).json({ success: false, message: `Fee already paid for ${(student as any).name}: ${paidOneOffs}` });
         }
       }
     }
@@ -713,8 +768,8 @@ router.get('/:id/receipt-data', checkPermission('fees', 'read'), async (req: Aut
     const student = payment.studentId as any;
     const paymentFeeMonths: string[] | undefined = (payment as any).feeMonths;
     const monthCount = paymentFeeMonths && paymentFeeMonths.length > 1 ? paymentFeeMonths.length : 1;
-    // Per-month subtotal = sum of feeItems amounts (already stored without multiplication)
-    const subtotalAmount = (payment.feeItems || []).reduce((sum: number, item: any) => sum + (item.amount || 0), 0);
+    // Monthly items are stored per month, so the subtotal repeats them for each month covered
+    const subtotalAmount = feeItemsTotal(payment.feeItems || [], monthCount);
     const receiptData = {
       receiptNo: payment.receiptNo,
       transactionId: payment.transactionId,
@@ -822,6 +877,7 @@ router.patch('/:id/cancel', checkPermission('fees', 'update'), async (req: Authe
       reason
     } as any;
     await payment.save();
+    await reverseAccountPosting('fee_payment', payment._id);
 
     await ActivityLog.create({
       userId: req.user!._id,
@@ -985,13 +1041,13 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
 
     // Determine the effective feeItems for this edit
     const resolvedFeeItems = Array.isArray(incomingFeeItems) && incomingFeeItems.length > 0
-      ? incomingFeeItems.map((item: any) => ({
+      ? await withFrequency(incomingFeeItems.map((item: any) => ({
           feeStructureId: item.feeStructureId || undefined,
           title: String(item.title).trim(),
           feeType: String(item.feeType).trim(),
           amount: roundCurrency(Math.max(0, Number(item.amount) || 0)),
           transportDistanceGroup: item.transportDistanceGroup || undefined,
-        }))
+        })))
       : undefined;
 
     const nextValues = {
@@ -1037,7 +1093,7 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
     }
 
     // Recalculate totalAmount: monthly fee items x months covered, less the discount
-    const feeItemsSum = roundCurrency((payment.feeItems || []).reduce((s: number, item: any) => s + (item.amount || 0), 0) * coveredMonthCount);
+    const feeItemsSum = roundCurrency(feeItemsTotal(payment.feeItems || [], coveredMonthCount));
     payment.totalAmount = roundCurrency(Math.max(0, feeItemsSum - newDiscount));
     nextValues.totalAmount = payment.totalAmount;
     payment.editHistory = payment.editHistory || [];
@@ -1062,6 +1118,17 @@ router.patch('/:id', checkPermission('fees', 'update'), async (req: Authenticate
       },
     } as any);
     await payment.save();
+    await updateAccountPosting({
+      referenceType: 'fee_payment',
+      record: payment,
+      transactionType: 'credit',
+      amount: payment.totalAmount || 0,
+      paymentMethod: payment.paymentMethod,
+      date: payment.paymentDate,
+      referenceNo: payment.receiptNo,
+      description: `Fee: ${payment.studentName}`,
+      createdBy: req.user!._id
+    });
 
     await ActivityLog.create({
       userId: req.user!._id,
@@ -1196,18 +1263,17 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
     }
 
     // Get fee structures for the relevant classes.
-    // Note: we intentionally do NOT filter by academicYear here because fee structures
-    // may not have their academicYear field set consistently. Payment records ARE
-    // filtered by academicYear, so paid status remains correctly year-scoped.
+    // Note: academicYear is typed by hand on fee structures ("2026" or "2026-27"),
+    // so it is compared by starting year below rather than in the query.
     const uniqueClassIds = [...new Set(students.map((s: any) => s.classId?.toString()).filter(Boolean))];
-    const feeStructures = await FeeStructure.find({
+    const feeStructures = (await FeeStructure.find({
       ...orgBranchFilter,
       isActive: true,
       $or: [
         { classId: { $in: uniqueClassIds } },
         { isCommon: true }
       ]
-    }).lean();
+    }).lean()).filter((f: any) => isSameAcademicYear(f.academicYear, targetAcademicYear));
 
     if (feeStructures.length === 0) {
       return res.json({
@@ -1217,19 +1283,22 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
       });
     }
 
-    // Get all payments for this month and academic year
-    // Include advance payments that cover this month via feeMonths array
+    // Every payment of these students: this month's (including advance payments that cover it) mark
+    // monthly fees as paid, and any earlier one can settle a yearly or one-time fee
     const studentIds = students.map((s: any) => s._id);
-    const payments = await FeePayment.find({
+    const allPayments = await FeePayment.find({
       ...orgBranchFilter,
       studentId: { $in: studentIds },
-      academicYear: targetAcademicYear,
-      $or: [
-        { feeMonth: feeMonth },
-        { feeMonths: feeMonth }
-      ],
       status: { $ne: 'cancelled' }
-    }).select('studentId feeItems totalAmount feeMonths').lean();
+    }).select('studentId status feeItems totalAmount feeMonth feeMonths academicYear paymentDate').lean();
+    const payments = (allPayments as any[]).filter((p) =>
+      p.academicYear === targetAcademicYear && (p.feeMonth === feeMonth || p.feeMonths?.includes(feeMonth))
+    );
+    const paymentsByStudent = new Map<string, any[]>();
+    for (const payment of allPayments as any[]) {
+      const sid = String(payment.studentId);
+      paymentsByStudent.set(sid, [...(paymentsByStudent.get(sid) || []), payment]);
+    }
 
     // Build map: studentId -> Set of paid feeStructureIds + total paid
     const paidFeeMap = new Map<string, Set<string>>();
@@ -1262,7 +1331,10 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
 
       if (applicableFees.length === 0) continue;
 
-      const paidIds = paidFeeMap.get(student._id.toString()) || new Set<string>();
+      const paidIds = new Set(paidFeeMap.get(student._id.toString()));
+      const oneOffs = applicableFees.filter((f: any) => !isMonthly(f));
+      paidMonthsByStructure(paymentsByStudent.get(student._id.toString()) || [], targetAcademicYear, oneOffs)
+        .forEach((_months, id) => { if (oneOffs.some((f: any) => String(f._id) === id)) paidIds.add(id); });
       const unpaidFees = applicableFees.filter((f: any) => !paidIds.has(f._id.toString()));
       const paidFees = applicableFees.filter((f: any) => paidIds.has(f._id.toString()));
 
@@ -1384,10 +1456,10 @@ router.get('/previous-year-due-students', checkPermission('fees', 'read'), async
     let previousYear: any = null;
 
     if (currentYear) {
-      const currentIndex = allAcademicYears.findIndex((y: any) => y._id.toString() === currentYear._id.toString());
-      if (currentIndex < allAcademicYears.length - 1) {
-        previousYear = allAcademicYears[currentIndex + 1];
-      }
+      // The latest year that started in an earlier calendar year; the same year may be listed twice
+      previousYear = allAcademicYears.find((y: any) =>
+        new Date(y.startDate).getFullYear() < new Date(currentYear.startDate).getFullYear()
+      ) || null;
     } else {
       // No current year marked — use the second most recent
       previousYear = allAcademicYears[1];
@@ -1408,7 +1480,7 @@ router.get('/previous-year-due-students', checkPermission('fees', 'read'), async
     if (classId) studentFilter.classId = classId;
 
     const students = await Student.find(studentFilter)
-      .select('_id name admissionNo classId class section branchId guardianPhone guardianEmail guardianName')
+      .select('_id name admissionNo classId class section branchId guardianPhone guardianEmail guardianName promotionHistory dateOfAdmission createdAt')
       .lean();
 
     if (students.length === 0) {
@@ -1419,19 +1491,10 @@ router.get('/previous-year-due-students', checkPermission('fees', 'read'), async
       });
     }
 
-    // Get fee structures for the relevant classes.
-    // Note: we intentionally do NOT filter by academicYear here because fee structures
-    // may not have their academicYear field set consistently. Payment records ARE
-    // filtered by academicYear, so paid status remains correctly year-scoped.
-    const uniqueClassIds = [...new Set(students.map((s: any) => s.classId?.toString()).filter(Boolean))];
-    const feeStructures = await FeeStructure.find({
-      ...orgBranchFilter,
-      isActive: true,
-      $or: [
-        { classId: { $in: uniqueClassIds } },
-        { isCommon: true }
-      ]
-    }).lean();
+    // The previous year's fee structures. academicYear is typed by hand on them ("2026" or
+    // "2026-27"), so it is compared by starting year rather than in the query.
+    const feeStructures = (await FeeStructure.find({ ...orgBranchFilter, isActive: true }).lean())
+      .filter((f: any) => isSameAcademicYear(f.academicYear, previousYearName));
 
     if (feeStructures.length === 0) {
       return res.json({
@@ -1441,46 +1504,58 @@ router.get('/previous-year-due-students', checkPermission('fees', 'read'), async
       });
     }
 
-    // Get all payments for the previous academic year for these students
     const studentIds = students.map((s: any) => s._id);
     const payments = await FeePayment.find({
       ...orgBranchFilter,
       studentId: { $in: studentIds },
-      academicYear: previousYearName,
       status: { $ne: 'cancelled' }
-    }).select('studentId feeItems').lean();
-
-    // Build map: studentId -> Set of paid feeStructureIds
-    const paidFeeMap = new Map<string, Set<string>>();
+    }).select('studentId status feeItems feeMonth feeMonths academicYear paymentDate').lean();
+    const paymentsByStudent = new Map<string, any[]>();
     for (const payment of payments as any[]) {
-      const sid = payment.studentId.toString();
-      if (!paidFeeMap.has(sid)) paidFeeMap.set(sid, new Set());
-      for (const item of (payment.feeItems || [])) {
-        if (item.feeStructureId) {
-          paidFeeMap.get(sid)!.add(item.feeStructureId.toString());
-        }
-      }
+      const sid = String(payment.studentId);
+      paymentsByStudent.set(sid, [...(paymentsByStudent.get(sid) || []), payment]);
     }
+    const yearMonths = academicYearMonths(previousYear);
+    const yearStart = new Date(previousYear.startDate);
+    const yearEnd = new Date(previousYear.endDate);
 
     // Find students with at least one unpaid fee structure
     const dueStudents: any[] = [];
 
     for (const student of students as any[]) {
-      const classIdStr = student.classId?.toString();
+      // Payments without a year belong to the previous year only if they were made during it
+      const studentPayments = (paymentsByStudent.get(student._id.toString()) || []).filter((p: any) =>
+        p.academicYear || new Date(p.paymentDate) <= yearEnd);
+      const paidThatYear = studentPayments.some((p: any) => p.academicYear === previousYearName);
+      const promotion = (student.promotionHistory || []).find((h: any) =>
+        h.fromClassId && (isSameAcademicYear(h.fromAcademicYear, previousYearName)
+          || (!h.fromAcademicYear && isSameAcademicYear(h.toAcademicYear, currentYear?.name))));
 
-      const applicableFees = feeStructures.filter((f: any) => {
-        if (f.isCommon) return true;
-        return f.classId?.toString() === classIdStr;
-      });
+      // Students who joined after that year ended owe nothing for it
+      const joined = student.dateOfAdmission || student.createdAt;
+      if (!promotion && !paidThatYear && joined && new Date(joined) > yearEnd) continue;
 
-      if (applicableFees.length === 0) continue;
+      // Bill the class the student was in that year, not the one they were promoted to
+      const classIdStr = String(promotion?.fromClassId || student.classId || '');
+      const applicableFees = feeStructures.filter((f: any) => f.isCommon || String(f.classId || '') === classIdStr);
 
-      const paidIds = paidFeeMap.get(student._id.toString()) || new Set<string>();
-      const unpaidFees = applicableFees.filter((f: any) => !paidIds.has(f._id.toString()));
+      // A monthly fee is due for each month not paid; a yearly or one-time fee is due once
+      const paidMonths = paidMonthsByStructure(
+        studentPayments.filter((p: any) => p.academicYear || new Date(p.paymentDate) >= yearStart),
+        previousYearName,
+        applicableFees
+      );
+      const unpaidFees = applicableFees
+        .map((f: any) => {
+          const paid = paidMonths.get(String(f._id));
+          const unpaidMonths = yearMonths.filter((month) => !paid?.has(month));
+          return { ...f, unpaidMonths, due: roundCurrency((f.amount || 0) * (isMonthly(f) ? unpaidMonths.length : 1)) };
+        })
+        .filter((f: any) => f.unpaidMonths.length > 0);
 
       if (unpaidFees.length === 0) continue;
 
-      const totalDueAmount = unpaidFees.reduce((sum: number, f: any) => sum + (f.amount || 0), 0);
+      const totalDueAmount = unpaidFees.reduce((sum: number, f: any) => sum + f.due, 0);
 
       dueStudents.push({
         studentId: student._id,
@@ -1496,8 +1571,9 @@ router.get('/previous-year-due-students', checkPermission('fees', 'read'), async
           feeStructureId: f._id,
           title: f.title,
           feeType: f.feeTypeName || f.feeType,
-          amount: f.amount,
-          discountedAmount: f.amount
+          amount: f.due,
+          discountedAmount: f.due,
+          unpaidMonths: isMonthly(f) ? f.unpaidMonths : undefined
         })),
         totalDueAmount: Number(totalDueAmount.toFixed(3))
       });

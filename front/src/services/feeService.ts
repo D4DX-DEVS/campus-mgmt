@@ -107,6 +107,8 @@ export interface PreviousYearDueStudent {
     feeType: string;
     amount: number;
     discountedAmount: number;
+    /** Months still unpaid; absent for yearly and one-time fees */
+    unpaidMonths?: string[];
   }>;
   totalDueAmount: number;
 }

@@ -24,6 +24,10 @@ const FeeItemSchema = new Schema({
   transportDistanceGroup: {
     type: String,
     enum: ['group1', 'group2', 'group3', 'group4']
+  },
+  frequency: {
+    type: String,
+    enum: ['monthly', 'yearly', 'one_time']
   }
 }, { _id: false });
 

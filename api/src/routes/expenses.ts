@@ -7,6 +7,7 @@ import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 import { getNextNumber } from '../utils/sequence';
+import { postToAccount, reverseAccountPosting, updateAccountPosting } from '../utils/accountPosting';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 import { toEndOfDay } from '../utils/dateRange';
@@ -17,6 +18,18 @@ const router = express.Router();
 router.use(authenticate);
 
 // Validation schemas
+const expensePosting = (expense: any, userId: any) => ({
+  referenceType: 'expense' as const,
+  record: expense,
+  transactionType: 'debit' as const,
+  amount: expense.amount,
+  paymentMethod: expense.paymentMethod,
+  date: expense.date,
+  referenceNo: expense.voucherNo,
+  description: `Expense: ${expense.description}`,
+  createdBy: userId
+});
+
 const createExpenseSchema = Joi.object({
   date: Joi.date().required().messages({
     'date.base': 'Date must be a valid date',
@@ -284,6 +297,7 @@ router.post('/', checkPermission('expenses', 'create'), validate(createExpenseSc
 
     const expense = new Expense(expenseData);
     await expense.save();
+    await postToAccount(expensePosting(expense, req.user!._id));
 
 
     // Log activity
@@ -360,6 +374,8 @@ router.put('/:id', checkPermission('expenses', 'update'), validate(updateExpense
       return res.status(404).json(response);
     }
 
+    await updateAccountPosting(expensePosting(expense, req.user!._id));
+
     // Log activity
     await ActivityLog.create({
       userId: req.user!._id,
@@ -408,6 +424,8 @@ router.delete('/:id', checkPermission('expenses', 'delete'), async (req: Authent
       };
       return res.status(404).json(response);
     }
+
+    await reverseAccountPosting('expense', expense._id);
 
     // Log activity
     await ActivityLog.create({

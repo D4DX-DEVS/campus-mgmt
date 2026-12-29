@@ -5,6 +5,7 @@ export interface IPaymentOrderFeeItem {
   title: string;
   feeType: string;
   amount: number;
+  frequency?: 'monthly' | 'yearly' | 'one_time';
 }
 
 export interface IPaymentOrder extends Document {
@@ -40,7 +41,8 @@ const PaymentOrderFeeItemSchema = new Schema<IPaymentOrderFeeItem>({
   feeStructureId: { type: Schema.Types.ObjectId as any, ref: 'FeeStructure' },
   title: { type: String, required: true, trim: true },
   feeType: { type: String, required: true, trim: true },
-  amount: { type: Number, required: true, min: 0 }
+  amount: { type: Number, required: true, min: 0 },
+  frequency: { type: String, enum: ['monthly', 'yearly', 'one_time'] }
 }, { _id: false });
 
 const PaymentOrderSchema = new Schema<IPaymentOrder>({

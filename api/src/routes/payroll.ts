@@ -8,6 +8,7 @@ import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { postToAccount, reverseAccountPosting, updateAccountPosting } from '../utils/accountPosting';
 
 const router = express.Router();
 
@@ -15,6 +16,18 @@ const router = express.Router();
 router.use(authenticate);
 
 // Validation schemas
+// Salary leaves the account only once it is marked paid
+const payrollPosting = (entry: any, userId: any) => ({
+  referenceType: 'payroll' as const,
+  record: entry,
+  transactionType: 'debit' as const,
+  amount: entry.netSalary,
+  paymentMethod: entry.paymentMethod,
+  date: entry.paymentDate,
+  description: `Salary: ${entry.staffName} - ${entry.month} ${entry.year}`,
+  createdBy: userId
+});
+
 const createPayrollSchema = Joi.object({
   staffId: Joi.string().required(),
   month: Joi.string().required().trim(),
@@ -222,6 +235,7 @@ router.post('/', checkPermission('payroll', 'create'), validate(createPayrollSch
 
     const payrollEntry = new PayrollEntry(payrollData);
     await payrollEntry.save();
+    if (payrollEntry.status === 'paid') await postToAccount(payrollPosting(payrollEntry, req.user!._id));
 
     // Log activity
     await ActivityLog.create({
@@ -285,6 +299,14 @@ router.put('/:id', checkPermission('payroll', 'update'), validate(updatePayrollS
       { new: true, runValidators: true }
     ).populate('staffId', 'name employeeId');
 
+    if (updatedEntry!.status !== 'paid') {
+      await reverseAccountPosting('payroll', updatedEntry!._id);
+    } else if (existingEntry.status !== 'paid') {
+      await postToAccount(payrollPosting(updatedEntry, req.user!._id));
+    } else {
+      await updateAccountPosting(payrollPosting(updatedEntry, req.user!._id));
+    }
+
     // Log activity
     await ActivityLog.create({
       userId: req.user!._id,
@@ -333,6 +355,8 @@ router.delete('/:id', checkPermission('payroll', 'delete'), async (req: Authenti
       };
       return res.status(404).json(response);
     }
+
+    await reverseAccountPosting('payroll', payrollEntry._id);
 
     // Log activity
     await ActivityLog.create({

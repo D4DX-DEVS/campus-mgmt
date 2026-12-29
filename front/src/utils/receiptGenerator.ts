@@ -6,6 +6,7 @@ import { toProxiedUrl } from '@/lib/mediaProxy';
 
 export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob> => {
   const lineItems = receiptData.feeItems || [];
+  const isMonthly = (item: { frequency?: string }) => !item.frequency || item.frequency === 'monthly';
   const subtotal = receiptData.subtotalAmount ?? lineItems.reduce((sum, item) => sum + (item.amount || 0), 0);
   const discountAmount = receiptData.discountAmount ?? 0;
   const effectiveAmount = receiptData.totalAmount ?? receiptData.amount ?? Math.max(0, subtotal - discountAmount);
@@ -94,20 +95,20 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
         ${isAdvance ? `
         <!-- Advance: show per-month breakdown header -->
         <div style="padding: 8px 16px; background: #e8f0fe; font-size: 12px; color: #1a3a6e; font-weight: 600; border-top: 1px solid #d1d9ea;">
-          Per Month Breakdown (applies to each of ${monthCount} months)
+          Covers ${monthCount} months
         </div>
         ` : ''}
         ${lineItems.map((item, idx) => `
           <div style="display: grid; grid-template-columns: 1fr 130px; padding: 11px 16px; font-size: 14px; border-top: 1px solid #e8eef7; background: ${idx % 2 === 0 ? '#ffffff' : '#f7f9fd'};">
             <div>${item.title}${item.transportDistanceGroup ? ` <span style=\"color: #6b7280; font-size: 12px;\">(${item.transportDistanceGroup})</span>` : ''}</div>
-            <div style="text-align: right; font-weight: 600;">${money(item.amount)}</div>
+            <div style="text-align: right; font-weight: 600;">${money(item.amount)}${isAdvance && isMonthly(item) ? ` × ${monthCount}` : ''}</div>
           </div>
         `).join('')}
         ${isAdvance ? `
-        <!-- Monthly subtotal row -->
+        <!-- Subtotal row -->
         <div style="display: grid; grid-template-columns: 1fr 130px; padding: 10px 16px; font-size: 13px; font-weight: 600; color: #1a3a6e; border-top: 1px solid #d1d9ea; background: #f0f4fb;">
-          <div>Monthly Total × ${monthCount} months</div>
-          <div style="text-align: right;">${currencyLabel} ${subtotal.toFixed(3)} × ${monthCount}</div>
+          <div>Fee Total</div>
+          <div style="text-align: right;">${currencyLabel} ${subtotal.toFixed(3)}</div>
         </div>
         ` : ''}
         <div style="display: grid; grid-template-columns: 1fr 130px; padding: 13px 16px; background: #1a3a6e; font-size: 15px; font-weight: 700; color: white; border-top: 2px solid #12296b;">

@@ -315,6 +315,7 @@ export interface IFeeItem {
   title: string;
   feeType: string;
   amount: number;
+  frequency?: 'monthly' | 'yearly' | 'one_time';
   transportDistanceGroup?: 'group1' | 'group2' | 'group3' | 'group4';
 }
 

@@ -7,6 +7,7 @@ interface UnpaidFee {
   title: string;
   feeType: string;
   amount: number;
+  frequency?: "monthly" | "yearly" | "one_time";
   paidMonths: string[];
 }
 
@@ -335,7 +336,11 @@ export default function PayFeesClient() {
                     />
                     <span>
                       <span className="block text-sm font-medium text-ink">{fee.title}</span>
-                      <span className="block text-xs text-ink/50">{fee.feeType}</span>
+                      <span className="block text-xs text-ink/50">
+                        {fee.feeType}
+                        {fee.frequency === "yearly" && " · paid once a year"}
+                        {fee.frequency === "one_time" && " · paid once"}
+                      </span>
                     </span>
                   </span>
                   <span className="text-sm font-semibold text-ink">{fmt(fee.amount)}</span>

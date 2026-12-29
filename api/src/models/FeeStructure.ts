@@ -8,6 +8,8 @@ export interface IFeeStructure extends Document {
   classId?: mongoose.Types.ObjectId;
   className?: string;
   amount: number;
+  /** How often the fee is due. Missing means monthly (records made before this field existed). */
+  frequency?: 'monthly' | 'yearly' | 'one_time';
   staffDiscountPercent?: number;
   transportDistanceGroup?: 'group1' | 'group2' | 'group3' | 'group4';
   distanceRange?: string;
@@ -51,6 +53,11 @@ const FeeStructureSchema = new Schema<IFeeStructure>({
     type: Number,
     required: true,
     min: 0
+  },
+  frequency: {
+    type: String,
+    enum: ['monthly', 'yearly', 'one_time'],
+    default: 'monthly'
   },
   staffDiscountPercent: {
     type: Number,

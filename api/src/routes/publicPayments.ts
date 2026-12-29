@@ -119,17 +119,18 @@ router.post('/resolve-student', async (req: Request, res: Response) => {
         FeePayment.find({
           studentId: student._id,
           status: { $ne: 'cancelled' },
-        }).select('feeItems.feeStructureId feeMonth feeMonths academicYear paymentDate').lean(),
+        }).select('feeItems.feeStructureId feeItems.title feeMonth feeMonths academicYear paymentDate').lean(),
       ]);
 
       feeMonths = academicYearMonths(currentAY);
-      const paidMonths = paidMonthsByStructure(payments, currentAY.name);
+      const paidMonths = paidMonthsByStructure(payments, currentAY.name, structures);
       unpaidFees = structures
         .map((fs: any) => ({
           feeStructureId: fs._id,
           title: fs.title,
           feeType: fs.feeTypeName,
           amount: fs.amount,
+          frequency: fs.frequency || 'monthly',
           paidMonths: [...(paidMonths.get(String(fs._id)) || [])],
         }))
         .filter((fee) => feeMonths.some((month) => !fee.paidMonths.includes(month)));

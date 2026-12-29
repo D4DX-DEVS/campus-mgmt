@@ -20,6 +20,7 @@ const createFeeStructureSchema = Joi.object({
   classId: Joi.string().optional().allow('', null),
   className: Joi.string().optional().trim().allow('', null),
   amount: Joi.number().min(0).required(),
+  frequency: Joi.string().valid('monthly', 'yearly', 'one_time').optional(),
   staffDiscountPercent: Joi.number().min(0).max(100).optional(),
   transportDistanceGroup: Joi.string().valid('group1', 'group2', 'group3', 'group4').optional(),
   distanceRange: Joi.string().optional().trim().allow('', null),
@@ -53,10 +54,11 @@ router.get(
       Object.assign(query, getOrgBranchFilter(req));
 
       if (search) {
+        const term = String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         query.$or = [
-          { title: { $regex: search, $options: 'i' } },
-          { feeTypeName: { $regex: search, $options: 'i' } },
-          { className: { $regex: search, $options: 'i' } }
+          { title: { $regex: term, $options: 'i' } },
+          { feeTypeName: { $regex: term, $options: 'i' } },
+          { className: { $regex: term, $options: 'i' } }
         ];
       }
 

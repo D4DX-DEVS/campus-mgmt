@@ -163,6 +163,8 @@ interface FeeItemPayload {
   transportDistanceGroup?: string;
 }
 
+const isMonthlyFee = (fee: { frequency?: string }) => !fee.frequency || fee.frequency === 'monthly';
+
 const toStudentOption = (student: any): StudentOption => ({
   _id: student._id || student.id,
   name: student.name,
@@ -731,7 +733,7 @@ const Fees = () => {
           key: 'unpaidFees',
           label: 'Outstanding Fees',
           formatter: (fees: any[]) =>
-            (fees || []).map((f: any) => `${f.title}: ${formatFeeAmount(f.discountedAmount || f.amount)}`).join(', '),
+            (fees || []).map((f: any) => `${f.title}${f.unpaidMonths ? ` (${f.unpaidMonths.join(', ')})` : ''}: ${formatFeeAmount(f.discountedAmount || f.amount)}`).join(', '),
         },
         {
           key: 'totalDueAmount',
@@ -883,26 +885,31 @@ const Fees = () => {
 
   const qMonthCount = qCoveredMonths.length > 0 ? qCoveredMonths.length : 1;
 
-  const qMonthlySubtotal = useMemo(() => {
-    return qSelectedFeeIds.reduce((sum, feeId) => {
-      const fee = qFees.find((f) => f._id === feeId);
-      if (!fee) return sum;
-      if (isTransportFee(fee)) {
+  // Yearly and one-time fees are charged once, however many months the payment covers
+  const [qMonthlySubtotal, qOnceSubtotal] = useMemo(() => {
+    let monthly = 0;
+    let once = 0;
+    for (const feeId of qSelectedFeeIds) {
+      let fee = qFees.find((f) => f._id === feeId);
+      if (fee && isTransportFee(fee)) {
         const group = qTransportGroups[feeId];
-        const tFee = qFees.find((f) => isTransportFee(f) && (f.transportDistanceGroup || f._id) === group);
-        return sum + (tFee ? getDiscountedFeeAmount(tFee) : 0);
+        fee = qFees.find((f) => isTransportFee(f) && (f.transportDistanceGroup || f._id) === group);
       }
-      return sum + getDiscountedFeeAmount(fee);
-    }, 0);
+      if (!fee) continue;
+      if (isMonthlyFee(fee)) monthly += getDiscountedFeeAmount(fee);
+      else once += getDiscountedFeeAmount(fee);
+    }
+    return [monthly, once];
   }, [qSelectedFeeIds, qTransportGroups, qFees]);
+
+  const qTotal = useMemo(() => roundCurrency(qMonthlySubtotal * qMonthCount + qOnceSubtotal), [qMonthlySubtotal, qOnceSubtotal, qMonthCount]);
+  const qTotalWorking = `${formatFeeAmount(qMonthlySubtotal)} × ${qMonthCount}${qOnceSubtotal > 0 ? ` + ${formatFeeAmount(qOnceSubtotal)}` : ''}`;
 
   const qDiscountValue = useMemo(() => {
     const parsed = parseFloat(qDiscountAmount);
-    const maxDiscount = qMonthlySubtotal * qMonthCount;
-    return isNaN(parsed) || parsed < 0 ? 0 : Math.min(parsed, maxDiscount);
-  }, [qDiscountAmount, qMonthlySubtotal, qMonthCount]);
+    return isNaN(parsed) || parsed < 0 ? 0 : Math.min(parsed, qTotal);
+  }, [qDiscountAmount, qTotal]);
 
-  const qTotal = useMemo(() => roundCurrency(qMonthlySubtotal * qMonthCount), [qMonthlySubtotal, qMonthCount]);
   const qNetTotal = useMemo(() => roundCurrency(Math.max(0, qTotal - qDiscountValue)), [qTotal, qDiscountValue]);
 
   const createPaymentMutation = useCreateFeePayment();
@@ -1278,7 +1285,7 @@ const Fees = () => {
   const [historyEditReason, setHistoryEditReason] = useState('');
   const [historyCancelReason, setHistoryCancelReason] = useState('');
   // Fee item editing state for Edit Payment dialog
-  const [historyEditFeeItems, setHistoryEditFeeItems] = useState<Array<{ feeStructureId?: string; title: string; feeType: string; amount: number; transportDistanceGroup?: string }>>([]);
+  const [historyEditFeeItems, setHistoryEditFeeItems] = useState<Array<{ feeStructureId?: string; title: string; feeType: string; amount: number; transportDistanceGroup?: string; frequency?: string }>>([]);
   const [historyEditAvailableFees, setHistoryEditAvailableFees] = useState<FeeStructure[]>([]);
   const [historyEditFeesLoading, setHistoryEditFeesLoading] = useState(false);
   // Student reassignment state for Edit Payment dialog
@@ -2106,7 +2113,7 @@ const Fees = () => {
                                   </p>
                                   <p className="mt-1 text-2xl font-bold text-primary">{formatFeeAmount(qTotal)}</p>
                                   {qMonthCount > 1 && (
-                                    <p className="text-xs text-muted-foreground">{formatFeeAmount(qMonthlySubtotal)} × {qMonthCount}</p>
+                                    <p className="text-xs text-muted-foreground">{qTotalWorking}</p>
                                   )}
                                 </>
                               )}
@@ -2168,7 +2175,7 @@ const Fees = () => {
                                       <p className="font-semibold">{qCoveredMonths.length} months covered:</p>
                                       <p>{qCoveredMonths.join(' → ')}</p>
                                       <p className="pt-1 font-medium">
-                                        {formatFeeAmount(qMonthlySubtotal)} × {qCoveredMonths.length} = {formatFeeAmount(qTotal)}
+                                        {qTotalWorking} = {formatFeeAmount(qTotal)}
                                       </p>
                                     </div>
                                   )}
@@ -2250,8 +2257,8 @@ const Fees = () => {
                               );
                             })}
                             <div className="flex items-center justify-between gap-3 rounded-lg border-t pt-2 font-semibold">
-                              <span>{qMonthCount > 1 ? `Monthly Subtotal (× ${qMonthCount} months)` : 'Fee Total'}</span>
-                              <span>{qMonthCount > 1 ? `${formatFeeAmount(qMonthlySubtotal)} × ${qMonthCount} = ${formatFeeAmount(qTotal)}` : formatFeeAmount(qTotal)}</span>
+                              <span>{qMonthCount > 1 ? `Fee Total (${qMonthCount} months)` : 'Fee Total'}</span>
+                              <span>{qMonthCount > 1 ? `${qTotalWorking} = ${formatFeeAmount(qTotal)}` : formatFeeAmount(qTotal)}</span>
                             </div>
                             {qDiscountValue > 0 && (
                               <>
@@ -3207,7 +3214,7 @@ const Fees = () => {
                               <div className="flex flex-wrap gap-1">
                                 {student.unpaidFees.map((fee) => (
                                   <Badge key={fee.feeStructureId} variant="secondary" className="text-xs">
-                                    {fee.title}: {formatFeeAmount(fee.discountedAmount)}
+                                    {fee.title}{fee.unpaidMonths ? ` (${fee.unpaidMonths.length} months)` : ''}: {formatFeeAmount(fee.discountedAmount)}
                                   </Badge>
                                 ))}
                               </div>
@@ -3404,7 +3411,7 @@ const Fees = () => {
                   <div className="border-t pt-3 space-y-1 text-sm">
                     {(() => {
                       const editMonthCount = historyEditPayment.feeMonths?.length || 1;
-                      const feeItemsTotal = historyEditFeeItems.reduce((s, i) => s + (i.amount || 0), 0) * editMonthCount;
+                      const feeItemsTotal = historyEditFeeItems.reduce((s, i) => s + (i.amount || 0) * (isMonthlyFee(historyEditAvailableFees.find((f) => f._id === i.feeStructureId) || i) ? editMonthCount : 1), 0);
                       const editDiscount = historyEditDiscountAmount !== '' ? Math.max(0, parseFloat(historyEditDiscountAmount) || 0) : (historyEditPayment.discountAmount || 0);
                       const net = Math.max(0, feeItemsTotal - editDiscount);
                       return (

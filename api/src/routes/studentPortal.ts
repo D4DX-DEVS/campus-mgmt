@@ -14,7 +14,7 @@ import { LessonContent } from '../models/LessonContent';
 import { ContentProgress } from '../models/ContentProgress';
 import { LmsAssessment } from '../models/LmsAssessment';
 import { StudentSubmission } from '../models/StudentSubmission';
-import { academicYearMonths, currentFeeMonth, paidMonthsByStructure } from '../utils/feeMonths';
+import { academicYearMonths, isMonthly, currentFeeMonth, paidMonthsByStructure } from '../utils/feeMonths';
 
 const router = express.Router();
 router.use(authenticate);
@@ -206,13 +206,13 @@ router.get('/my-fees', async (req: AuthenticatedRequest, res) => {
       }).lean();
     }
 
-    // Calculate total due vs paid
-    const totalStructureAmount = feeStructures.reduce((sum: number, fs: any) => sum + (fs.amount || 0), 0);
+    // Fees that fall due each month vs paid; yearly and one-time fees are not monthly
+    const totalStructureAmount = feeStructures.filter(isMonthly).reduce((sum: number, fs: any) => sum + (fs.amount || 0), 0);
     const totalPaid = payments.reduce((sum: number, p: any) => sum + (p.totalAmount || 0), 0);
 
-    // The same fees fall due every month, so the balance is what is unpaid for the current month
+    // What is still unpaid for the current month
     const feeMonth = currentFeeMonth();
-    const paidMonths = paidMonthsByStructure(payments, currentAY?.name || '');
+    const paidMonths = paidMonthsByStructure(payments, currentAY?.name || '', feeStructures);
     const balance = feeStructures
       .filter((fs: any) => !paidMonths.get(String(fs._id))?.has(feeMonth))
       .reduce((sum: number, fs: any) => sum + (fs.amount || 0), 0);

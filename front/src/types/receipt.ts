@@ -76,7 +76,7 @@ export interface ReceiptData {
   class: string;
   admissionNo: string;
   feeType?: string;
-  feeItems?: Array<{ title: string; amount: number; feeType?: string; transportDistanceGroup?: string }>;
+  feeItems?: Array<{ title: string; amount: number; feeType?: string; transportDistanceGroup?: string; frequency?: string }>;
   amount?: number;
   totalAmount?: number;
   subtotalAmount?: number;

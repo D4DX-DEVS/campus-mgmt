@@ -19,7 +19,7 @@ import { LessonContent } from '../models/LessonContent';
 import { ContentProgress } from '../models/ContentProgress';
 import { LmsAssessment } from '../models/LmsAssessment';
 import { StudentSubmission } from '../models/StudentSubmission';
-import { academicYearMonths, currentFeeMonth, paidMonthsByStructure } from '../utils/feeMonths';
+import { academicYearMonths, isMonthly, currentFeeMonth, paidMonthsByStructure } from '../utils/feeMonths';
 
 const router = express.Router();
 router.use(authenticate);
@@ -258,7 +258,8 @@ router.get('/child/:id/fees', async (req: AuthenticatedRequest, res) => {
       }).lean();
     }
 
-    const totalDue = feeStructures.reduce(
+    // Yearly and one-time fees are not part of what falls due each month
+    const totalDue = feeStructures.filter(isMonthly).reduce(
       (sum: number, fs: any) => sum + (fs.amount || 0),
       0
     );
@@ -267,9 +268,9 @@ router.get('/child/:id/fees', async (req: AuthenticatedRequest, res) => {
       0
     );
 
-    // The same fees fall due every month, so the balance is what is unpaid for the current month
+    // What is still unpaid for the current month
     const feeMonth = currentFeeMonth();
-    const paidMonths = paidMonthsByStructure(payments, currentAY?.name || '');
+    const paidMonths = paidMonthsByStructure(payments, currentAY?.name || '', feeStructures);
     const balance = feeStructures
       .filter((fs: any) => !paidMonths.get(String(fs._id))?.has(feeMonth))
       .reduce((sum: number, fs: any) => sum + (fs.amount || 0), 0);

@@ -10,6 +10,7 @@ import { IPaymentOrder } from '../models/PaymentOrder';
 import { sendFeeReceiptEmail, sendFeeReceiptWhatsApp } from './notificationService';
 import { resolveSettings } from './resolveSettings';
 import { getNextNumber } from './sequence';
+import { postToAccount } from './accountPosting';
 
 const generateReference = (prefix: string) => {
   const suffix = randomBytes(4).toString('hex').toUpperCase();
@@ -72,6 +73,17 @@ export async function recordOnlineFeePayment(order: IPaymentOrder) {
   });
 
   await feePayment.save();
+  await postToAccount({
+    referenceType: 'fee_payment',
+    record: feePayment,
+    transactionType: 'credit',
+    amount: feePayment.totalAmount || 0,
+    paymentMethod: feePayment.paymentMethod,
+    date: feePayment.paymentDate,
+    referenceNo: feePayment.receiptNo,
+    description: `Fee: ${feePayment.studentName}`,
+    createdBy: createdBy._id
+  });
 
   // Consume the coupon (best effort — after payment is locked in)
   if (order.couponCode) {

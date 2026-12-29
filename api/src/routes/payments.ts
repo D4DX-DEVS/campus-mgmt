@@ -76,9 +76,8 @@ export async function buildOrderDraft(params: {
   const previousPayments = await FeePayment.find({
     studentId: student._id,
     status: { $ne: 'cancelled' },
-    'feeItems.feeStructureId': { $in: structures.map((s: any) => s._id) },
   }).lean();
-  const paidMonths = paidMonthsByStructure(previousPayments, academicYear);
+  const paidMonths = paidMonthsByStructure(previousPayments, academicYear, structures);
   if (structures.some((s: any) => paidMonths.get(String(s._id))?.has(feeMonth))) {
     return { error: `One or more selected fees are already paid for ${feeMonth}.` } as const;
   }
@@ -88,6 +87,7 @@ export async function buildOrderDraft(params: {
     title: fs.title,
     feeType: fs.feeTypeName,
     amount: fs.amount,
+    frequency: fs.frequency,
   }));
   const subtotal = roundCurrency(feeItems.reduce((sum, item) => sum + item.amount, 0));
 

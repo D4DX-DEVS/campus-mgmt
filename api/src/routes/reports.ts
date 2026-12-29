@@ -854,11 +854,11 @@ router.get('/fee-dues', checkPermission('reports', 'read'), async (req: Authenti
           }).lean()
         : [],
       FeePayment.find({ ...orgFilter, status: { $ne: 'cancelled' } })
-        .select('studentId feeItems.feeStructureId feeMonth feeMonths academicYear paymentDate')
+        .select('studentId feeItems.feeStructureId feeItems.title feeMonth feeMonths academicYear paymentDate')
         .lean()
     ]);
 
-    // Fees repeat every month, so a fee is due unless it was paid for the current month
+    // A fee is due unless it is settled for the current month
     const feeMonth = currentFeeMonth();
     const paymentsByStudent = new Map<string, any[]>();
     for (const payment of paymentsForPaidSet as any[]) {
@@ -871,7 +871,7 @@ router.get('/fee-dues', checkPermission('reports', 'read'), async (req: Authenti
     for (const student of students as any[]) {
       const branchAYName = ayNameByBranch.get(String(student.branchId));
       if (!branchAYName) continue;
-      const paidMonths = paidMonthsByStructure(paymentsByStudent.get(String(student._id)) || [], branchAYName);
+      const paidMonths = paidMonthsByStructure(paymentsByStudent.get(String(student._id)) || [], branchAYName, structures);
       for (const fs of structures as any[]) {
         if (String(fs.branchId) !== String(student.branchId)) continue;
         if (fs.academicYear !== branchAYName) continue;
