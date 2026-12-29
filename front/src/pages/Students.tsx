@@ -90,6 +90,7 @@ const Students = () => {
     address: '',
     transport: 'none' as 'school' | 'own' | 'none',
     transportRoute: '',
+    transportDistanceGroup: '' as '' | 'group1' | 'group2' | 'group3' | 'group4',
   });
 
   // API hooks for classes and divisions
@@ -314,6 +315,7 @@ const Students = () => {
       address: '',
       transport: 'none',
       transportRoute: '',
+      transportDistanceGroup: '',
     });
     setEditingStudent(null);
   };
@@ -407,6 +409,7 @@ const Students = () => {
       address: student.address,
       transport: student.transport,
       transportRoute: student.transportRoute || '',
+      transportDistanceGroup: student.transportDistanceGroup || '',
     });
     setIsDialogOpen(true);
   };
@@ -879,6 +882,32 @@ const Students = () => {
                       />
                     </div>
                   )}
+                  {formData.transport === 'school' && (
+                    <div className="space-y-2">
+                      <Label>Distance Group</Label>
+                      <Select
+                        value={formData.transportDistanceGroup || 'unset'}
+                        onValueChange={(value) => setFormData({
+                          ...formData,
+                          transportDistanceGroup: (value === 'unset' ? '' : value) as typeof formData.transportDistanceGroup
+                        })}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="unset">Not set</SelectItem>
+                          <SelectItem value="group1">Group 1</SelectItem>
+                          <SelectItem value="group2">Group 2</SelectItem>
+                          <SelectItem value="group3">Group 3</SelectItem>
+                          <SelectItem value="group4">Group 4</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">
+                        Needed only if your transport fees differ by distance. Without it, those fees are not billed.
+                      </p>
+                    </div>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="address">Address *</Label>
@@ -1178,6 +1207,7 @@ const Students = () => {
                 <div className="grid grid-cols-2 gap-3">
                   <div><span className="text-muted-foreground">Transport</span><p className="font-medium capitalize">{viewingStudent.transport}</p></div>
                   {viewingStudent.transportRoute && <div><span className="text-muted-foreground">Route</span><p className="font-medium">{viewingStudent.transportRoute}</p></div>}
+                  {viewingStudent.transport === 'school' && viewingStudent.transportDistanceGroup && <div><span className="text-muted-foreground">Distance Group</span><p className="font-medium">{viewingStudent.transportDistanceGroup.replace('group', 'Group ')}</p></div>}
                   <div><span className="text-muted-foreground">Status</span><p className="font-medium capitalize">{viewingStudent.status}</p></div>
                 </div>
               </div>

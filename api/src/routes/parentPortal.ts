@@ -20,6 +20,7 @@ import { ContentProgress } from '../models/ContentProgress';
 import { LmsAssessment } from '../models/LmsAssessment';
 import { StudentSubmission } from '../models/StudentSubmission';
 import { academicYearMonths, isMonthly, currentFeeMonth, paidMonthsByStructure } from '../utils/feeMonths';
+import { isTransportFeeDue } from '../utils/transportFees';
 
 const router = express.Router();
 router.use(authenticate);
@@ -249,13 +250,13 @@ router.get('/child/:id/fees', async (req: AuthenticatedRequest, res) => {
 
     let feeStructures: any[] = [];
     if (currentAY) {
-      feeStructures = await FeeStructure.find({
+      feeStructures = (await FeeStructure.find({
         organizationId: student.organizationId,
         branchId: student.branchId,
         academicYear: currentAY.name,
         isActive: true,
         $or: [{ isCommon: true }, { classId: student.classId }],
-      }).lean();
+      }).lean()).filter((fs: any) => isTransportFeeDue(fs, student));
     }
 
     // Yearly and one-time fees are not part of what falls due each month

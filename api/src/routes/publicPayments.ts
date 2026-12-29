@@ -10,6 +10,7 @@ import { resolveDomainToOrgId } from '../middleware/publicAuth';
 import { resolveGatewayCredentials } from '../services/paymentGateway';
 import { buildOrderDraft, createGatewayOrder, verifyAndRecord } from './payments';
 import { academicYearMonths, paidMonthsByStructure } from '../utils/feeMonths';
+import { isTransportFeeDue } from '../utils/transportFees';
 
 const router = express.Router();
 
@@ -125,6 +126,7 @@ router.post('/resolve-student', async (req: Request, res: Response) => {
       feeMonths = academicYearMonths(currentAY);
       const paidMonths = paidMonthsByStructure(payments, currentAY.name, structures);
       unpaidFees = structures
+        .filter((fs: any) => isTransportFeeDue(fs, student))
         .map((fs: any) => ({
           feeStructureId: fs._id,
           title: fs.title,

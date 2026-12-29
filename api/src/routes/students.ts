@@ -333,9 +333,11 @@ router.put('/:id', checkPermission('students', 'update'), validate(updateStudent
     // If transport type or route is changing, push the old value to history
     const newTransport = req.body.transport;
     const newTransportRoute = req.body.transportRoute;
+    const newDistanceGroup = req.body.transportDistanceGroup;
     const transportChanged =
       (newTransport !== undefined && newTransport !== existingStudent.transport) ||
-      (newTransportRoute !== undefined && newTransportRoute !== (existingStudent.transportRoute || ''));
+      (newTransportRoute !== undefined && newTransportRoute !== (existingStudent.transportRoute || '')) ||
+      (newDistanceGroup !== undefined && newDistanceGroup !== (existingStudent.transportDistanceGroup || ''));
 
     if (transportChanged) {
       const today = new Date();
@@ -346,6 +348,7 @@ router.put('/:id', checkPermission('students', 'update'), validate(updateStudent
       const historyEntry = {
         transport: existingStudent.transport,
         transportRoute: existingStudent.transportRoute || '',
+        transportDistanceGroup: existingStudent.transportDistanceGroup || '',
         effectiveFrom: existingStudent.dateOfAdmission || existingStudent.createdAt,
         effectiveTo: yesterday,
         changedBy: req.user?.name || ''

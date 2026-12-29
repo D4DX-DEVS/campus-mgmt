@@ -121,9 +121,11 @@ export interface IStudent {
   address: string;
   transport: 'school' | 'own' | 'none';
   transportRoute?: string;
+  transportDistanceGroup?: '' | 'group1' | 'group2' | 'group3' | 'group4';
   transportHistory?: Array<{
     transport: 'school' | 'own' | 'none';
     transportRoute?: string;
+    transportDistanceGroup?: string;
     effectiveFrom: Date;
     effectiveTo: Date;
     changedBy?: string;

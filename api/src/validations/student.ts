@@ -96,6 +96,7 @@ export const createStudentSchema = Joi.object({
     .optional()
     .allow('')
     .trim(),
+  transportDistanceGroup: Joi.string().valid('', 'group1', 'group2', 'group3', 'group4').optional(),
   isStaffChild: Joi.boolean().optional().default(false),
   status: Joi.string()
     .valid('active', 'inactive', 'suspended', 'tc_issued')
@@ -167,6 +168,7 @@ export const updateStudentSchema = Joi.object({
     .optional()
     .allow('')
     .trim(),
+  transportDistanceGroup: Joi.string().valid('', 'group1', 'group2', 'group3', 'group4').optional(),
   isStaffChild: Joi.boolean().optional(),
   status: Joi.string()
     .valid('active', 'inactive', 'suspended', 'tc_issued')

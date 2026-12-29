@@ -109,6 +109,11 @@ const StudentSchema = new Schema<IStudent>({
     type: String,
     trim: true
   },
+  // Decides which transport fee the student pays when fees differ by distance
+  transportDistanceGroup: {
+    type: String,
+    enum: ['', 'group1', 'group2', 'group3', 'group4']
+  },
   // History of transport changes — each entry records the previous type with its effective date range
   transportHistory: [{
     transport: {
@@ -120,6 +125,7 @@ const StudentSchema = new Schema<IStudent>({
       type: String,
       trim: true
     },
+    transportDistanceGroup: String,
     effectiveFrom: {
       type: Date,
       required: true

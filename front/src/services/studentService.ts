@@ -41,6 +41,7 @@ export interface CreateStudentData {
   address: string;
   transport: 'school' | 'own' | 'none';
   transportRoute?: string;
+  transportDistanceGroup?: '' | 'group1' | 'group2' | 'group3' | 'group4';
 }
 
 export const studentService = {

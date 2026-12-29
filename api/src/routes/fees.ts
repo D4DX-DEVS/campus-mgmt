@@ -18,6 +18,7 @@ import { getOrgBranchFilter } from '../utils/orgFilter';
 import { toEndOfDay } from '../utils/dateRange';
 import { postToAccount, reverseAccountPosting, updateAccountPosting } from '../utils/accountPosting';
 import { academicYearMonths, feeItemsTotal, isMonthly, isSameAcademicYear, paidMonthsByStructure } from '../utils/feeMonths';
+import { isTransportFeeDue, transportOn } from '../utils/transportFees';
 
 const router = express.Router();
 
@@ -1251,7 +1252,7 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
     if (section) studentFilter.section = section;
 
     const students = await Student.find(studentFilter)
-      .select('_id name admissionNo classId class section branchId guardianPhone guardianEmail guardianName')
+      .select('_id name admissionNo classId class section branchId guardianPhone guardianEmail guardianName transport transportDistanceGroup')
       .lean();
 
     if (students.length === 0) {
@@ -1325,6 +1326,7 @@ router.get('/monthly-due-students', checkPermission('fees', 'read'), async (req:
     for (const student of students as any[]) {
       const classIdStr = student.classId?.toString();
       const applicableFees = feeStructures.filter((f: any) => {
+        if (!isTransportFeeDue(f, student)) return false;
         if (f.isCommon) return true;
         return f.classId?.toString() === classIdStr;
       });
@@ -1480,7 +1482,7 @@ router.get('/previous-year-due-students', checkPermission('fees', 'read'), async
     if (classId) studentFilter.classId = classId;
 
     const students = await Student.find(studentFilter)
-      .select('_id name admissionNo classId class section branchId guardianPhone guardianEmail guardianName promotionHistory dateOfAdmission createdAt')
+      .select('_id name admissionNo classId class section branchId guardianPhone guardianEmail guardianName promotionHistory dateOfAdmission createdAt transport transportDistanceGroup transportHistory')
       .lean();
 
     if (students.length === 0) {
@@ -1537,7 +1539,9 @@ router.get('/previous-year-due-students', checkPermission('fees', 'read'), async
 
       // Bill the class the student was in that year, not the one they were promoted to
       const classIdStr = String(promotion?.fromClassId || student.classId || '');
-      const applicableFees = feeStructures.filter((f: any) => f.isCommon || String(f.classId || '') === classIdStr);
+      const transportThen = transportOn(student, yearEnd);
+      const applicableFees = feeStructures.filter((f: any) =>
+        (f.isCommon || String(f.classId || '') === classIdStr) && isTransportFeeDue(f, transportThen));
 
       // A monthly fee is due for each month not paid; a yearly or one-time fee is due once
       const paidMonths = paidMonthsByStructure(

@@ -20,6 +20,7 @@ import Joi from 'joi';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 import { toEndOfDay } from '../utils/dateRange';
 import { currentFeeMonth, paidMonthsByStructure } from '../utils/feeMonths';
+import { isTransportFeeDue } from '../utils/transportFees';
 
 const router = express.Router();
 
@@ -843,7 +844,7 @@ router.get('/fee-dues', checkPermission('reports', 'read'), async (req: Authenti
 
     const [students, structures, paymentsForPaidSet] = await Promise.all([
       Student.find(studentFilter)
-        .select('admissionNo name classId branchId guardianPhone guardianEmail')
+        .select('admissionNo name classId branchId guardianPhone guardianEmail transport transportDistanceGroup')
         .populate('classId', 'name')
         .lean(),
       currentYears.length > 0
@@ -876,7 +877,7 @@ router.get('/fee-dues', checkPermission('reports', 'read'), async (req: Authenti
         if (String(fs.branchId) !== String(student.branchId)) continue;
         if (fs.academicYear !== branchAYName) continue;
         const applicable = fs.isCommon || (fs.classId && String(fs.classId) === String(student.classId?._id || student.classId));
-        if (!applicable) continue;
+        if (!applicable || !isTransportFeeDue(fs, student)) continue;
         if (paidMonths.get(String(fs._id))?.has(feeMonth)) continue;
 
         structureDues.push({

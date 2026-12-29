@@ -20,6 +20,7 @@ import {
 import { recordOnlineFeePayment } from '../utils/onlineFeeRecorder';
 import { getOrgBranchFilter } from '../utils/orgFilter';
 import { academicYearMonths, currentFeeMonth, paidMonthsByStructure } from '../utils/feeMonths';
+import { isTransportFeeDue } from '../utils/transportFees';
 
 const router = express.Router();
 
@@ -63,9 +64,9 @@ export async function buildOrderDraft(params: {
     return { error: 'The selected fees were not found.' } as const;
   }
 
-  // Reject structures that don't apply to this student's class
+  // Reject structures that don't apply to this student's class or transport
   const inapplicable = structures.find(
-    (fs: any) => !fs.isCommon && fs.classId && fs.classId.toString() !== student.classId?.toString()
+    (fs: any) => (!fs.isCommon && fs.classId && fs.classId.toString() !== student.classId?.toString()) || !isTransportFeeDue(fs, student)
   );
   if (inapplicable) {
     return { error: `"${(inapplicable as any).title}" does not apply to this student.` } as const;

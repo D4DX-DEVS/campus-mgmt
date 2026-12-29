@@ -153,6 +153,8 @@ interface StudentOption {
   classId?: string;
   branchId?: string;
   section?: string;
+  transport?: string;
+  transportDistanceGroup?: string;
 }
 
 interface FeeItemPayload {
@@ -173,7 +175,26 @@ const toStudentOption = (student: any): StudentOption => ({
   classId: student.classId,
   branchId: student.branchId,
   section: student.section,
+  transport: student.transport,
+  transportDistanceGroup: student.transportDistanceGroup,
 });
+
+/** Transport fees the student owes: none without school transport, and only their own distance group. */
+const getTransportSelection = (fees: FeeStructure[], student: StudentOption) => {
+  const feeIds: string[] = [];
+  const groups: Record<string, string> = {};
+  if (student.transport !== 'school') return { feeIds, groups };
+  Object.values(groupFeesByType(fees.filter(isTransportFee))).forEach((typeFees) => {
+    const isSimple = typeFees.length === 1 && !typeFees[0].transportDistanceGroup;
+    const group = isSimple
+      ? typeFees[0]._id
+      : typeFees.find((f) => f.transportDistanceGroup && f.transportDistanceGroup === student.transportDistanceGroup)?.transportDistanceGroup;
+    if (!group) return;
+    feeIds.push(typeFees[0]._id);
+    groups[typeFees[0]._id] = group;
+  });
+  return { feeIds, groups };
+};
 
 const getStoredRecentStudents = (): StudentOption[] => {
   if (typeof window === 'undefined') {
@@ -989,6 +1010,12 @@ const Fees = () => {
     setQSelectedStudent(student);
     setQSelectedFeeIds([]);
     setQTransportGroups({});
+    // Recent students are remembered in the browser, so their transport details may be out of date
+    studentService.getStudent(student._id)
+      .then(({ data }) => setQSelectedStudent((current) => (data && current?._id === student._id
+        ? { ...current, transport: data.transport, transportDistanceGroup: data.transportDistanceGroup }
+        : current)))
+      .catch(() => undefined);
   };
 
   const resetQuickFlow = () => {
@@ -1027,25 +1054,14 @@ const Fees = () => {
   const handleQSelectRegular = () => {
     const regularIds = qFees.filter((f) => !isTransportFee(f)).map((f) => f._id);
 
-    // Auto-include simple transport fees (single fee per type, no distance group)
-    const transportFeeGroups = groupFeesByType(qFees.filter(isTransportFee));
-    const simpleTransportIds: string[] = [];
-    const autoTransportGroups: Record<string, string> = {};
-    Object.values(transportFeeGroups).forEach((typeFees) => {
-      if (typeFees.length === 1 && !typeFees[0].transportDistanceGroup) {
-        simpleTransportIds.push(typeFees[0]._id);
-        autoTransportGroups[typeFees[0]._id] = typeFees[0]._id;
-      }
-    });
+    const autoTransport = qSelectedStudent ? getTransportSelection(qFees, qSelectedStudent) : { feeIds: [], groups: {} };
 
     const transportIds = qSelectedFeeIds.filter((id) => {
       const f = qFees.find((x) => x._id === id);
       return f ? isTransportFee(f) : false;
     });
-    setQSelectedFeeIds([...new Set([...regularIds, ...simpleTransportIds, ...transportIds])]);
-    if (Object.keys(autoTransportGroups).length > 0) {
-      setQTransportGroups((prev) => ({ ...prev, ...autoTransportGroups }));
-    }
+    setQSelectedFeeIds([...new Set([...regularIds, ...autoTransport.feeIds, ...transportIds])]);
+    setQTransportGroups((prev) => ({ ...autoTransport.groups, ...prev }));
   };
 
   const openQuickWizard = (step: QuickCollectStep = 'student') => {
@@ -2604,15 +2620,7 @@ const Fees = () => {
                           ));
                         }}
                         onSelectRegular={() => {
-                          const transportFeeGroups = groupFeesByType(fees.filter(isTransportFee));
-                          const simpleTransportIds: string[] = [];
-                          const autoTransportGroups: Record<string, string> = {};
-                          Object.values(transportFeeGroups).forEach((typeFees) => {
-                            if (typeFees.length === 1 && !typeFees[0].transportDistanceGroup) {
-                              simpleTransportIds.push(typeFees[0]._id);
-                              autoTransportGroups[typeFees[0]._id] = typeFees[0]._id;
-                            }
-                          });
+                          const autoTransport = getTransportSelection(fees, sel.student);
                           setBSelections((p) => p.map((x) => {
                             if (x.student._id !== sel.student._id) return x;
                             const regularIds = fees.filter((f) => !isTransportFee(f)).map((f) => f._id);
@@ -2622,8 +2630,8 @@ const Fees = () => {
                             });
                             return {
                               ...x,
-                              selectedFeeIds: [...new Set([...regularIds, ...simpleTransportIds, ...transportIds])],
-                              transportGroups: { ...x.transportGroups, ...autoTransportGroups },
+                              selectedFeeIds: [...new Set([...regularIds, ...autoTransport.feeIds, ...transportIds])],
+                              transportGroups: { ...autoTransport.groups, ...x.transportGroups },
                             };
                           }));
                         }}
