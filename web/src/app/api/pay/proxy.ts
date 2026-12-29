@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
+import { normalizeHost } from "@/lib/org";
 
 const CAMPUS_API_URL = process.env.CAMPUS_API_URL || "http://localhost:5001";
 
@@ -10,7 +11,8 @@ const CAMPUS_API_URL = process.env.CAMPUS_API_URL || "http://localhost:5001";
  */
 export async function proxyPay(path: string, body: Record<string, unknown>) {
   const headerList = await headers();
-  const host = (headerList.get("host") || "").split(":")[0];
+  // Same rule the pages use, so www.school.com pays the school it shows
+  const host = normalizeHost(headerList.get("host")) || "";
 
   const response = await fetch(`${CAMPUS_API_URL}/api/public/pay/${path}`, {
     method: "POST",

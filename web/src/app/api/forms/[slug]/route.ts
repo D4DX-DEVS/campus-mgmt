@@ -34,8 +34,9 @@ export async function POST(
       return NextResponse.json({ error: "Form not found." }, { status: 404 });
     }
 
-    // Validate required fields + build a clean answer map keyed by field key.
+    // Validate required fields + build a clean answer map keyed by field label.
     const clean: Record<string, unknown> = {};
+    const answerByKey: Record<string, unknown> = {};
     for (const f of form.fields || []) {
       if (f.type === "heading" || f.type === "paragraph") continue;
       const raw = answers[f.key];
@@ -51,11 +52,14 @@ export async function POST(
         );
       }
       if (!isEmpty) {
-        if (Array.isArray(raw)) {
-          clean[f.label] = raw.map((v) => String(v)).slice(0, 50);
-        } else {
-          clean[f.label] = String(raw).slice(0, 5000);
-        }
+        const answer = Array.isArray(raw)
+          ? raw.map((v) => String(v)).slice(0, 50)
+          : String(raw).slice(0, 5000);
+        // Two questions can have the same label (e.g. "Name"); keep both answers
+        let label = f.label;
+        for (let n = 2; label in clean; n++) label = `${f.label} (${n})`;
+        clean[label] = answer;
+        answerByKey[f.key] = answer;
       }
     }
 
@@ -65,7 +69,7 @@ export async function POST(
         const lbl = String(f.label || "").toLowerCase();
         const key = String(f.key || "").toLowerCase();
         if (hints.some((h) => lbl.includes(h) || key.includes(h))) {
-          const v = clean[f.label];
+          const v = answerByKey[f.key];
           if (typeof v === "string" && v) return v;
         }
       }

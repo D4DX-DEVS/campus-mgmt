@@ -72,7 +72,8 @@ export default async function PageSegments({ segments }: { segments: PageSegment
           { label: "Teachers", value: s.statTeachers },
           { label: "Years of Excellence", value: s.statYears },
           { label: "Awards", value: s.statAwards },
-        ];
+        ].filter((st) => st.value);
+        if (stats.length === 0) return null;
         return (
           <section className="border-b border-black/5 bg-white">
             <div className="container-page grid grid-cols-2 gap-6 py-8 md:grid-cols-4 md:py-10">

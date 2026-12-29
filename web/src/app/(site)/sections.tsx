@@ -139,10 +139,12 @@ function AboutImage({ s }: { s: SiteContent }) {
         className="object-cover"
         sizes="(max-width: 1024px) 100vw, 50vw"
       />
-      <div className="absolute bottom-4 left-4 rounded-2xl bg-white/95 px-5 py-4 shadow-lg">
-        <div className="font-display text-2xl font-bold text-brand">{s.statYears}</div>
-        <div className="text-xs text-ink/60">Years shaping futures</div>
-      </div>
+      {s.statYears && (
+        <div className="absolute bottom-4 left-4 rounded-2xl bg-white/95 px-5 py-4 shadow-lg">
+          <div className="font-display text-2xl font-bold text-brand">{s.statYears}</div>
+          <div className="text-xs text-ink/60">Years shaping futures</div>
+        </div>
+      )}
     </div>
   );
 }

@@ -83,7 +83,7 @@ export default async function SitePreviewPage({
     { label: "Teachers", value: s.statTeachers },
     { label: "Years of Excellence", value: s.statYears },
     { label: "Awards", value: s.statAwards },
-  ];
+  ].filter((st) => st.value);
 
   const sections: Record<string, React.ReactNode> = {
     hero: (
@@ -96,7 +96,7 @@ export default async function SitePreviewPage({
         }
       />
     ),
-    stats: (
+    stats: stats.length > 0 && (
       <section className="border-b border-black/5 bg-white">
         <div className="container-page grid grid-cols-2 gap-6 py-8 md:grid-cols-4 md:py-10">
           {stats.map((st) => (

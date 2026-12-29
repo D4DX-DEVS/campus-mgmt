@@ -3,7 +3,7 @@ import Footer from "@/components/Footer";
 import ScrollTop from "@/components/ScrollTop";
 import { getSiteSettings } from "@/lib/data";
 import { getOrgContext } from "@/lib/org";
-import { SITE_URL } from "@/lib/seo";
+import { getSiteUrl } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -29,13 +29,14 @@ export default async function SiteLayout({
     );
   }
 
+  const siteUrl = getSiteUrl();
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "EducationalOrganization",
     name: s.schoolName,
-    url: SITE_URL,
-    logo: `${SITE_URL}/brand/logo-mark.png`,
-    image: `${SITE_URL}/brand/banner-1.png`,
+    url: siteUrl,
+    logo: `${siteUrl}/brand/logo-mark.png`,
+    image: `${siteUrl}/brand/banner-1.png`,
     slogan: s.tagline || undefined,
     description: s.heroSubtitle || s.tagline,
     ...(s.email ? { email: s.email } : {}),

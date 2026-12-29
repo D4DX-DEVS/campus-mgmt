@@ -36,7 +36,7 @@ export default async function AboutPage() {
     { label: "Teachers", value: s.statTeachers },
     { label: "Years of Excellence", value: s.statYears },
     { label: "Awards", value: s.statAwards },
-  ];
+  ].filter((st) => st.value);
 
   return (
     <>
@@ -57,12 +57,14 @@ export default async function AboutPage() {
               className="object-cover"
               sizes="(max-width: 1024px) 100vw, 50vw"
             />
-            <div className="absolute bottom-4 left-4 rounded-2xl bg-white/95 px-5 py-4 shadow-lg">
-              <div className="font-display text-2xl font-bold text-brand">
-                {s.statYears}
+            {s.statYears && (
+              <div className="absolute bottom-4 left-4 rounded-2xl bg-white/95 px-5 py-4 shadow-lg">
+                <div className="font-display text-2xl font-bold text-brand">
+                  {s.statYears}
+                </div>
+                <div className="text-xs text-ink/60">Years shaping futures</div>
               </div>
-              <div className="text-xs text-ink/60">Years shaping futures</div>
-            </div>
+            )}
           </div>
           <div>
             <span className="eyebrow">Our story</span>
@@ -80,6 +82,7 @@ export default async function AboutPage() {
       </section>
 
       {/* STATS BAR (home style) */}
+      {stats.length > 0 && (
       <section className="border-y border-black/5 bg-white">
         <div className="container-page grid grid-cols-2 gap-6 py-8 md:grid-cols-4 md:py-10">
           {stats.map((st) => (
@@ -94,6 +97,7 @@ export default async function AboutPage() {
           ))}
         </div>
       </section>
+      )}
 
       {/* Vision & Mission */}
       <section className="section bg-gray-50">

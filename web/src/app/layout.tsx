@@ -20,12 +20,7 @@ import "@fontsource/merriweather/700.css";
 import "@fontsource/lora/400.css";
 import "@fontsource/lora/600.css";
 import "@fontsource/great-vibes/400.css";
-import {
-  SITE_URL,
-  SITE_NAME,
-  SITE_DESCRIPTION,
-  SITE_KEYWORDS,
-} from "@/lib/seo";
+import { getSiteUrl, DEFAULT_DESCRIPTION, DEFAULT_KEYWORDS } from "@/lib/seo";
 import { getOrgContext, themeVarsToCss } from "@/lib/org";
 
 const inter = Inter({
@@ -44,29 +39,30 @@ export async function generateMetadata(): Promise<Metadata> {
   const { branding } = await getOrgContext();
   const title = branding.pageTitle || `${branding.name}`;
   const description =
-    branding.metaDescription || SITE_DESCRIPTION.replace(SITE_NAME, branding.name);
+    branding.metaDescription || `${branding.name} — ${DEFAULT_DESCRIPTION}`;
+  const siteUrl = getSiteUrl();
   const ogImage = branding.ogImage || "/brand/banner-1.png";
   const favicon = branding.favicon || "/icon.png";
 
   return {
-    metadataBase: new URL(SITE_URL),
+    metadataBase: new URL(siteUrl),
     title: {
       default: title,
       template: `%s | ${branding.name}`,
     },
     description,
-    keywords: SITE_KEYWORDS.map((k) => k.replace(SITE_NAME, branding.name)),
-    applicationName: branding.name || SITE_NAME,
-    authors: [{ name: branding.name || SITE_NAME }],
-    creator: branding.name || SITE_NAME,
-    publisher: branding.name || SITE_NAME,
+    keywords: [branding.name, ...DEFAULT_KEYWORDS],
+    applicationName: branding.name,
+    authors: [{ name: branding.name }],
+    creator: branding.name,
+    publisher: branding.name,
     alternates: { canonical: "/" },
     openGraph: {
       type: "website",
-      siteName: branding.name || SITE_NAME,
+      siteName: branding.name,
       title,
       description,
-      url: SITE_URL,
+      url: siteUrl,
       locale: "en_IN",
       images: [{ url: ogImage, width: 1200, height: 630, alt: branding.name }],
     },
