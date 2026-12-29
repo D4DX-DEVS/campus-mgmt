@@ -226,8 +226,12 @@ router.post('/parent-login', async (req, res) => {
       return rejectLogin();
     }
 
-    // Link every active student that lists this parent's phone (siblings)
-    const children = await Student.find({ ...phoneMatch(parentSuffix), status: 'active' }).select('_id');
+    // Link every active student in the parent's own school that lists this phone (siblings)
+    const children = await Student.find({
+      ...phoneMatch(parentSuffix),
+      organizationId: parentUser.organizationId,
+      status: 'active'
+    }).select('_id');
     const linkedIds = new Set(((parentUser as any).linkedStudentIds || []).map(String));
     children.forEach((c: any) => linkedIds.add(String(c._id)));
     (parentUser as any).linkedStudentIds = [...linkedIds];
