@@ -131,6 +131,16 @@ export const authenticate = async (
 
     next();
   } catch (error) {
+    // Only a bad token means the session is over. The app signs the user out on a 401,
+    // so a short database problem must not be reported as one.
+    if (!(error instanceof jwt.JsonWebTokenError)) {
+      console.error('Authentication check failed:', error);
+      res.status(503).json({
+        success: false,
+        message: 'The server could not check your session. Please try again in a moment.'
+      });
+      return;
+    }
     res.status(401).json({
       success: false,
       message: 'Your session has expired. Please log in again.'
@@ -160,6 +170,34 @@ export const authorize = (...roles: UserRole[]) => {
   };
 };
 
+// Lists a module's screens cannot work without, e.g. fees are collected by picking a class and a
+// student. Whoever may use the module may read these lists; writing still needs its own permission.
+const CLASS_LISTS = ['classes', 'divisions'];
+const NEEDED_LISTS: Record<string, string[]> = {
+  students: [...CLASS_LISTS, 'transport_routes'],
+  classes: ['divisions'],
+  divisions: ['classes'],
+  staff: ['departments', 'designations'],
+  promotions: ['students', ...CLASS_LISTS],
+  textbooks: ['students', ...CLASS_LISTS],
+  timetable: CLASS_LISTS,
+  exams: CLASS_LISTS,
+  marks: ['students', 'exams', ...CLASS_LISTS],
+  lms: CLASS_LISTS,
+  homework: CLASS_LISTS,
+  attendance: ['students', ...CLASS_LISTS],
+  leave_requests: ['students', ...CLASS_LISTS],
+  fees: ['students', ...CLASS_LISTS],
+  accounting: CLASS_LISTS,
+  payroll: ['staff'],
+  reports: CLASS_LISTS,
+  admissions: CLASS_LISTS,
+  library: ['students', 'staff'],
+  hostel: ['students'],
+  health: ['students'],
+  discipline: ['students']
+};
+
 export const checkPermission = (module: string, action: 'create' | 'read' | 'update' | 'delete') => {
   return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
     if (!req.user) {
@@ -178,7 +216,8 @@ export const checkPermission = (module: string, action: 'create' | 'read' | 'upd
 
     // Check if user has permission for this module and action
     const hasPermission = req.user.permissions.some(
-      permission => permission.module === module && permission.actions.includes(action)
+      permission => (permission.module === module && permission.actions.includes(action))
+        || (action === 'read' && permission.actions.length > 0 && NEEDED_LISTS[permission.module]?.includes(module))
     );
 
     if (!hasPermission) {

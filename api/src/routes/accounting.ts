@@ -10,6 +10,7 @@ import { AuthenticatedRequest, ApiResponse } from '../types';
 import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -686,13 +687,13 @@ router.get(
       const searchFilter: any = {};
       if (search) {
         searchFilter.$or = [
-          { receiptNo: { $regex: search, $options: 'i' } },
-          { transactionId: { $regex: search, $options: 'i' } },
+          { receiptNo: { $regex: escapeRegex(search), $options: 'i' } },
+          { transactionId: { $regex: escapeRegex(search), $options: 'i' } },
         ];
       }
 
       // Build query
-      const query: any = { ...branchFilter, ...searchFilter };
+      const query: any = { ...branchFilter, ...searchFilter, status: { $ne: 'cancelled' } };
       if (Object.keys(dateFilter).length > 0) {
         query.paymentDate = dateFilter;
       }
@@ -894,9 +895,10 @@ router.get(
         },
       ]);
 
-      // Opening balances of cash/bank accounts (capital introduced)
+      // Opening balances of cash/bank accounts (capital introduced). Closed accounts count too:
+      // what was paid in and out of them is still in the totals above.
       const accountOpening = await Account.aggregate([
-        { $match: { ...branchFilter, isActive: { $ne: false } } },
+        { $match: { ...branchFilter } },
         {
           $group: {
             _id: null,
@@ -978,7 +980,7 @@ router.get(
 
       // Fiscal year: April to March
       const startDate = new Date(reportYear, 3, 1); // April 1st
-      const endDate = new Date(reportYear + 1, 2, 31); // March 31st
+      const endDate = new Date(reportYear + 1, 2, 31, 23, 59, 59, 999); // March 31st
 
       // Branch filter
       const branchFilter: any = {};

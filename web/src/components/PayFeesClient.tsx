@@ -7,6 +7,8 @@ interface UnpaidFee {
   title: string;
   feeType: string;
   amount: number;
+  frequency?: "monthly" | "yearly" | "one_time";
+  paidMonths: string[];
 }
 
 interface StudentInfo {
@@ -15,6 +17,7 @@ interface StudentInfo {
   className: string;
   academicYear: string;
   unpaidFees: UnpaidFee[];
+  feeMonths: string[];
   currency: string;
   currencySymbol: string;
   institutionName: string;
@@ -45,6 +48,7 @@ export default function PayFeesClient() {
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [student, setStudent] = useState<StudentInfo | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [feeMonth, setFeeMonth] = useState("");
   const [couponCode, setCouponCode] = useState("");
   const [payerEmail, setPayerEmail] = useState("");
   const [payerPhone, setPayerPhone] = useState("");
@@ -94,6 +98,8 @@ export default function PayFeesClient() {
   const fmt = (amount: number) =>
     `${student?.currencySymbol || ""} ${amount.toFixed(2)}`.trim();
 
+  // Fees repeat every month: show the ones not yet paid for the chosen month
+  const monthFees = (student?.unpaidFees || []).filter((fee) => !fee.paidMonths.includes(feeMonth));
   const selectedFees = (student?.unpaidFees || []).filter((fee) =>
     selectedIds.includes(fee.feeStructureId)
   );
@@ -114,6 +120,9 @@ export default function PayFeesClient() {
         throw new Error(data.message || "Student lookup failed.");
       }
       setStudent(data.data);
+      const thisMonth = new Date().toLocaleString("en-US", { month: "long" });
+      const months: string[] = data.data.feeMonths || [];
+      setFeeMonth(months.includes(thisMonth) ? thisMonth : months[0] || "");
       setSelectedIds([]);
       setStep("select");
     } catch (err: any) {
@@ -140,6 +149,7 @@ export default function PayFeesClient() {
         body: JSON.stringify({
           studentToken: student.studentToken,
           feeStructureIds: selectedIds,
+          feeMonth,
           couponCode: couponCode.trim() || undefined,
           payerEmail: payerEmail.trim() || undefined,
           payerPhone: payerPhone.trim() || undefined,
@@ -289,7 +299,30 @@ export default function PayFeesClient() {
             </p>
           ) : (
             <div className="mt-4 space-y-2">
-              {student.unpaidFees.map((fee) => (
+              <label htmlFor="feeMonth" className="block text-sm font-medium text-ink/70">
+                Fee month
+              </label>
+              <select
+                id="feeMonth"
+                value={feeMonth}
+                onChange={(e) => {
+                  setFeeMonth(e.target.value);
+                  setSelectedIds([]);
+                }}
+                className="input w-full"
+              >
+                {student.feeMonths.map((month) => (
+                  <option key={month} value={month}>
+                    {month}
+                  </option>
+                ))}
+              </select>
+              {monthFees.length === 0 && (
+                <p className="rounded-xl bg-green-50 p-4 text-sm text-green-700">
+                  All fees for {feeMonth} are paid.
+                </p>
+              )}
+              {monthFees.map((fee) => (
                 <label
                   key={fee.feeStructureId}
                   className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-black/10 p-4 transition-colors hover:bg-black/[0.02]"
@@ -303,7 +336,11 @@ export default function PayFeesClient() {
                     />
                     <span>
                       <span className="block text-sm font-medium text-ink">{fee.title}</span>
-                      <span className="block text-xs text-ink/50">{fee.feeType}</span>
+                      <span className="block text-xs text-ink/50">
+                        {fee.feeType}
+                        {fee.frequency === "yearly" && " · paid once a year"}
+                        {fee.frequency === "one_time" && " · paid once"}
+                      </span>
                     </span>
                   </span>
                   <span className="text-sm font-semibold text-ink">{fmt(fee.amount)}</span>

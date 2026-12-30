@@ -58,12 +58,13 @@ export const publicAuth = async (
  * can be reused by the `web/` SSR layer.
  */
 export async function resolveDomainToOrgId(domain: string): Promise<string | null> {
-  const clean = (domain || '').toLowerCase().trim();
+  const clean = (domain || '').toLowerCase().trim().replace(/^www\./, '');
   if (!clean) return null;
 
-  const mapping = await DomainMapping.findOne({ domain: clean, status: 'active' }).select(
-    'organizationId'
-  );
+  // Same rule as the website: a domain works whether it was saved with "www." or not.
+  const mapping =
+    (await DomainMapping.findOne({ domain: clean, status: 'active' }).select('organizationId')) ||
+    (await DomainMapping.findOne({ domain: `www.${clean}`, status: 'active' }).select('organizationId'));
   if (!mapping) return null;
   return String(mapping.organizationId);
 }

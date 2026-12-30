@@ -24,6 +24,8 @@ export interface IClassContentAssignment extends Document {
   branchId: Types.ObjectId;
   createdBy: Types.ObjectId;
   createdAt: Date;
+  /** When the scheduler last made a copy of this recurring assignment */
+  lastRecurredAt?: Date;
   updatedAt: Date;
 }
 
@@ -82,6 +84,7 @@ const ClassContentAssignmentSchema = new Schema<IClassContentAssignment>({
     dayOfMonth: { type: Number, min: 1, max: 31 },
     endDate: { type: Date }
   },
+  lastRecurredAt: { type: Date },
   title: {
     type: String,
     required: true,

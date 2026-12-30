@@ -38,6 +38,10 @@ const querySchema = Joi.object({
   sortOrder: Joi.string().valid('asc', 'desc').default('desc'),
 });
 
+/** Announcements can be organization-wide (no branch), so edits are scoped by organization only. */
+const ownOrganization = (req: AuthenticatedRequest) =>
+  req.user!.role === 'platform_admin' ? {} : { organizationId: req.user!.organizationId };
+
 function toOidArray(arr?: string[]): Types.ObjectId[] {
   return (arr || []).filter(Boolean).map((id) => new Types.ObjectId(id));
 }
@@ -237,7 +241,7 @@ router.put('/:id', validate(createSchema), async (req: AuthenticatedRequest, res
   try {
     const { id } = req.params;
     if (!Types.ObjectId.isValid(id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
-    const ann = await Announcement.findById(id);
+    const ann = await Announcement.findOne({ _id: id, ...ownOrganization(req) });
     if (!ann) return res.status(404).json({ success: false, message: 'Not found' });
 
     const isAdmin = ['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role);
@@ -271,7 +275,7 @@ router.delete('/:id', async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
     if (!Types.ObjectId.isValid(id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
-    const ann = await Announcement.findById(id);
+    const ann = await Announcement.findOne({ _id: id, ...ownOrganization(req) });
     if (!ann) return res.status(404).json({ success: false, message: 'Not found' });
 
     const isAdmin = ['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role);

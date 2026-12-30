@@ -1,4 +1,10 @@
+import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useAuth } from '@/contexts/AuthContext';
+import { apiClient } from '@/lib/api';
+import { getWebsiteOrgId, setWebsiteOrgId } from '@/services/websiteService';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
@@ -68,6 +74,28 @@ const Website = () => {
     params.section && WEBSITE_SECTIONS[params.section] ? params.section : 'content';
   const meta = WEBSITE_SECTIONS[section];
 
+  const queryClient = useQueryClient();
+  const isPlatformAdmin = useAuth().user?.role === 'platform_admin';
+  const [orgId, setOrgId] = useState(getWebsiteOrgId);
+  const { data: orgs = [] } = useQuery({
+    queryKey: ['website-orgs'],
+    queryFn: async () => {
+      const res = await apiClient.get('/organizations', { limit: 1000 });
+      return (res.data.data ?? []) as Array<{ _id: string; name: string; code: string }>;
+    },
+    enabled: isPlatformAdmin,
+  });
+  const needsOrg = isPlatformAdmin && !orgId;
+
+  const selectOrg = (id: string) => {
+    setWebsiteOrgId(id);
+    // Cached website data belongs to the previous school.
+    for (const key of ['website-content', 'website-section', 'website-messages', 'org-settings']) {
+      queryClient.removeQueries({ queryKey: [key] });
+    }
+    setOrgId(id);
+  };
+
   const renderPanel = (key: string) => {
     switch (key) {
       case 'theme':
@@ -106,8 +134,23 @@ const Website = () => {
         className="space-y-6"
       >
         <PageHeader title="Website" subtitle={meta.desc} icon={Layers}>
-          <PreviewWebsiteButton />
+          {!needsOrg && (
+            <PreviewWebsiteButton code={orgs.find((o) => o._id === orgId)?.code} />
+          )}
         </PageHeader>
+
+        {isPlatformAdmin && (
+          <Select value={orgId ?? ''} onValueChange={selectOrg}>
+            <SelectTrigger className="w-full sm:w-80" aria-label="School">
+              <SelectValue placeholder="Select a school" />
+            </SelectTrigger>
+            <SelectContent>
+              {orgs.map((o) => (
+                <SelectItem key={o._id} value={o._id}>{o.name} ({o.code})</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
 
         {/* Section navigator — every website page one click away */}
         <nav
@@ -137,8 +180,8 @@ const Website = () => {
         </nav>
 
         {Object.keys(WEBSITE_SECTIONS).map((key) => (
-          <TabsContent key={key} value={key} className="space-y-6">
-            {section === key && renderPanel(key)}
+          <TabsContent key={`${key}-${orgId}`} value={key} className="space-y-6">
+            {section === key && !needsOrg && renderPanel(key)}
           </TabsContent>
         ))}
       </Tabs>

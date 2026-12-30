@@ -1,11 +1,11 @@
-import { lazy, Suspense } from "react";
+import { Fragment, lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { ErrorModal } from "@/components/ui/error-modal";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
-import { BranchProvider } from "@/contexts/BranchContext";
+import { BranchProvider, useBranchContext } from "@/contexts/BranchContext";
 import { PermissionAction, userHasAccess } from "@/utils/accessControl";
 import { UserRole } from "@/types";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -51,6 +51,7 @@ const BranchManagement = lazy(() => import("./pages/BranchManagement"));
 const OrganizationManagement = lazy(() => import("./pages/OrganizationManagement"));
 const OrgTemplates = lazy(() => import("./pages/OrgTemplates"));
 const BranchImport = lazy(() => import("./pages/BranchImport"));
+const Accounts = lazy(() => import("./pages/accounting/Accounts"));
 const DayBook = lazy(() => import("./pages/accounting/DayBook").then(m => ({ default: m.DayBook })));
 const Ledger = lazy(() => import("./pages/accounting/Ledger").then(m => ({ default: m.Ledger })));
 const FeeDetails = lazy(() => import("./pages/accounting/FeeDetails").then(m => ({ default: m.FeeDetails })));
@@ -166,6 +167,20 @@ const ProtectedRoute = ({
   return <>{children}</>;
 };
 
+/**
+ * A crash on one page must not break the others, and switching branch must reload the page's
+ * data (several pages load it once, when they open).
+ */
+const PageArea = ({ children }: { children: React.ReactNode }) => {
+  const { pathname } = useLocation();
+  const { selectedBranchId } = useBranchContext();
+  return (
+    <ErrorBoundary resetKey={pathname}>
+      <Fragment key={selectedBranchId || 'all'}>{children}</Fragment>
+    </ErrorBoundary>
+  );
+};
+
 const App = () => (
   <ErrorBoundary>
   <QueryClientProvider client={queryClient}>
@@ -183,6 +198,7 @@ const App = () => (
           <BranchProvider>
           <FeatureProvider>
           <Suspense fallback={<PageLoader />}>
+          <PageArea>
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/login" element={<Login />} />
@@ -443,6 +459,14 @@ const App = () => (
               element={
                 <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
                   <DomainManagement />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/accounting/accounts"
+              element={
+                <ProtectedRoute access={{ module: 'accounting' }}>
+                  <Accounts />
                 </ProtectedRoute>
               }
             />
@@ -1013,6 +1037,7 @@ const App = () => (
             />
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </PageArea>
           </Suspense>
           </FeatureProvider>
           </BranchProvider>

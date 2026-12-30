@@ -121,9 +121,11 @@ export interface IStudent {
   address: string;
   transport: 'school' | 'own' | 'none';
   transportRoute?: string;
+  transportDistanceGroup?: '' | 'group1' | 'group2' | 'group3' | 'group4';
   transportHistory?: Array<{
     transport: 'school' | 'own' | 'none';
     transportRoute?: string;
+    transportDistanceGroup?: string;
     effectiveFrom: Date;
     effectiveTo: Date;
     changedBy?: string;
@@ -143,6 +145,8 @@ export interface IStudent {
   lastPromotedYear?: string;
   promotionHistory?: Array<{
     fromClass?: string;
+    fromClassId?: string;
+    fromBranchId?: string;
     toClass?: string;
     fromSection?: string;
     toSection?: string;
@@ -313,6 +317,7 @@ export interface IFeeItem {
   title: string;
   feeType: string;
   amount: number;
+  frequency?: 'monthly' | 'yearly' | 'one_time';
   transportDistanceGroup?: 'group1' | 'group2' | 'group3' | 'group4';
 }
 

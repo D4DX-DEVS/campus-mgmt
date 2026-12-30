@@ -1,22 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageHero from "@/components/PageHero";
+import SystemPage from "@/components/SystemPage";
 import SafeImage from "@/components/SafeImage";
 import { getSiteSettings } from "@/lib/data";
 
-export const metadata: Metadata = {
-  title: "About Us",
-  description:
-    "Discover Zenithia Global School — our story, vision, mission and core values. A future-ready school nurturing knowledge, discipline and confidence in every learner.",
-  alternates: { canonical: "/about" },
-  openGraph: {
-    title: "About Zenithia Global School",
+export async function generateMetadata(): Promise<Metadata> {
+  const { schoolName } = await getSiteSettings();
+  return {
+    title: "About Us",
     description:
-      "Our story, vision, mission and the values that shape confident, capable global learners.",
-    url: "/about",
-    type: "website",
-  },
-};
+      `Discover ${schoolName} — our story, vision, mission and core values. A future-ready school nurturing knowledge, discipline and confidence in every learner.`,
+    alternates: { canonical: "/about" },
+    openGraph: {
+      title: `About ${schoolName}`,
+      description:
+        "Our story, vision, mission and the values that shape confident, capable global learners.",
+      url: "/about",
+      type: "website",
+    },
+  };
+}
 
 const values = [
   { icon: "📘", title: "Knowledge", text: "A rigorous, future-ready curriculum that builds strong foundations." },
@@ -33,10 +37,10 @@ export default async function AboutPage() {
     { label: "Teachers", value: s.statTeachers },
     { label: "Years of Excellence", value: s.statYears },
     { label: "Awards", value: s.statAwards },
-  ];
+  ].filter((st) => st.value);
 
   return (
-    <>
+    <SystemPage slug="about">
       <PageHero
         eyebrow="About Us"
         title={s.aboutTitle}
@@ -49,17 +53,19 @@ export default async function AboutPage() {
           <div className="relative aspect-[4/3] overflow-hidden rounded-3xl">
             <SafeImage
               src={s.heroImageUrl || "/brand/banner-2.png"}
-              alt="About Zenithia Global School"
+              alt={s.aboutTitle || s.schoolName}
               fill
               className="object-cover"
               sizes="(max-width: 1024px) 100vw, 50vw"
             />
-            <div className="absolute bottom-4 left-4 rounded-2xl bg-white/95 px-5 py-4 shadow-lg">
-              <div className="font-display text-2xl font-bold text-brand">
-                {s.statYears}
+            {s.statYears && (
+              <div className="absolute bottom-4 left-4 rounded-2xl bg-white/95 px-5 py-4 shadow-lg">
+                <div className="font-display text-2xl font-bold text-brand">
+                  {s.statYears}
+                </div>
+                <div className="text-xs text-ink/60">Years shaping futures</div>
               </div>
-              <div className="text-xs text-ink/60">Years shaping futures</div>
-            </div>
+            )}
           </div>
           <div>
             <span className="eyebrow">Our story</span>
@@ -77,6 +83,7 @@ export default async function AboutPage() {
       </section>
 
       {/* STATS BAR (home style) */}
+      {stats.length > 0 && (
       <section className="border-y border-black/5 bg-white">
         <div className="container-page grid grid-cols-2 gap-6 py-8 md:grid-cols-4 md:py-10">
           {stats.map((st) => (
@@ -91,6 +98,7 @@ export default async function AboutPage() {
           ))}
         </div>
       </section>
+      )}
 
       {/* Vision & Mission */}
       <section className="section bg-gray-50">
@@ -141,7 +149,7 @@ export default async function AboutPage() {
           <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-brand to-brand-700 px-8 py-14 text-center text-white md:px-16 md:py-20">
             <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-gold-400/30 blur-3xl" />
             <h2 className="font-display text-3xl font-bold md:text-4xl">
-              Come and see Zenithia for yourself
+              Come and see {s.schoolName} for yourself
             </h2>
             <p className="mx-auto mt-4 max-w-2xl text-white/80">
               Schedule a campus visit or talk to our team to learn how we can
@@ -163,6 +171,6 @@ export default async function AboutPage() {
           </div>
         </div>
       </section>
-    </>
+    </SystemPage>
   );
 }

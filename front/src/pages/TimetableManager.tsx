@@ -593,7 +593,7 @@ export default function TimetableManager() {
               <div className="space-y-2">
                 {allTimetables.map((tt) => {
                   const cfgName =
-                    typeof tt.configId === 'object' ? (tt.configId as TimetableConfig).name : '';
+                    typeof tt.configId === 'object' ? (tt.configId as TimetableConfig)?.name || '' : '';
                   return (
                     <div key={tt._id} className="flex items-center justify-between p-3 border rounded-lg">
                       <div className="flex items-center gap-3">
@@ -705,7 +705,7 @@ export default function TimetableManager() {
                     ? (tt.configId as TimetableConfig)
                     : null;
                 const clsName =
-                  typeof tt.classId === 'object' ? (tt.classId as any).name : '';
+                  typeof tt.classId === 'object' ? (tt.classId as any)?.name || '' : '';
                 const divName =
                   typeof tt.divisionId === 'object'
                     ? (tt.divisionId as any).name

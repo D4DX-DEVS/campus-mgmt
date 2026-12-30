@@ -1,4 +1,4 @@
-import { getOrgContext } from "./org";
+import { getBrandingByCode, getOrgContext } from "./org";
 import { unstable_cache } from "next/cache";
 
 /**
@@ -113,13 +113,13 @@ export interface TestimonialItem {
 
 const DEFAULT_SETTINGS: SiteContent = {
   id: SETTINGS_ID,
-  schoolName: "Zenithia Global School",
+  schoolName: "Our School",
   tagline: "Excellence. Leadership. Success.",
-  heroTitle: "Zenithia leads you toward excellence, leadership, and success.",
+  heroTitle: "Leading you toward excellence, leadership, and success.",
   heroSubtitle:
-    "A future-ready global school nurturing knowledge, discipline and confidence.",
+    "A future-ready school nurturing knowledge, discipline and confidence.",
   heroImageUrl: null,
-  aboutTitle: "About Zenithia Global School",
+  aboutTitle: "About Us",
   aboutBody: "",
   visionBody: "",
   missionBody: "",
@@ -132,10 +132,11 @@ const DEFAULT_SETTINGS: SiteContent = {
   instagram: "",
   youtube: "",
   twitter: "",
-  statStudents: "100+",
-  statTeachers: "10+",
-  statYears: "7+",
-  statAwards: "2+",
+  // Left empty so a school never shows numbers it did not enter
+  statStudents: "",
+  statTeachers: "",
+  statYears: "",
+  statAwards: "",
   sectionOrder: [],
   navItems: [],
   bannerImages: [],
@@ -167,14 +168,14 @@ function toDate(value: unknown): Date | null {
 const cacheOpts = { revalidate: CONTENT_REVALIDATE, tags: [WEBSITE_CONTENT_TAG] };
 
 const getSettingsFromOrg = unstable_cache(
-  async (orgId: string): Promise<SiteContent> => {
+  async (orgId: string, orgName: string): Promise<SiteContent> => {
     const { WebsiteContent } = await import("@campus/shared");
     const doc = await WebsiteContent.findOne({ organizationId: orgId }).lean();
-    if (!doc) return DEFAULT_SETTINGS;
+    if (!doc) return { ...DEFAULT_SETTINGS, schoolName: orgName };
     const d = doc as Record<string, unknown>;
     return {
       ...DEFAULT_SETTINGS,
-      schoolName: (d.schoolName as string) ?? DEFAULT_SETTINGS.schoolName,
+      schoolName: (d.schoolName as string) || orgName,
       tagline: (d.tagline as string) ?? DEFAULT_SETTINGS.tagline,
       heroTitle: (d.heroTitle as string) ?? DEFAULT_SETTINGS.heroTitle,
       heroSubtitle: (d.heroSubtitle as string) ?? DEFAULT_SETTINGS.heroSubtitle,
@@ -508,7 +509,8 @@ const getGalleryCategoriesFromOrg = unstable_cache(
 export async function getSiteSettings(): Promise<SiteContent> {
   const orgId = await resolveOrgId();
   if (orgId) {
-    return getSettingsFromOrg(orgId);
+    const { branding } = await getOrgContext();
+    return getSettingsFromOrg(orgId, branding.name);
   }
   return DEFAULT_SETTINGS;
 }
@@ -567,7 +569,7 @@ export interface PageItem {
 const getPagesFromOrg = unstable_cache(
   async (orgId: string): Promise<PageItem[]> => {
     const { WebsitePage } = await import("@campus/shared");
-    const docs = await WebsitePage.find({ organizationId: orgId, published: true })
+    const docs = await WebsitePage.find({ organizationId: orgId })
       .sort({ order: 1, createdAt: 1 })
       .lean();
     return docs.map((d) => {
@@ -598,7 +600,7 @@ const getPagesFromOrg = unstable_cache(
       };
     });
   },
-  ["web-pages"],
+  ["web-pages-all"],
   cacheOpts
 );
 
@@ -606,7 +608,23 @@ const getPagesFromOrg = unstable_cache(
 export async function getPages(): Promise<PageItem[]> {
   const orgId = await resolveOrgId();
   if (!orgId) return [];
-  return getPagesFromOrg(orgId);
+  return (await getPagesFromOrg(orgId)).filter((p) => p.published);
+}
+
+/** A built-in page (About, Facilities, …) as saved in the admin, hidden or not. */
+export async function getSystemPage(slug: string): Promise<PageItem | null> {
+  const orgId = await resolveOrgId();
+  if (!orgId) return null;
+  const pages = await getPagesFromOrg(orgId);
+  return pages.find((p) => p.isSystem && p.slug === slug) ?? null;
+}
+
+/** Links to the built-in pages the admin has hidden, e.g. ["/gallery"]. */
+export async function getHiddenLinks(): Promise<string[]> {
+  const orgId = await resolveOrgId();
+  if (!orgId) return [];
+  const pages = await getPagesFromOrg(orgId);
+  return pages.filter((p) => p.isSystem && !p.published && p.slug !== "home").map((p) => `/${p.slug}`);
 }
 
 /** A single published page by slug, or null. */
@@ -765,6 +783,7 @@ const resolveOrgIdByCode = unstable_cache(
 export interface PreviewBundle {
   settings: SiteContent;
   facilities: FacilityItem[];
+  features: FeatureItem[];
   programs: ProgramItem[];
   gallery: GalleryItem[];
   testimonials: TestimonialItem[];
@@ -780,12 +799,14 @@ export async function getPreviewBundle(code: string): Promise<PreviewBundle | nu
     return null;
   }
   if (!orgId) return null;
-  const [settings, facilities, programs, gallery, testimonials] = await Promise.all([
-    getSettingsFromOrg(orgId),
+  const branding = await getBrandingByCode(code);
+  const [settings, facilities, features, programs, gallery, testimonials] = await Promise.all([
+    getSettingsFromOrg(orgId, branding?.name || "Our School"),
     getFacilitiesFromOrg(orgId, true),
+    getFeaturesFromOrg(orgId, true),
     getProgramsFromOrg(orgId, true),
     getGalleryFromOrg(orgId, true),
     getTestimonialsFromOrg(orgId, true),
   ]);
-  return { settings, facilities, programs, gallery, testimonials };
+  return { settings, facilities, features, programs, gallery, testimonials };
 }

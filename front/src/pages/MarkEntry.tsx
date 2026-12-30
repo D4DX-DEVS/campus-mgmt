@@ -137,18 +137,21 @@ const MarkEntryPage = () => {
       // Load existing mark sheets
       const sheetRes = await markApi.getSheet({
         examId: selectedExamId,
-        classId: selectedClassId,
-        divisionId: effectiveDivisionId
+        classId: selectedClassId
       });
-      const sheets = sheetRes.data || [];
+      // Each division has its own sheet; the most recently saved one is looked at first
+      const sheets = [...(sheetRes.data || [])].sort((a: any, b: any) =>
+        String(b.updatedAt).localeCompare(String(a.updatedAt)));
       setExistingSheets(sheets);
 
       // Build student rows with marks from existing sheets
       const rows: StudentRow[] = studentList.map((s: any) => {
         const marks: Record<string, { mark: number | null; grade: string }> = {};
         for (const sub of subjects) {
-          const sheet = sheets.find((sh: MarkSheet) => sh.subjectId === sub._id);
-          const entry = sheet?.entries.find((e: MarkEntry) => e.studentId === s._id);
+          const entry = sheets
+            .filter((sh: MarkSheet) => sh.subjectId === sub._id)
+            .flatMap((sh: MarkSheet) => sh.entries)
+            .find((e: MarkEntry) => e.studentId === s._id);
           marks[sub._id] = {
             mark: entry?.mark ?? null,
             grade: entry?.grade || ''

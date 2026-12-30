@@ -6,6 +6,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -72,10 +73,10 @@ router.get('/', checkPermission('admissions', 'read'), validateQuery(querySchema
     Object.assign(filter, getOrgBranchFilter(req));
     if (search) {
       filter.$or = [
-        { applicantName: { $regex: search, $options: 'i' } },
-        { parentName: { $regex: search, $options: 'i' } },
-        { parentMobile: { $regex: search, $options: 'i' } },
-        { applicationNo: { $regex: search, $options: 'i' } }
+        { applicantName: { $regex: escapeRegex(search), $options: 'i' } },
+        { parentName: { $regex: escapeRegex(search), $options: 'i' } },
+        { parentMobile: { $regex: escapeRegex(search), $options: 'i' } },
+        { applicationNo: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
     if (status) filter.status = status;
@@ -135,8 +136,12 @@ router.post('/', checkPermission('admissions', 'create'), validate(createSchema)
     let applicationNo = (req.body.applicationNo || '').trim();
     if (!applicationNo) {
       const year = new Date().getFullYear();
-      const count = await Admission.countDocuments({ branchId: orgBranch.branchId });
-      applicationNo = `ADM-${year}-${String(count + 1).padStart(4, '0')}`;
+      const prefix = `ADM-${year}-`;
+      // Continue from the highest number used, since counting repeats numbers after a deletion
+      const used = await Admission.find({ branchId: orgBranch.branchId, applicationNo: { $regex: `^${prefix}\\d+$` } })
+        .select('applicationNo').lean();
+      const highest = Math.max(0, ...used.map((a: any) => Number(a.applicationNo.slice(prefix.length))));
+      applicationNo = `${prefix}${String(highest + 1).padStart(4, '0')}`;
     }
 
     const item = await Admission.create({

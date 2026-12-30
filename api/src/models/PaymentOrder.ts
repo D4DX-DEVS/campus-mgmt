@@ -5,6 +5,7 @@ export interface IPaymentOrderFeeItem {
   title: string;
   feeType: string;
   amount: number;
+  frequency?: 'monthly' | 'yearly' | 'one_time';
 }
 
 export interface IPaymentOrder extends Document {
@@ -31,6 +32,7 @@ export interface IPaymentOrder extends Document {
   status: 'created' | 'paid' | 'failed' | 'expired';
   failureReason?: string;
   feePaymentId?: mongoose.Types.ObjectId;  // linked FeePayment after success
+  recordingAt?: Date;        // set while a receipt is being created, so it is only created once
   createdAt: Date;
   updatedAt: Date;
 }
@@ -39,7 +41,8 @@ const PaymentOrderFeeItemSchema = new Schema<IPaymentOrderFeeItem>({
   feeStructureId: { type: Schema.Types.ObjectId as any, ref: 'FeeStructure' },
   title: { type: String, required: true, trim: true },
   feeType: { type: String, required: true, trim: true },
-  amount: { type: Number, required: true, min: 0 }
+  amount: { type: Number, required: true, min: 0 },
+  frequency: { type: String, enum: ['monthly', 'yearly', 'one_time'] }
 }, { _id: false });
 
 const PaymentOrderSchema = new Schema<IPaymentOrder>({
@@ -72,7 +75,8 @@ const PaymentOrderSchema = new Schema<IPaymentOrder>({
   payerPhone: { type: String, trim: true },
   status: { type: String, enum: ['created', 'paid', 'failed', 'expired'], default: 'created' },
   failureReason: { type: String, trim: true },
-  feePaymentId: { type: Schema.Types.ObjectId as any, ref: 'FeePayment' }
+  feePaymentId: { type: Schema.Types.ObjectId as any, ref: 'FeePayment' },
+  recordingAt: { type: Date }
 }, {
   timestamps: true
 });

@@ -1,8 +1,6 @@
 import express from 'express';
 import { Income } from '../models/Income';
 import { ActivityLog } from '../models/ActivityLog';
-import { Account } from '../models/Account';
-import { AccountTransaction } from '../models/AccountTransaction';
 import { Organization } from '../models/Organization';
 import { Branch } from '../models/Branch';
 import { authenticate, checkPermission } from '../middleware/auth';
@@ -12,11 +10,27 @@ import { getNextNumber } from '../utils/sequence';
 import { getAuthorisedSignatureUrl } from '../utils/authorisedSignature';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { toEndOfDay } from '../utils/dateRange';
+import { postToAccount, reverseAccountPosting, updateAccountPosting } from '../utils/accountPosting';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
 // Apply authentication to all routes
 router.use(authenticate);
+
+const incomePosting = (income: any, userId: any) => ({
+  referenceType: 'adjustment' as const,
+  record: income,
+  transactionType: 'credit' as const,
+  amount: income.amount,
+  paymentMethod: income.paymentMethod,
+  accountId: income.accountId,
+  date: income.date,
+  referenceNo: income.receiptNo,
+  description: `Income: ${income.description}`,
+  createdBy: userId
+});
 
 // @desc    Get all income entries
 // @route   GET /api/income
@@ -40,9 +54,9 @@ router.get('/', checkPermission('income', 'read'), async (req: AuthenticatedRequ
 
     if (search) {
       filter.$or = [
-        { receiptNo: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-        { receivedFrom: { $regex: search, $options: 'i' } }
+        { receiptNo: { $regex: escapeRegex(search), $options: 'i' } },
+        { description: { $regex: escapeRegex(search), $options: 'i' } },
+        { receivedFrom: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 
@@ -52,7 +66,7 @@ router.get('/', checkPermission('income', 'read'), async (req: AuthenticatedRequ
     if (startDate && endDate) {
       filter.date = {
         $gte: new Date(startDate as string),
-        $lte: new Date(endDate as string)
+        $lte: toEndOfDay(endDate)
       };
     }
 
@@ -141,35 +155,7 @@ router.post('/', checkPermission('income', 'create'), async (req: AuthenticatedR
 
     await income.save();
 
-    // Update account balance if accountId provided
-    if (accountId) {
-      const account = await Account.findById(accountId);
-      if (account) {
-        const balanceBefore = account.currentBalance;
-        const balanceAfter = balanceBefore + Number(amount);
-
-        // Update account balance
-        account.currentBalance = balanceAfter;
-        await account.save();
-
-        // Create account transaction
-        await AccountTransaction.create({
-          transactionDate: income.date,
-          accountId,
-          transactionType: 'credit',
-          amount: Number(amount),
-          referenceType: 'adjustment',
-          referenceId: income._id,
-          referenceNo: income.receiptNo,
-          description: `Income: ${description}`,
-          balanceBefore,
-          balanceAfter,
-          organizationId: orgBranch.organizationId,
-          branchId: orgBranch.branchId,
-          createdBy: req.user!._id
-        });
-      }
-    }
+    await postToAccount(incomePosting(income, req.user!._id));
 
     // Log activity
     await ActivityLog.create({
@@ -289,21 +275,8 @@ router.put('/:id', checkPermission('income', 'update'), async (req: Authenticate
     }
 
     const oldAmount = income.amount;
-    const oldAccountId = income.accountId?.toString();
     const newAmount = amount !== undefined ? Number(amount) : oldAmount;
-    const newAccountId = accountId !== undefined ? (accountId || undefined) : income.accountId;
-
-    // Reverse old account posting if the account or amount changed
-    const accountChanged = (newAccountId?.toString() || '') !== (oldAccountId || '');
-    const amountChanged = newAmount !== oldAmount;
-    if (oldAccountId && (accountChanged || amountChanged)) {
-      const oldAccount = await Account.findById(oldAccountId);
-      if (oldAccount) {
-        oldAccount.currentBalance -= oldAmount;
-        await oldAccount.save();
-      }
-      await AccountTransaction.deleteOne({ referenceType: 'adjustment', referenceId: income._id });
-    }
+    const accountChanged = accountId !== undefined && String(accountId || '') !== String(income.accountId || '');
 
     // Apply updates
     if (date !== undefined) income.date = new Date(date);
@@ -317,31 +290,12 @@ router.put('/:id', checkPermission('income', 'update'), async (req: Authenticate
     if (remarks !== undefined) income.remarks = remarks;
     await income.save();
 
-    // Post to the (new) account if needed
-    if (income.accountId && (accountChanged || amountChanged)) {
-      const account = await Account.findById(income.accountId);
-      if (account) {
-        const balanceBefore = account.currentBalance;
-        const balanceAfter = balanceBefore + income.amount;
-        account.currentBalance = balanceAfter;
-        await account.save();
-
-        await AccountTransaction.create({
-          transactionDate: income.date,
-          accountId: income.accountId,
-          transactionType: 'credit',
-          amount: income.amount,
-          referenceType: 'adjustment',
-          referenceId: income._id,
-          referenceNo: income.receiptNo,
-          description: `Income: ${income.description}`,
-          balanceBefore,
-          balanceAfter,
-          organizationId: income.organizationId,
-          branchId: income.branchId,
-          createdBy: req.user!._id
-        });
-      }
+    if (accountChanged) {
+      // The user chose where this money belongs
+      await reverseAccountPosting('adjustment', income._id);
+      await postToAccount(incomePosting(income, req.user!._id));
+    } else {
+      await updateAccountPosting(incomePosting(income, req.user!._id));
     }
 
     await ActivityLog.create({
@@ -459,22 +413,8 @@ router.delete('/:id', checkPermission('income', 'delete'), async (req: Authentic
       return res.status(403).json({ success: false, message: accessError });
     }
 
-    // Reverse account transaction if exists
-    if (income.accountId) {
-      const account = await Account.findById(income.accountId);
-      if (account) {
-        account.currentBalance -= income.amount;
-        await account.save();
-
-        // Mark transaction as reversed (or delete it)
-        await AccountTransaction.deleteOne({
-          referenceType: 'adjustment',
-          referenceId: income._id
-        });
-      }
-    }
-
     await income.deleteOne();
+    await reverseAccountPosting('adjustment', income._id);
 
     // Log activity
     await ActivityLog.create({

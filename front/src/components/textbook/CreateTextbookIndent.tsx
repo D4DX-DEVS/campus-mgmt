@@ -346,7 +346,7 @@ export const CreateTextbookIndent = ({ onSuccess, onCancel }: CreateTextbookInde
                       <div className="flex-1">
                         <div className="font-medium">{textbook.title}</div>
                         <div className="text-sm text-gray-600">
-                          {textbook.bookCode} • {textbook.subject} • BHD {textbook.price.toFixed(3)}
+                          {textbook.bookCode} • {textbook.subject} • {formatCurrency(textbook.price)}
                         </div>
                         <div className="text-xs text-gray-500">
                           Available: {textbook.available} • Publisher: {textbook.publisher}

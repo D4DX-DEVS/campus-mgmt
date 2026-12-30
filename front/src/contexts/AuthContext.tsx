@@ -1,6 +1,8 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User, LoginCredentials } from '@/types';
 import { useToast } from '@/hooks/use-toast';
+import { useQueryClient } from '@tanstack/react-query';
+import { setWebsiteOrgId } from '@/services/websiteService';
 import { authService, AccessibleOrg } from '@/services/authService';
 
 interface AuthContextType {
@@ -30,6 +32,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   );
   const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const isAuthenticated = !!user && authService.isAuthenticated();
 
@@ -46,10 +49,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
               setUser(profile);
               // Refresh the accessible-org list in the background
               authService.getOrganizations().then(setOrganizations).catch(() => {});
-            } catch (error) {
-              // Token is invalid, clear storage
-              await authService.logout();
-              setUser(null);
+            } catch (error: any) {
+              if ([401, 403].includes(error.response?.status)) {
+                // Token is invalid, clear storage
+                await authService.logout();
+                setUser(null);
+              } else {
+                // The server could not be reached; that is no reason to sign the user out
+                setUser(currentUser);
+              }
             }
           }
         }
@@ -85,7 +93,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       
       toast({
         title: 'Login failed',
-        description: error.message || 'Invalid mobile number or PIN',
+        description: error.response?.data?.message || error.message || 'Invalid mobile number or PIN',
         variant: 'destructive',
       });
       
@@ -99,6 +107,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       setIsLoading(true);
       await authService.logout();
+      // Logout doesn't reload the page, so drop everything loaded for this user.
+      setWebsiteOrgId(null);
+      queryClient.clear();
       
       setUser(null);
       setOrganizations([]);

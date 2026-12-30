@@ -5,6 +5,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { validate } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -40,9 +41,9 @@ router.get('/', checkPermission('inventory', 'read'), async (req: AuthenticatedR
     if (req.query.status) filter.status = req.query.status;
     if (req.query.search) {
       filter.$or = [
-        { name: { $regex: req.query.search, $options: 'i' } },
-        { code: { $regex: req.query.search, $options: 'i' } },
-        { supplier: { $regex: req.query.search, $options: 'i' } }
+        { name: { $regex: escapeRegex(req.query.search), $options: 'i' } },
+        { code: { $regex: escapeRegex(req.query.search), $options: 'i' } },
+        { supplier: { $regex: escapeRegex(req.query.search), $options: 'i' } }
       ];
     }
     const items = await InventoryItem.find(filter).sort({ createdAt: -1 }).lean();

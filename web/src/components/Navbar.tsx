@@ -19,15 +19,19 @@ export default function Navbar({
   logo,
   schoolName,
   navItems,
+  hiddenLinks = [],
 }: {
   logo?: string | null;
   schoolName?: string;
   navItems?: { label: string; href: string; external?: boolean }[];
+  /** Built-in pages the admin has hidden. */
+  hiddenLinks?: string[];
 }) {
-  const links =
+  const links = (
     navItems && navItems.length > 0
       ? navItems.map((n) => ({ href: n.href, label: n.label, external: !!n.external }))
-      : DEFAULT_LINKS.map((l) => ({ ...l, external: false }));
+      : DEFAULT_LINKS.map((l) => ({ ...l, external: false }))
+  ).filter((l) => !hiddenLinks.includes(l.href));
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);

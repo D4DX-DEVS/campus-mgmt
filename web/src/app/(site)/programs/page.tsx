@@ -1,23 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageHero from "@/components/PageHero";
+import SystemPage from "@/components/SystemPage";
 import Pagination from "@/components/Pagination";
 import { getProgramsPage, getSiteSettings, PROGRAMS_PAGE_SIZE, type ProgramsWhen } from "@/lib/data";
 import { renderProgramsPage, pickPageDesign } from "../sections";
 
-export const metadata: Metadata = {
-  title: "Upcoming Programs",
-  description:
-    "Stay updated with upcoming programs and events at Zenithia Global School — academic, cultural and co-curricular activities throughout the year.",
-  alternates: { canonical: "/programs" },
-  openGraph: {
-    title: "Programs & Events — Zenithia Global School",
+export async function generateMetadata(): Promise<Metadata> {
+  const { schoolName } = await getSiteSettings();
+  return {
+    title: "Upcoming Programs",
     description:
-      "Upcoming academic, cultural and co-curricular programs and events at Zenithia.",
-    url: "/programs",
-    type: "website",
-  },
-};
+      `Stay updated with upcoming programs and events at ${schoolName} — academic, cultural and co-curricular activities throughout the year.`,
+    alternates: { canonical: "/programs" },
+    openGraph: {
+      title: `Programs & Events — ${schoolName}`,
+      description:
+        `Upcoming academic, cultural and co-curricular programs and events at ${schoolName}.`,
+      url: "/programs",
+      type: "website",
+    },
+  };
+}
 
 const WHEN_TABS: { id: ProgramsWhen; label: string }[] = [
   { id: "all", label: "All" },
@@ -45,10 +49,10 @@ export default async function ProgramsPage({
     id === "all" ? "/programs" : `/programs?when=${id}`;
 
   return (
-    <>
+    <SystemPage slug="programs">
       <PageHero
         eyebrow="Programs & Events"
-        title="Upcoming programs at Zenithia"
+        title={`Upcoming programs at ${settings.schoolName}`}
         subtitle="Stay updated with our events, activities and celebrations throughout the academic year."
       />
 
@@ -90,6 +94,6 @@ export default async function ProgramsPage({
           )}
         </div>
       </section>
-    </>
+    </SystemPage>
   );
 }

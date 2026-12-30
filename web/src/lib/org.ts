@@ -23,7 +23,7 @@ const RESOLVE_REVALIDATE = 300;
  * The site is multi-tenant: the incoming Host header is mapped to an
  * Organization (via DomainMapping), and that org's branding + theme drive
  * the entire render. When nothing resolves (e.g. localhost in dev, or an
- * unmapped host) we fall back to the default Zenithia branding so the site
+ * unmapped host) we fall back to neutral default branding so the site
  * always renders.
  */
 export interface OrgContext {
@@ -36,8 +36,8 @@ export interface OrgContext {
 
 const DEFAULT_BRANDING: OrgBranding = {
   organizationId: "default",
-  name: "Zenithia Global School",
-  pageTitle: "Zenithia Global School — Excellence, Leadership & Success",
+  name: "Our School",
+  pageTitle: "Our School",
   tagline: "Excellence, Leadership & Success",
   primaryColor: "#6E1E3C",
   secondaryColor: "#5a1831",
@@ -49,7 +49,7 @@ const DEFAULT_BRANDING: OrgBranding = {
 };
 
 /** Normalize a Host header into a bare hostname (no port, no leading www). */
-function normalizeHost(host: string | null): string | null {
+export function normalizeHost(host: string | null): string | null {
   if (!host) return null;
   const bare = host.split(":")[0].trim().toLowerCase();
   if (!bare) return null;
@@ -143,7 +143,10 @@ const resolveBrandingCached = unstable_cache(
     let orgDoc: Record<string, unknown> | null = null;
 
     if (host) {
-      const mapping = await DomainMapping.findOne({ domain: host, status: "active" }).lean();
+      // The host has no "www.", but the school may have saved its domain with it.
+      const mapping =
+        (await DomainMapping.findOne({ domain: host, status: "active" }).lean()) ||
+        (await DomainMapping.findOne({ domain: `www.${host}`, status: "active" }).lean());
       if (mapping) {
         orgDoc = await Organization.findById(mapping.organizationId).lean();
       }

@@ -9,6 +9,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { validate } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -46,10 +47,10 @@ router.get('/books', checkPermission('library', 'read'), async (req: Authenticat
     if (req.query.available === 'true') filter.availableCopies = { $gt: 0 };
     if (req.query.search) {
       filter.$or = [
-        { title: { $regex: req.query.search, $options: 'i' } },
-        { author: { $regex: req.query.search, $options: 'i' } },
-        { isbn: { $regex: req.query.search, $options: 'i' } },
-        { category: { $regex: req.query.search, $options: 'i' } }
+        { title: { $regex: escapeRegex(req.query.search), $options: 'i' } },
+        { author: { $regex: escapeRegex(req.query.search), $options: 'i' } },
+        { isbn: { $regex: escapeRegex(req.query.search), $options: 'i' } },
+        { category: { $regex: escapeRegex(req.query.search), $options: 'i' } }
       ];
     }
     const books = await LibraryBook.find(filter).sort({ title: 1 }).lean();
@@ -105,14 +106,9 @@ router.put('/books/:id', checkPermission('library', 'update'), validate(bookUpda
     if (fields.notes !== undefined) book.notes = fields.notes;
     if (fields.damagedCopies !== undefined) book.damagedCopies = fields.damagedCopies;
     if (fields.lostCopies !== undefined) book.lostCopies = fields.lostCopies;
-    // When total copies change, keep availableCopies consistent with what is on loan.
-    if (fields.totalCopies !== undefined) {
-      book.totalCopies = fields.totalCopies;
-      book.availableCopies = Math.max(0, fields.totalCopies - issuedCount - book.damagedCopies - book.lostCopies);
-    }
-    if (fields.availableCopies !== undefined) {
-      book.availableCopies = Math.min(fields.availableCopies, book.totalCopies);
-    }
+    if (fields.totalCopies !== undefined) book.totalCopies = fields.totalCopies;
+    // Always worked out from the other counts: the edit form sends back the old availableCopies
+    book.availableCopies = Math.max(0, book.totalCopies - issuedCount - (book.damagedCopies || 0) - (book.lostCopies || 0));
     await book.save();
     res.json({ success: true, message: 'Book updated successfully', data: book } as ApiResponse);
   } catch (error) {
@@ -187,8 +183,8 @@ router.get('/issues', checkPermission('library', 'read'), async (req: Authentica
     }
     if (req.query.search) {
       filter.$or = [
-        { bookTitle: { $regex: req.query.search, $options: 'i' } },
-        { borrowerName: { $regex: req.query.search, $options: 'i' } }
+        { bookTitle: { $regex: escapeRegex(req.query.search), $options: 'i' } },
+        { borrowerName: { $regex: escapeRegex(req.query.search), $options: 'i' } }
       ];
     }
     const issues = await BookIssue.find(filter).sort({ createdAt: -1 }).lean();

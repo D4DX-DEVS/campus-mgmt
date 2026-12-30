@@ -5,7 +5,6 @@ const StudentSchema = new Schema<IStudent>({
   admissionNo: {
     type: String,
     required: true,
-    unique: true,
     trim: true
   },
   name: {
@@ -110,6 +109,11 @@ const StudentSchema = new Schema<IStudent>({
     type: String,
     trim: true
   },
+  // Decides which transport fee the student pays when fees differ by distance
+  transportDistanceGroup: {
+    type: String,
+    enum: ['', 'group1', 'group2', 'group3', 'group4']
+  },
   // History of transport changes — each entry records the previous type with its effective date range
   transportHistory: [{
     transport: {
@@ -121,6 +125,7 @@ const StudentSchema = new Schema<IStudent>({
       type: String,
       trim: true
     },
+    transportDistanceGroup: String,
     effectiveFrom: {
       type: Date,
       required: true
@@ -180,6 +185,8 @@ const StudentSchema = new Schema<IStudent>({
   },
   promotionHistory: [{
     fromClass: { type: String, trim: true },
+    fromClassId: { type: Schema.Types.ObjectId as any, ref: 'Class' },
+    fromBranchId: { type: Schema.Types.ObjectId as any, ref: 'Branch' },
     toClass: { type: String, trim: true },
     fromSection: { type: String, trim: true },
     toSection: { type: String, trim: true },
@@ -217,6 +224,8 @@ const StudentSchema = new Schema<IStudent>({
 });
 
 // Indexes (admissionNo already has unique index)
+// Unique within a school, not across every school
+StudentSchema.index({ organizationId: 1, admissionNo: 1 }, { unique: true });
 StudentSchema.index({ branchId: 1 });
 StudentSchema.index({ organizationId: 1 });
 StudentSchema.index({ class: 1, section: 1 });

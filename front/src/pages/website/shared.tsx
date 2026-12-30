@@ -285,12 +285,13 @@ export function ImageUploadField({
 // Persistent "Preview Website" button shown on every Website sub-page.
 // Shows the org-specific preview URL (active connected domain, or /preview/site/<code>)
 // and opens it in a new tab. Port fixed to :3000 (Next.js web app).
-export function PreviewWebsiteButton() {
+export function PreviewWebsiteButton({ code }: { code?: string }) {
   const { user, organizations } = useAuth();
   const [finalUrl, setFinalUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const orgCode =
+    code ||
     organizations.find((o) => o.organizationId === user?.organizationId)?.code ||
     organizations.find((o) => o.isHome)?.code ||
     organizations[0]?.code ||
@@ -325,8 +326,9 @@ export function PreviewWebsiteButton() {
         return;
       }
 
-      // Production: prefer an active connected domain.
-      try {
+      // Production: prefer an active connected domain. Skipped when a school was
+      // picked explicitly, since the domain list is not filtered by it.
+      if (!code) try {
         const domains = await domainService.getDomains();
         if (!active) return;
         const pick =
@@ -347,7 +349,7 @@ export function PreviewWebsiteButton() {
       );
     })();
     return () => { active = false; };
-  }, [orgCode]);
+  }, [orgCode, code]);
 
   const handleCopy = () => {
     if (!finalUrl) return;

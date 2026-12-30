@@ -7,6 +7,7 @@ import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -48,7 +49,7 @@ router.get('/', checkPermission('exams', 'read'), validateQuery(querySchema), as
   const { page = 1, limit = 20, search = '', academicYear = '', examType = '', status = '', sortBy = 'createdAt', sortOrder = 'desc' } = req.query as QueryParams;
   const filter: any = {};
   Object.assign(filter, getOrgBranchFilter(req));
-  if (search) filter.name = { $regex: search, $options: 'i' };
+  if (search) filter.name = { $regex: escapeRegex(search), $options: 'i' };
   if (academicYear) filter.academicYear = academicYear;
   if (examType) filter.examType = examType;
   if (status) filter.status = status;

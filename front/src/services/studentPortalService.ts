@@ -51,8 +51,10 @@ export interface MyFeesData {
   className: string;
   admissionNo: string;
   academicYear: string;
+  feeMonth: string;
+  feeMonths: string[];
   payments: FeePaymentRecord[];
-  feeStructures: { _id: string; title: string; feeTypeName: string; amount: number }[];
+  feeStructures: { _id: string; title: string; feeTypeName: string; amount: number; paidMonths: string[] }[];
   summary: {
     totalDue: number;
     totalPaid: number;

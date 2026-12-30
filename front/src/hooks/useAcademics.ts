@@ -12,7 +12,7 @@ function branchScope() {
 export function useSubjects() {
   const branchId = branchScope();
   return useQuery({
-    queryKey: ['subjects', branchId],
+    queryKey: ['subjects', 'maker-list', branchId],
     queryFn: async () => {
       const res = await subjectApi.getAll({ status: 'active', limit: 200 });
       return res.data ?? [];
@@ -25,7 +25,7 @@ export function useSubjects() {
 export function useAcademicClasses() {
   const branchId = branchScope();
   return useQuery({
-    queryKey: ['classes', branchId],
+    queryKey: ['classes', 'maker-list', branchId],
     queryFn: async () => {
       const res = await classesApi.getClasses({ status: 'active', limit: 200 });
       return res.data ?? [];

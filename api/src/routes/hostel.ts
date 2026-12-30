@@ -8,6 +8,7 @@ import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 import { createFeePaymentRecord } from './fees';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -83,8 +84,8 @@ router.get('/rooms', checkPermission('hostel', 'read'), async (req: Authenticate
     if (req.query.type) filter.type = req.query.type;
     if (req.query.search) {
       filter.$or = [
-        { roomNumber: { $regex: req.query.search, $options: 'i' } },
-        { block: { $regex: req.query.search, $options: 'i' } }
+        { roomNumber: { $regex: escapeRegex(req.query.search), $options: 'i' } },
+        { block: { $regex: escapeRegex(req.query.search), $options: 'i' } }
       ];
     }
     const rooms = await HostelRoom.find(filter).sort({ roomNumber: 1 }).lean();
@@ -319,7 +320,7 @@ router.get('/allocations', checkPermission('hostel', 'read'), async (req: Authen
     Object.assign(filter, getOrgBranchFilter(req));
     if (req.query.status) filter.status = req.query.status;
     if (req.query.roomId) filter.roomId = req.query.roomId;
-    if (req.query.search) filter.studentName = { $regex: req.query.search, $options: 'i' };
+    if (req.query.search) filter.studentName = { $regex: escapeRegex(req.query.search), $options: 'i' };
     const allocations = await HostelAllocation.find(filter).sort({ createdAt: -1 }).lean();
     res.json({ success: true, message: 'Allocations retrieved successfully', data: allocations } as ApiResponse);
   } catch (error) {
@@ -390,6 +391,9 @@ router.put('/allocations/:id', checkPermission('hostel', 'update'), validate(all
     if (!allocation) return res.status(404).json({ success: false, message: 'Allocation not found.' } as ApiResponse);
 
     const wasActive = allocation.status === 'active';
+    if (!wasActive && req.body.status === 'active') {
+      return res.status(400).json({ success: false, message: 'This allocation has ended. Create a new allocation to give the student a bed again.' } as ApiResponse);
+    }
     if (req.body.allocatedDate !== undefined) allocation.allocatedDate = req.body.allocatedDate;
     if (req.body.vacatedDate !== undefined) allocation.vacatedDate = req.body.vacatedDate || null;
     if (req.body.feeStatus !== undefined) allocation.feeStatus = req.body.feeStatus;
@@ -505,7 +509,10 @@ router.post('/fees/collect', checkPermission('fees', 'create'), validate(feeColl
     const student = await Student.findById(allocation.studentId);
     if (!student) return res.status(404).json({ success: false, message: 'Student not found.' } as ApiResponse);
 
-    // Prevent duplicate hostel payment for the same month
+    const room = await HostelRoom.findById(allocation.roomId).lean();
+    const monthlyFee = (room as any)?.monthlyFee || 0;
+
+    // A month can be paid in parts, but not beyond the monthly fee
     const dupFilter: any = {
       studentId: student._id,
       status: { $ne: 'cancelled' },
@@ -513,11 +520,17 @@ router.post('/fees/collect', checkPermission('fees', 'create'), validate(feeColl
       'feeItems.feeType': HOSTEL_FEE_TYPE
     };
     Object.assign(dupFilter, getOrgBranchFilter(req));
-    const existing = await FeePayment.findOne(dupFilter).lean();
-    if (existing) return res.status(409).json({ success: false, message: `Hostel fee for ${feeMonth} already collected (receipt ${(existing as any).receiptNo}).` } as ApiResponse);
-
-    const room = await HostelRoom.findById(allocation.roomId).lean();
-    const monthlyFee = (room as any)?.monthlyFee || 0;
+    const existing = await FeePayment.find(dupFilter).lean();
+    const alreadyPaid = existing.reduce((sum: number, p: any) => sum + (p.feeItems || [])
+      .filter((item: any) => item.feeType === HOSTEL_FEE_TYPE)
+      .reduce((s: number, item: any) => s + (item.amount || 0), 0), 0);
+    if (existing.length > 0 && alreadyPaid >= monthlyFee) {
+      return res.status(409).json({ success: false, message: `Hostel fee for ${feeMonth} already collected (receipt ${existing.map((p: any) => p.receiptNo).join(', ')}).` } as ApiResponse);
+    }
+    const balance = Number((monthlyFee - alreadyPaid).toFixed(3));
+    if (existing.length > 0 && Number(amount) > balance) {
+      return res.status(400).json({ success: false, message: `Only ${balance} is left to pay for ${feeMonth}.` } as ApiResponse);
+    }
 
     const feePayment = await createFeePaymentRecord({
       req,
@@ -534,7 +547,7 @@ router.post('/fees/collect', checkPermission('fees', 'create'), validate(feeColl
     });
 
     // Keep the allocation's quick fee flag in sync for the current period
-    allocation.feeStatus = monthlyFee > 0 && Number(amount) < monthlyFee ? 'partial' : 'paid';
+    allocation.feeStatus = monthlyFee > 0 && alreadyPaid + Number(amount) < monthlyFee ? 'partial' : 'paid';
     await allocation.save();
 
     res.status(201).json({ success: true, message: `Hostel fee collected — receipt ${feePayment.receiptNo}`, data: feePayment } as ApiResponse);

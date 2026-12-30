@@ -85,7 +85,7 @@ const Login = () => {
 
   const orgName = branding.organizationName || 'Campus Management';
   const tagline = branding.tagline || 'Institution Management System';
-  const logoSrc = branding.organizationLogo || '/logoo.png';
+  const logoSrc = branding.organizationLogo || '/icons/icon-192x192.png';
 
   const highlights = [
     { icon: GraduationCap, title: 'Students & Admissions', text: 'Manage enrolments, classes and records in one place.' },

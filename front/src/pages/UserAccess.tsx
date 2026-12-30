@@ -136,6 +136,7 @@ const UserAccess = () => {
     organizationId: '',
     status: 'active' as 'active' | 'inactive',
     permissions: [] as Permission[],
+    admissionNos: '', // links a student or parent login to its student(s)
   });
 
   const availableModules = [
@@ -175,6 +176,7 @@ const UserAccess = () => {
       organizationId: '',
       status: 'active',
       permissions: [],
+      admissionNos: '',
     });
     setEditingUser(null);
   };
@@ -299,6 +301,11 @@ const UserAccess = () => {
         status: formData.status
       };
 
+      const admissionNos = formData.admissionNos.split(',').map((no) => no.trim()).filter(Boolean);
+      if (['student', 'parent'].includes(effectiveRole) && admissionNos.length > 0) {
+        userData.admissionNos = admissionNos;
+      }
+
       if (!editingUser || formData.pin) {
         userData.pin = formData.pin;
       }
@@ -352,6 +359,7 @@ const UserAccess = () => {
         ...permission,
         module: normalizeModule(permission.module),
       })),
+      admissionNos: '',
     });
     setIsDialogOpen(true);
   };
@@ -720,6 +728,24 @@ const UserAccess = () => {
                       </SelectContent>
                     </Select>
                   </div>
+                  )}
+                  {(formData.role === 'student' || formData.role === 'parent') && (
+                    <div className="space-y-2">
+                      <Label htmlFor="admissionNos">
+                        {formData.role === 'student' ? 'Student admission number' : "Children's admission numbers"}
+                        {formData.role === 'student' && !editingUser && ' *'}
+                      </Label>
+                      <Input
+                        id="admissionNos"
+                        value={formData.admissionNos}
+                        onChange={e => setFormData({ ...formData, admissionNos: e.target.value })}
+                        required={formData.role === 'student' && !editingUser}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        {formData.role === 'parent' && 'Separate several with commas. '}
+                        {editingUser && 'Leave blank to keep the current link.'}
+                      </p>
+                    </div>
                   )}
                   {currentUser?.role === 'platform_admin' && formData.role !== 'platform_admin' && (
                     <div className="space-y-2">

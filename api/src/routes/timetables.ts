@@ -59,6 +59,9 @@ async function detectTeacherConflicts(
   };
   if (excludeTimetableId) {
     otherFilter._id = { $ne: new mongoose.Types.ObjectId(excludeTimetableId) };
+    // The timetable this one replaces (same class and division) is not a clash
+    const current = await Timetable.findById(excludeTimetableId).select('classId divisionId').lean();
+    if (current) otherFilter.$nor = [{ classId: current.classId, divisionId: current.divisionId }];
   }
 
   const otherTimetables = await Timetable.find(otherFilter)
@@ -456,6 +459,24 @@ router.put(
 
       if (existing.status === 'archived') {
         return res.status(400).json({ success: false, message: 'Cannot edit an archived timetable' });
+      }
+
+      // Drafts are checked when activated; edits to a live timetable take effect straight away
+      if (existing.status === 'active' && req.body.entries?.length > 0) {
+        const conflicts = await detectTeacherConflicts(
+          req.body.entries,
+          String(req.body.configId || existing.configId),
+          existing.academicYearId.toString(),
+          existing.branchId,
+          existing._id.toString()
+        );
+        if (conflicts.length > 0) {
+          return res.status(400).json({
+            success: false,
+            message: `Cannot save: ${conflicts.length} teacher conflict(s) detected. Resolve them first.`,
+            data: { conflicts },
+          });
+        }
       }
 
       const updatedTimetable = await Timetable.findOneAndUpdate(filter, req.body, {

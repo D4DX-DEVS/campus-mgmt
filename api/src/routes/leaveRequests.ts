@@ -22,7 +22,15 @@ router.post('/', validate(createLeaveRequestSchema), async (req: AuthenticatedRe
     const orgBranch = getOrgBranchForCreate(req);
 
     // Look up the student to get class info
-    const student = await Student.findById(studentId).lean();
+    const role = req.user!.role as string;
+    const ownStudentIds = role === 'student'
+      ? [String(req.user!.studentId)]
+      : (req.user!.linkedStudentIds || []).map(String);
+    const isFamily = ['student', 'parent'].includes(role);
+    // Families may ask only for their own children, who can be in different branches
+    const student = isFamily && !ownStudentIds.includes(String(studentId))
+      ? null
+      : await Student.findOne({ _id: studentId, ...(isFamily ? {} : getOrgBranchFilter(req)) }).lean();
     if (!student) {
       return res.status(404).json({
         success: false,
@@ -78,7 +86,10 @@ router.post('/', validate(createLeaveRequestSchema), async (req: AuthenticatedRe
 // @desc    Get all leave requests (filtered)
 // @route   GET /api/leave-requests
 // @access  Private
-router.get('/', checkPermission('leave_requests', 'read'), validateQuery(queryLeaveRequestSchema), async (req: AuthenticatedRequest, res) => {
+const canReadLeave = checkPermission('leave_requests', 'read');
+router.get('/', (req: AuthenticatedRequest, res, next) => (
+  (req.user!.role as string) === 'student' ? next() : canReadLeave(req, res, next)
+), validateQuery(queryLeaveRequestSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const { page = 1, limit = 20, classId, studentId, status, sortBy = 'createdAt', sortOrder = 'desc' } = req.query as any;
 
@@ -87,6 +98,8 @@ router.get('/', checkPermission('leave_requests', 'read'), validateQuery(queryLe
 
     if (classId && Types.ObjectId.isValid(classId)) filter.classId = new Types.ObjectId(classId);
     if (studentId && Types.ObjectId.isValid(studentId)) filter.studentId = new Types.ObjectId(studentId);
+    // Students see only their own requests
+    if ((req.user!.role as string) === 'student') filter.studentId = new Types.ObjectId(String(req.user!.studentId));
     if (status && status !== 'all' && status !== '__all__') filter.status = status;
 
     const skip = (Number(page) - 1) * Number(limit);
@@ -157,7 +170,7 @@ router.put('/:id/review', checkPermission('leave_requests', 'update'), validate(
       return res.status(400).json({ success: false, message: 'The leave request ID is not valid.' });
     }
 
-    const leaveRequest = await LeaveRequest.findById(id);
+    const leaveRequest = await LeaveRequest.findOne({ _id: id, ...getOrgBranchFilter(req) });
     if (!leaveRequest) {
       return res.status(404).json({ success: false, message: 'Leave request was not found.' });
     }
@@ -215,7 +228,7 @@ router.delete('/:id', checkPermission('leave_requests', 'delete'), async (req: A
       return res.status(400).json({ success: false, message: 'The leave request ID is not valid.' });
     }
 
-    const leaveRequest = await LeaveRequest.findByIdAndDelete(id);
+    const leaveRequest = await LeaveRequest.findOneAndDelete({ _id: id, ...getOrgBranchFilter(req) });
     if (!leaveRequest) {
       return res.status(404).json({ success: false, message: 'Leave request was not found.' });
     }

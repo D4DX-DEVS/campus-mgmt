@@ -1,11 +1,14 @@
 import express from 'express';
 import { Account } from '../models/Account';
 import { AccountTransaction } from '../models/AccountTransaction';
+import { Branch } from '../models/Branch';
+import { Income } from '../models/Income';
 import { ActivityLog } from '../models/ActivityLog';
 import { authenticate, checkPermission } from '../middleware/auth';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { toEndOfDay } from '../utils/dateRange';
 
 const router = express.Router();
 
@@ -58,9 +61,9 @@ router.post('/', checkPermission('accounting', 'create'), async (req: Authentica
       bankName,
       branchName,
       ifscCode,
-      openingBalance = 0,
       description
     } = req.body;
+    const openingBalance = Number(req.body.openingBalance || 0);
 
     // Validate required fields
     if (!accountName || !accountType) {
@@ -80,6 +83,18 @@ router.post('/', checkPermission('accounting', 'create'), async (req: Authentica
       return res.status(400).json(response);
     }
 
+    if (!Number.isFinite(openingBalance) || openingBalance < 0) {
+      return res.status(400).json({ success: false, message: 'Opening balance must be zero or more' });
+    }
+
+    // Money is matched to accounts by branch, so an account without one would never be used
+    const { organizationId, branchId } = getOrgBranchForCreate(req);
+    const branch = branchId && await Branch.findOne({ _id: branchId, ...(organizationId && { organizationId }) }).select('organizationId');
+    if (!branch) {
+      return res.status(400).json({ success: false, message: 'Choose the branch this account belongs to' });
+    }
+    const scope = { organizationId: branch.organizationId, branchId: branch._id };
+
     const account = new Account({
       accountName,
       accountType,
@@ -90,8 +105,7 @@ router.post('/', checkPermission('accounting', 'create'), async (req: Authentica
       openingBalance,
       currentBalance: openingBalance,
       description,
-      organizationId: req.user!.organizationId,
-      branchId: req.user!.branchId,
+      ...scope,
       createdBy: req.user!._id
     });
 
@@ -108,8 +122,7 @@ router.post('/', checkPermission('accounting', 'create'), async (req: Authentica
         description: `Opening balance for ${accountName}`,
         balanceBefore: 0,
         balanceAfter: openingBalance,
-        organizationId: req.user!.organizationId,
-        branchId: req.user!.branchId,
+        ...scope,
         createdBy: req.user!._id
       });
     }
@@ -181,7 +194,7 @@ router.get('/:id/transactions', checkPermission('accounting', 'read'), async (re
     if (startDate && endDate) {
       filter.transactionDate = {
         $gte: new Date(startDate as string),
-        $lte: new Date(endDate as string)
+        $lte: toEndOfDay(endDate)
       };
     }
 
@@ -310,14 +323,22 @@ router.post('/:id/reconcile', checkPermission('accounting', 'update'), async (re
 router.put('/:id', checkPermission('accounting', 'update'), async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
-    const updateData = { ...req.body };
-    
-    // Don't allow updating balance directly
-    delete updateData.currentBalance;
-    delete updateData.openingBalance;
+    // Balances, type and branch are fixed: the account's transactions depend on them
+    const updateData: any = {};
+    for (const field of ['accountName', 'accountNumber', 'bankName', 'branchName', 'ifscCode', 'description', 'isActive']) {
+      if (req.body[field] !== undefined) updateData[field] = req.body[field];
+    }
+    if (updateData.accountName !== undefined && !String(updateData.accountName).trim()) {
+      return res.status(400).json({ success: false, message: 'Account name is required' });
+    }
 
     const updateFilter: any = { _id: id };
     Object.assign(updateFilter, getOrgBranchFilter(req));
+
+    if (updateData.accountNumber !== undefined && !String(updateData.accountNumber).trim()
+      && await Account.exists({ ...updateFilter, accountType: 'bank' })) {
+      return res.status(400).json({ success: false, message: 'Account number is required for bank accounts' });
+    }
 
     const account = await Account.findOneAndUpdate(updateFilter, updateData, { new: true });
 
@@ -355,6 +376,46 @@ router.put('/:id', checkPermission('accounting', 'update'), async (req: Authenti
       message: 'Something went wrong while updating the account. Please try again.'
     };
     res.status(500).json(response);
+  }
+});
+
+// @desc    Delete an account that has never been used
+// @route   DELETE /api/accounts/:id
+// @access  Private
+router.delete('/:id', checkPermission('accounting', 'delete'), async (req: AuthenticatedRequest, res) => {
+  try {
+    const account = await Account.findOne({ ...getOrgBranchFilter(req), _id: req.params.id });
+    if (!account) {
+      return res.status(404).json({ success: false, message: 'Account was not found.' });
+    }
+
+    const used = await AccountTransaction.exists({ accountId: account._id, referenceType: { $ne: 'opening_balance' } })
+      || await Income.exists({ accountId: account._id });
+    if (used) {
+      return res.status(400).json({
+        success: false,
+        message: 'This account has transactions, so it cannot be deleted. Close it instead.'
+      });
+    }
+
+    await account.deleteOne();
+    await AccountTransaction.deleteMany({ accountId: account._id });
+
+    await ActivityLog.create({
+      userId: req.user!._id,
+      userName: req.user!.name,
+      userRole: req.user!.role,
+      action: 'DELETE',
+      module: 'Accounts',
+      details: `Deleted ${account.accountType} account: ${account.accountName}`,
+      ipAddress: req.ip,
+      branchId: account.branchId
+    });
+
+    res.json({ success: true, message: 'Account deleted successfully' });
+  } catch (error) {
+    console.error('Delete account error:', error);
+    res.status(500).json({ success: false, message: 'Something went wrong while deleting the account. Please try again.' });
   }
 });
 

@@ -610,7 +610,7 @@ export default function NoticeBoardMaker() {
 
             <div className="mt-5">
               <span className="mb-2 block text-sm font-medium text-ink/70">Design</span>
-              <DesignPicker options={DESIGNS} value={design} onChange={setDesign} />
+              <DesignPicker options={DESIGNS} value={design} onChange={(id) => setDesign(id as DesignId)} />
             </div>
           </MakerSection>
 

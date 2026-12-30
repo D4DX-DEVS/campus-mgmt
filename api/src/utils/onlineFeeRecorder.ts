@@ -10,6 +10,7 @@ import { IPaymentOrder } from '../models/PaymentOrder';
 import { sendFeeReceiptEmail, sendFeeReceiptWhatsApp } from './notificationService';
 import { resolveSettings } from './resolveSettings';
 import { getNextNumber } from './sequence';
+import { postToAccount } from './accountPosting';
 
 const generateReference = (prefix: string) => {
   const suffix = randomBytes(4).toString('hex').toUpperCase();
@@ -24,6 +25,15 @@ const roundCurrency = (amount: number) => Number(amount.toFixed(3));
  * Returns the created FeePayment document.
  */
 export async function recordOnlineFeePayment(order: IPaymentOrder) {
+  // An earlier attempt may have saved the receipt and then failed; use that one
+  if (order.gatewayPaymentId) {
+    const existing = await FeePayment.findOne({
+      organizationId: order.organizationId,
+      transactionId: order.gatewayPaymentId
+    });
+    if (existing) return existing;
+  }
+
   const student = await Student.findById(order.studentId);
   if (!student) throw new Error('Student not found for payment order');
 
@@ -33,6 +43,10 @@ export async function recordOnlineFeePayment(order: IPaymentOrder) {
     createdBy = await User.findOne({ organizationId: order.organizationId, role: 'org_admin', status: 'active' })
       .select('_id name role')
       .lean();
+  }
+  // A school may have no org admin yet; the money is already taken, so it must still be recorded
+  if (!createdBy) {
+    createdBy = await User.findOne({ role: 'platform_admin', status: 'active' }).select('_id name role').lean();
   }
   if (!createdBy) throw new Error('No user available to attribute the payment record');
 
@@ -63,6 +77,17 @@ export async function recordOnlineFeePayment(order: IPaymentOrder) {
   });
 
   await feePayment.save();
+  await postToAccount({
+    referenceType: 'fee_payment',
+    record: feePayment,
+    transactionType: 'credit',
+    amount: feePayment.totalAmount || 0,
+    paymentMethod: feePayment.paymentMethod,
+    date: feePayment.paymentDate,
+    referenceNo: feePayment.receiptNo,
+    description: `Fee: ${feePayment.studentName}`,
+    createdBy: createdBy._id
+  });
 
   // Consume the coupon (best effort — after payment is locked in)
   if (order.couponCode) {

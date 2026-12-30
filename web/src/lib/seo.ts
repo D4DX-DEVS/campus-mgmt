@@ -1,23 +1,16 @@
-/** Canonical site origin used for metadata, sitemap, robots and structured data. */
-export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL ||
-  "https://zenithia-web-production.up.railway.app"
-).replace(/\/+$/, "");
+import { headers } from "next/headers";
 
-export const SITE_NAME = "Zenithia Global School";
+/** Address of the site being visited, for metadata, sitemap, robots and structured data. */
+export function getSiteUrl(): string {
+  const h = headers();
+  const host = h.get("x-forwarded-host") || h.get("host");
+  if (!host) return (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/+$/, "");
+  const isLocal = /^(localhost|127\.0\.0\.1)(:|$)/.test(host);
+  const protocol = h.get("x-forwarded-proto")?.split(",")[0] || (isLocal ? "http" : "https");
+  return `${protocol}://${host.split(",")[0].trim()}`;
+}
 
-export const SITE_DESCRIPTION =
-  "Zenithia Global School — a future-ready global school nurturing knowledge, discipline and confidence. Excellence, leadership and success for every learner.";
+export const DEFAULT_DESCRIPTION =
+  "a future-ready school nurturing knowledge, discipline and confidence. Excellence, leadership and success for every learner.";
 
-export const SITE_KEYWORDS = [
-  "Zenithia Global School",
-  "global school",
-  "international school",
-  "best school",
-  "CBSE school",
-  "admissions",
-  "kindergarten",
-  "primary school",
-  "education",
-  "Kerala school",
-];
+export const DEFAULT_KEYWORDS = ["school", "admissions", "kindergarten", "primary school", "education"];

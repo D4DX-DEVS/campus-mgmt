@@ -752,7 +752,7 @@ const BranchManagement = () => {
                             <td className="p-4 text-sm">
                               <div className="flex items-center gap-1">
                                 <Calendar className="w-3 h-3 text-muted-foreground" />
-                                <span>{new Date(branch.establishedDate).toLocaleDateString()}</span>
+                                <span>{branch.establishedDate ? new Date(branch.establishedDate).toLocaleDateString() : '-'}</span>
                               </div>
                             </td>
                             <td className="p-4">

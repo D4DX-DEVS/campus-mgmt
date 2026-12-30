@@ -1,3 +1,4 @@
+import { randomBytes } from 'crypto';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
@@ -148,107 +149,114 @@ router.post('/login', validate(loginSchema), async (req, res) => {
   }
 });
 
-// @desc    Parent login — accepts student admission number OR parent phone
+// @desc    Parent login — student admission number OR parent phone, plus the parent's PIN
 // @route   POST /api/auth/parent-login
 // @access  Public
 router.post('/parent-login', async (req, res) => {
   try {
-    const { identifier } = req.body;
+    const { identifier, pin } = req.body;
 
-    if (!identifier || typeof identifier !== 'string' || identifier.trim().length === 0) {
-      const response: ApiResponse = { success: false, message: 'Admission number or phone number is required.' };
+    if (typeof identifier !== 'string' || !identifier.trim() || typeof pin !== 'string' || !pin) {
+      const response: ApiResponse = { success: false, message: 'Admission number or phone number, and PIN, are required.' };
       return res.status(400).json(response);
     }
 
-    const id = identifier.trim();
-    // Escape special regex characters so phone numbers with + are safe
-    const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-    // --- Find student(s) matching the identifier ---
-    // 1. Try admissionNo exact match
-    // 2. Try fatherPhone / motherPhone / guardianPhone match
-    let students = await Student.find({ admissionNo: id, status: 'active' });
-
-    if (students.length === 0) {
-      students = await Student.find({
-        $or: [
-          { fatherPhone: id },
-          { motherPhone: id },
-          { guardianPhone: id },
-          { fatherPhone: { $regex: new RegExp(escapeRegex(id) + '$') } },
-          { motherPhone: { $regex: new RegExp(escapeRegex(id) + '$') } },
-          { guardianPhone: { $regex: new RegExp(escapeRegex(id) + '$') } }
-        ],
-        status: 'active'
-      });
-    }
-
-    if (students.length === 0) {
-      const response: ApiResponse = { success: false, message: 'No active student found with this admission number or phone number.' };
-      return res.status(404).json(response);
-    }
-
-    // --- Determine parent phone from matched student(s) ---
-    // If logged in by admissionNo, get the parent phone from that student.
-    // If logged in by phone, that phone IS the parent phone.
-    const firstStudent = students[0];
-    const parentPhone: string =
-      (firstStudent.fatherPhone && firstStudent.fatherPhone.trim()) ||
-      (firstStudent.motherPhone && (firstStudent.motherPhone as string).trim()) ||
-      ((firstStudent as any).guardianPhone && ((firstStudent as any).guardianPhone as string).trim()) ||
-      id; // fallback: identifier itself was a phone
-
-    const parentName: string =
-      (firstStudent.fatherName && firstStudent.fatherName.trim()) ||
-      ((firstStudent as any).motherName && ((firstStudent as any).motherName as string).trim()) ||
-      'Parent';
-
-    const organizationId = (firstStudent as any).organizationId;
-    const studentIds = students.map((s) => (s as any)._id);
-
-    // --- Find or auto-create parent User ---
-    let parentUser = await User.findOne({ mobile: parentPhone, role: 'parent' }).select('+pin');
-
-    if (!parentUser) {
-      // Also check with country-code suffix variants
-      parentUser = await User.findOne({
-        mobile: { $regex: new RegExp(escapeRegex(parentPhone) + '$') },
-        role: 'parent'
-      }).select('+pin');
-    }
-
-    if (parentUser) {
-      // Merge any newly found student IDs into linkedStudentIds
-      const existingIds = ((parentUser as any).linkedStudentIds || []).map((id: any) => id.toString());
-      const newIds = studentIds.filter((sid: any) => !existingIds.includes(sid.toString()));
-      if (newIds.length > 0) {
-        await User.updateOne({ _id: parentUser._id }, { $addToSet: { linkedStudentIds: { $each: newIds } } });
-      }
-    } else {
-      // Auto-create parent User; default PIN = their phone number (can be changed later)
-      const hashedPin = await bcrypt.hash(parentPhone, 10);
-      const autoEmail = `parent.${parentPhone.replace(/\D/g, '')}@campus.local`;
-
-      parentUser = await User.create({
-        email: autoEmail,
-        mobile: parentPhone,
-        pin: hashedPin,
-        name: parentName,
-        role: 'parent',
-        organizationId,
-        linkedStudentIds: studentIds,
-        status: 'active',
-        approvalStatus: 'approved'
-      }) as any;
-
-      // Re-fetch with pin selected
-      parentUser = await User.findById((parentUser as any)._id).select('+pin') as any;
-    }
-
-    if (!parentUser || parentUser.status !== 'active') {
-      const response: ApiResponse = { success: false, message: 'Parent account is inactive. Please contact the school administrator.' };
+    // Same reply for every failure, so callers can't probe which students or parents exist.
+    const rejectLogin = () => {
+      const response: ApiResponse = {
+        success: false,
+        message: 'Incorrect details or PIN. If you do not have a PIN, please contact the school.'
+      };
       return res.status(401).json(response);
+    };
+
+    const id = identifier.trim();
+    // Last 10 digits, so stored numbers match with or without a country code.
+    // Shorter input is never treated as a phone: it would match unrelated families.
+    const phoneSuffix = (value?: string): RegExp | null => {
+      const digits = (value || '').replace(/\D/g, '');
+      return digits.length >= 10 ? new RegExp(digits.slice(-10) + '$') : null;
+    };
+    const phoneMatch = (suffix: RegExp) => ({
+      $or: [{ fatherPhone: suffix }, { motherPhone: suffix }, { guardianPhone: suffix }]
+    });
+
+    // --- Find the students matching the identifier ---
+    // Admission numbers are unique within a school, so the same one can match in several
+    const idSuffix = phoneSuffix(id);
+    let students: any[] = await Student.find({ admissionNo: id, status: 'active' }).limit(20);
+    if (students.length === 0 && idSuffix) {
+      const student = await Student.findOne({ ...phoneMatch(idSuffix), status: 'active' });
+      if (student) students = [student];
     }
+
+    // --- Find the parent account whose PIN matches ---
+    let parentUser: any = null;
+    let parentSuffix: RegExp | null = null;
+    const pinMatches = async (user: any): Promise<boolean> =>
+      user.status === 'active' &&
+      (!user.approvalStatus || user.approvalStatus === 'approved') &&
+      (await user.comparePin(pin));
+
+    // Accounts the school created in User Access may use a phone that is not on the student's record
+    const linkedParents = await User.find({
+      role: 'parent',
+      $or: [{ linkedStudentIds: { $in: students.map((s) => s._id) } }, ...(idSuffix ? [{ mobile: idSuffix }] : [])]
+    }).select('+pin').limit(20);
+    for (const candidate of linkedParents) {
+      if (await pinMatches(candidate)) {
+        parentUser = candidate;
+        parentSuffix = phoneSuffix(candidate.mobile);
+        break;
+      }
+    }
+
+    for (const student of parentUser ? [] : students) {
+      const parentPhone: string = [student.fatherPhone, student.motherPhone, student.guardianPhone]
+        .map((p?: string) => (p || '').trim())
+        .find((p) => phoneSuffix(p)) || '';
+      const suffix = phoneSuffix(parentPhone);
+      if (!suffix) continue;
+
+      const candidate = await User.findOne({ mobile: suffix, role: 'parent' }).select('+pin');
+      if (!candidate) {
+        // First attempt: create the account with a random PIN nobody knows, so the
+        // school can find it in User Access and issue a real one with Reset PIN.
+        if (!(await User.exists({ mobile: suffix }))) {
+          await User.create({
+            email: `parent.${parentPhone.replace(/\D/g, '')}@campus.local`,
+            mobile: parentPhone,
+            pin: randomBytes(16).toString('hex'),
+            name: student.fatherName?.trim() || student.motherName?.trim() || 'Parent',
+            role: 'parent',
+            organizationId: student.organizationId,
+            branchId: student.branchId,
+            linkedStudentIds: [student._id],
+            status: 'active',
+            approvalStatus: 'approved'
+          });
+        }
+        continue;
+      }
+
+      if (await pinMatches(candidate)) {
+        parentUser = candidate;
+        parentSuffix = suffix;
+        break;
+      }
+    }
+    if (!parentUser || !parentSuffix) return rejectLogin();
+
+    // Link every active student in the parent's own school that lists this phone (siblings)
+    const children = await Student.find({
+      ...phoneMatch(parentSuffix),
+      organizationId: parentUser.organizationId,
+      status: 'active'
+    }).select('_id');
+    const linkedIds = new Set(((parentUser as any).linkedStudentIds || []).map(String));
+    children.forEach((c: any) => linkedIds.add(String(c._id)));
+    (parentUser as any).linkedStudentIds = [...linkedIds];
+    const organizationId = parentUser.organizationId;
 
     // Update last login
     (parentUser as any).lastLogin = new Date();
@@ -405,6 +413,10 @@ router.post('/admin-login', validate(adminLoginSchema), async (req, res) => {
 router.post('/register', authenticate, authorize('platform_admin', 'org_admin'), validate(registerSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const { email, mobile, pin, name, role, branchId, organizationId, permissions, status } = req.body;
+
+    if (role === 'platform_admin' && req.user!.role !== 'platform_admin') {
+      return res.status(403).json({ success: false, message: 'Only platform admins can create platform admin accounts' });
+    }
 
     // Determine organizationId
     let assignedOrgId;

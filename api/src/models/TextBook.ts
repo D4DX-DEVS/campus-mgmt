@@ -5,7 +5,6 @@ const TextBookSchema = new Schema<ITextBook>({
   bookCode: {
     type: String,
     required: true,
-    unique: true,
     trim: true
   },
   title: {
@@ -76,6 +75,8 @@ const TextBookSchema = new Schema<ITextBook>({
 });
 
 // Indexes
+// Unique within a branch, not across every school
+TextBookSchema.index({ branchId: 1, bookCode: 1 }, { unique: true });
 TextBookSchema.index({ branchId: 1 });
 TextBookSchema.index({ organizationId: 1 });
 TextBookSchema.index({ classId: 1 });

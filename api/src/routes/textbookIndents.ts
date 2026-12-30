@@ -10,6 +10,8 @@ import Joi from 'joi';
 import mongoose from 'mongoose';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { toEndOfDay } from '../utils/dateRange';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -132,9 +134,9 @@ router.get('/', checkPermission('textbooks', 'read'), validateQuery(queryTextboo
     // Search filter
     if (searchStr) {
       filter.$or = [
-        { indentNo: { $regex: searchStr, $options: 'i' } },
-        { studentName: { $regex: searchStr, $options: 'i' } },
-        { admissionNo: { $regex: searchStr, $options: 'i' } }
+        { indentNo: { $regex: escapeRegex(searchStr), $options: 'i' } },
+        { studentName: { $regex: escapeRegex(searchStr), $options: 'i' } },
+        { admissionNo: { $regex: escapeRegex(searchStr), $options: 'i' } }
       ];
     }
 
@@ -167,7 +169,7 @@ router.get('/', checkPermission('textbooks', 'read'), validateQuery(queryTextboo
         filter.issueDate.$gte = new Date(dateFromStr);
       }
       if (dateToStr) {
-        filter.issueDate.$lte = new Date(dateToStr);
+        filter.issueDate.$lte = toEndOfDay(dateToStr);
       }
     }
 
@@ -580,12 +582,20 @@ router.put('/:id/issue', checkPermission('textbooks', 'update'), async (req: Aut
       return res.status(400).json(response);
     }
 
-    // Update textbook stock
+    // Take the books out of stock, but only if enough are left. Undo everything if any title runs short.
+    const taken: typeof indent.items = [];
     for (const item of indent.items) {
-      await TextBook.findByIdAndUpdate(
-        item.textbookId,
+      const updated = await TextBook.findOneAndUpdate(
+        { _id: item.textbookId, available: { $gte: item.quantity } },
         { $inc: { available: -item.quantity } }
       );
+      if (!updated) {
+        for (const done of taken) {
+          await TextBook.findByIdAndUpdate(done.textbookId, { $inc: { available: done.quantity } });
+        }
+        return res.status(400).json({ success: false, message: 'Not enough copies are left in stock to issue this indent.' });
+      }
+      taken.push(item);
     }
 
     // Update indent status

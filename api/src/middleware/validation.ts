@@ -116,7 +116,7 @@ function humanizeMessage(detail: Joi.ValidationErrorItem): string {
 
 export const validate = (schema: Joi.ObjectSchema) => {
   return (req: Request, res: Response, next: NextFunction): void => {
-    const { error } = schema.validate(req.body, { abortEarly: false });
+    const { error, value } = schema.validate(req.body, { abortEarly: false, stripUnknown: true });
     
     if (error) {
       
@@ -134,6 +134,12 @@ export const validate = (schema: Joi.ObjectSchema) => {
       
       res.status(400).json(response);
       return;
+    }
+
+    // Edit forms send back the whole record (_id, createdAt, ...). Drop what the schema does not allow
+    // instead of rejecting the save. Other values stay as sent, so schema defaults never overwrite an edit.
+    for (const key of Object.keys(req.body || {})) {
+      if (!(key in value)) delete req.body[key];
     }
     
     next();

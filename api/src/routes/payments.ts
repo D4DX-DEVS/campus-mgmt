@@ -19,6 +19,8 @@ import {
 } from '../services/paymentGateway';
 import { recordOnlineFeePayment } from '../utils/onlineFeeRecorder';
 import { getOrgBranchFilter } from '../utils/orgFilter';
+import { academicYearMonths, currentFeeMonth, paidMonthsByStructure } from '../utils/feeMonths';
+import { isTransportFeeDue } from '../utils/transportFees';
 
 const router = express.Router();
 
@@ -34,7 +36,8 @@ export async function buildOrderDraft(params: {
   feeMonth?: string;
   couponCode?: string;
 }) {
-  const { student, feeStructureIds, feeMonth, couponCode } = params;
+  const { student, feeStructureIds, couponCode } = params;
+  const feeMonth = params.feeMonth || currentFeeMonth();
 
   if (!Array.isArray(feeStructureIds) || feeStructureIds.length === 0) {
     return { error: 'Please select at least one fee to pay.' } as const;
@@ -45,6 +48,10 @@ export async function buildOrderDraft(params: {
     branchId: student.branchId,
     isCurrent: true,
   }).lean();
+
+  if (currentAY && !academicYearMonths(currentAY).includes(feeMonth)) {
+    return { error: `${feeMonth} is not part of the ${currentAY.name} academic year.` } as const;
+  }
 
   const structures = await FeeStructure.find({
     _id: { $in: feeStructureIds.filter((id) => Types.ObjectId.isValid(id)) },
@@ -57,25 +64,23 @@ export async function buildOrderDraft(params: {
     return { error: 'The selected fees were not found.' } as const;
   }
 
-  // Reject structures that don't apply to this student's class
+  // Reject structures that don't apply to this student's class or transport
   const inapplicable = structures.find(
-    (fs: any) => !fs.isCommon && fs.classId && fs.classId.toString() !== student.classId?.toString()
+    (fs: any) => (!fs.isCommon && fs.classId && fs.classId.toString() !== student.classId?.toString()) || !isTransportFeeDue(fs, student)
   );
   if (inapplicable) {
     return { error: `"${(inapplicable as any).title}" does not apply to this student.` } as const;
   }
 
-  // Duplicate check — same logic as manual fee entry
+  // Duplicate check, including payments that covered several months at once
   const academicYear = currentAY?.name || '';
-  const existing = await FeePayment.findOne({
+  const previousPayments = await FeePayment.find({
     studentId: student._id,
     status: { $ne: 'cancelled' },
-    'feeItems.feeStructureId': { $in: structures.map((s: any) => s._id) },
-    academicYear,
-    feeMonth: feeMonth || '',
   }).lean();
-  if (existing) {
-    return { error: 'One or more selected fees are already paid for this period.' } as const;
+  const paidMonths = paidMonthsByStructure(previousPayments, academicYear, structures);
+  if (structures.some((s: any) => paidMonths.get(String(s._id))?.has(feeMonth))) {
+    return { error: `One or more selected fees are already paid for ${feeMonth}.` } as const;
   }
 
   const feeItems = structures.map((fs: any) => ({
@@ -83,6 +88,7 @@ export async function buildOrderDraft(params: {
     title: fs.title,
     feeType: fs.feeTypeName,
     amount: fs.amount,
+    frequency: fs.frequency,
   }));
   const subtotal = roundCurrency(feeItems.reduce((sum, item) => sum + item.amount, 0));
 
@@ -104,7 +110,7 @@ export async function buildOrderDraft(params: {
     });
     const evaluation = evaluateCoupon(coupon, {
       subtotal,
-      feeTypes: feeItems.map((item) => item.feeType),
+      feeItems,
       classId: student.classId?.toString(),
       studentUsageCount,
     });
@@ -125,6 +131,7 @@ export async function buildOrderDraft(params: {
     couponCode: appliedCoupon,
     totalAmount,
     academicYear,
+    feeMonth,
   } as const;
 }
 
@@ -133,11 +140,10 @@ export async function createGatewayOrder(params: {
   student: any;
   draft: Exclude<Awaited<ReturnType<typeof buildOrderDraft>>, { error: string }>;
   source: 'portal' | 'public';
-  feeMonth?: string;
   payer?: { name?: string; email?: string; phone?: string };
   returnUrl?: string; // page to come back to after Stripe Checkout
 }) {
-  const { student, draft, source, feeMonth, payer } = params;
+  const { student, draft, source, payer } = params;
 
   const { credentials, provider, enabled, publicPaymentsEnabled } = await resolveGatewayCredentials(
     student.organizationId.toString()
@@ -218,7 +224,7 @@ export async function createGatewayOrder(params: {
     totalAmount: draft.totalAmount,
     feeItems: draft.feeItems,
     academicYear: draft.academicYear,
-    feeMonth: feeMonth || '',
+    feeMonth: draft.feeMonth,
     payerName: payer?.name,
     payerEmail: payer?.email,
     payerPhone: payer?.phone,
@@ -240,6 +246,48 @@ export async function createGatewayOrder(params: {
   } as const;
 }
 
+/**
+ * Mark a verified order as paid and create its receipt exactly once.
+ * The browser and the gateway webhook often arrive together, so the order is claimed atomically first.
+ * If creating the receipt fails, the claim is released and the next call (or webhook retry) tries again.
+ */
+async function recordPaidOrder(order: IPaymentOrder): Promise<{ order: IPaymentOrder; feePayment?: any }> {
+  const staleClaim = new Date(Date.now() - 2 * 60 * 1000);
+  const claimed = await PaymentOrder.findOneAndUpdate(
+    {
+      _id: order._id,
+      feePaymentId: null,
+      $or: [{ recordingAt: null }, { recordingAt: { $lt: staleClaim } }],
+    },
+    {
+      $set: {
+        status: 'paid',
+        recordingAt: new Date(),
+        ...(order.gatewayPaymentId && { gatewayPaymentId: order.gatewayPaymentId }),
+        ...(order.gatewaySignature && { gatewaySignature: order.gatewaySignature }),
+      },
+    },
+    { new: true }
+  );
+  if (!claimed) {
+    const current = (await PaymentOrder.findById(order._id)) || order;
+    return { order: current, feePayment: await findReceipt(current) };
+  }
+
+  try {
+    const feePayment = await recordOnlineFeePayment(claimed);
+    claimed.feePaymentId = feePayment._id as any;
+    await claimed.save();
+    return { order: claimed, feePayment };
+  } catch (error) {
+    await PaymentOrder.updateOne({ _id: claimed._id }, { $unset: { recordingAt: 1 } });
+    throw error;
+  }
+}
+
+const findReceipt = async (order: IPaymentOrder) =>
+  order.feePaymentId ? FeePayment.findById(order.feePaymentId) : undefined;
+
 /** Verify the payment with the gateway and record the FeePayment. Shared by portal/public flows. */
 export async function verifyAndRecord(params: {
   gatewayOrderId: string;
@@ -247,12 +295,12 @@ export async function verifyAndRecord(params: {
   gatewaySignature?: string;
 }): Promise<
   | { error: string; status: number }
-  | { order: IPaymentOrder; feePayment?: any; alreadyPaid?: boolean }
+  | { order: IPaymentOrder; feePayment?: any }
 > {
   const order = await PaymentOrder.findOne({ gatewayOrderId: params.gatewayOrderId });
   if (!order) return { error: 'Payment order was not found.', status: 404 } as const;
-  if (order.status === 'paid') {
-    return { order, alreadyPaid: true } as const;
+  if (order.feePaymentId) {
+    return { order, feePayment: await findReceipt(order) };
   }
 
   const { credentials } = await resolveGatewayCredentials(order.organizationId.toString());
@@ -279,23 +327,17 @@ export async function verifyAndRecord(params: {
       params.gatewaySignature
     );
     if (!valid) {
-      order.status = 'failed';
-      order.failureReason = 'Signature verification failed';
-      await order.save();
+      await PaymentOrder.updateOne(
+        { _id: order._id, status: 'created' },
+        { status: 'failed', failureReason: 'Signature verification failed' }
+      );
       return { error: 'Payment verification failed. If money was deducted it will be refunded.', status: 400 } as const;
     }
     order.gatewayPaymentId = params.gatewayPaymentId;
     order.gatewaySignature = params.gatewaySignature;
   }
 
-  order.status = 'paid';
-  await order.save();
-
-  const feePayment = await recordOnlineFeePayment(order);
-  order.feePaymentId = feePayment._id as any;
-  await order.save();
-
-  return { order, feePayment } as const;
+  return recordPaidOrder(order);
 }
 
 // ════════════════════════════ WEBHOOK (no auth) ════════════════════════════
@@ -311,13 +353,8 @@ async function resolveWebhookSecret(orgId: string, provider: 'razorpay' | 'strip
 }
 
 async function markOrderPaidFromWebhook(order: IPaymentOrder, gatewayPaymentId?: string) {
-  if (order.status === 'paid') return;
   if (gatewayPaymentId) order.gatewayPaymentId = gatewayPaymentId;
-  order.status = 'paid';
-  await order.save();
-  const feePayment = await recordOnlineFeePayment(order);
-  order.feePaymentId = feePayment._id as any;
-  await order.save();
+  await recordPaidOrder(order);
 }
 
 router.post('/webhook', async (req, res) => {
@@ -469,7 +506,6 @@ router.post('/create-order', async (req: AuthenticatedRequest, res) => {
       student,
       draft,
       source: 'portal',
-      feeMonth: req.body.feeMonth,
       payer: { name: req.user!.name, email: (req.user as any).email },
       returnUrl: req.body.returnUrl,
     });

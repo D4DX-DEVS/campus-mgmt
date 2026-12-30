@@ -84,6 +84,7 @@ const ROUTE_CATALOG: RouteEntry[] = [
   { path: '/payroll', label: 'Payroll', module: 'payroll' },
   { path: '/expenses', label: 'Expenses', module: 'expenses' },
   { path: '/income', label: 'Income', module: 'income' },
+  { path: '/accounting/accounts', label: 'Accounts', module: 'accounting' },
   { path: '/accounting/daybook', label: 'Day Book', module: 'accounting' },
   { path: '/accounting/ledger', label: 'Ledger', module: 'accounting' },
   { path: '/accounting/balance-sheet', label: 'Balance Sheet', module: 'accounting' },

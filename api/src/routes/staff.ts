@@ -11,6 +11,7 @@ import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -121,16 +122,16 @@ router.get('/', checkPermission('staff', 'read'), validateQuery(queryStaffSchema
 
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { employeeId: { $regex: search, $options: 'i' } },
-        { designation: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } }
+        { name: { $regex: escapeRegex(search), $options: 'i' } },
+        { employeeId: { $regex: escapeRegex(search), $options: 'i' } },
+        { designation: { $regex: escapeRegex(search), $options: 'i' } },
+        { email: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 
     if (category) filter.category = category;
     if (department) filter.department = department;
-    if (designation) filter.designation = { $regex: designation, $options: 'i' };
+    if (designation) filter.designation = { $regex: escapeRegex(designation), $options: 'i' };
     if (status) filter.status = status;
 
     // Calculate pagination
@@ -181,7 +182,7 @@ router.get('/next-employee-id', checkPermission('staff', 'read'), async (req: Au
 
     // Find highest existing sequence for this year
     const existing = await Staff.find(
-      { employeeId: { $regex: `^${prefix}\\d+$` } },
+      { organizationId: getOrgBranchForCreate(req).organizationId, employeeId: { $regex: `^${prefix}\\d+$` } },
       { employeeId: 1 }
     ).lean();
 
@@ -252,8 +253,9 @@ router.get('/:id', checkPermission('staff', 'read'), async (req: AuthenticatedRe
 // @access  Private
 router.post('/', checkPermission('staff', 'create'), validate(createStaffSchema), async (req: AuthenticatedRequest, res) => {
   try {
-    // Check if employee ID already exists
-    const existingStaff = await Staff.findOne({ employeeId: req.body.employeeId });
+    // Employee IDs are unique within a school
+    const orgBranch = getOrgBranchForCreate(req);
+    const existingStaff = await Staff.findOne({ organizationId: orgBranch.organizationId, employeeId: req.body.employeeId });
     if (existingStaff) {
       const response: ApiResponse = {
         success: false,
@@ -273,8 +275,6 @@ router.post('/', checkPermission('staff', 'create'), validate(createStaffSchema)
         return res.status(400).json(response);
       }
     }
-
-    const orgBranch = getOrgBranchForCreate(req);
 
     if (!orgBranch.branchId) {
       const response: ApiResponse = {
@@ -306,7 +306,7 @@ router.post('/', checkPermission('staff', 'create'), validate(createStaffSchema)
         // Generate a temporary PIN (will be regenerated on approval)
         const tempPin = Math.floor(1000 + Math.random() * 9000).toString();
         const userRecord = new User({
-          email: staff.email || `staff_${staff.employeeId}@placeholder.local`,
+          email: staff.email || `staff_${staff._id}@placeholder.local`,
           mobile: normalizedMobile,
           pin: tempPin,
           name: staff.name,
@@ -439,6 +439,9 @@ router.delete('/:id', checkPermission('staff', 'delete'), async (req: Authentica
       };
       return res.status(404).json(response);
     }
+
+    // Their login must stop working too
+    await User.updateMany({ staffId: staff._id }, { $set: { status: 'inactive' } });
 
     // Log activity
     await ActivityLog.create({
@@ -654,6 +657,9 @@ router.post('/:id/separation', checkPermission('staff', 'update'), validate(sepa
     staff.lastWorkingDate = lastWorkingDate;
     staff.separationReason = separationReason;
     await staff.save();
+
+    // Their login must stop working too
+    await User.updateMany({ staffId: staff._id }, { $set: { status: 'inactive' } });
 
     const actionLabel = separationType === 'terminated' ? 'Terminated' : 'Resigned';
 

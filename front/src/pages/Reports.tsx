@@ -20,8 +20,10 @@ const Reports = () => {
   const { data: dashboardResponse, isLoading: dashboardLoading } = useDashboardReport();
   
   // Get financial report for the selected month
-  const startDate = new Date(parseInt(selectedYear), parseInt(selectedMonth), 1).toISOString();
-  const endDate = new Date(parseInt(selectedYear), parseInt(selectedMonth) + 1, 0).toISOString();
+  const monthPart = `${selectedYear}-${String(parseInt(selectedMonth) + 1).padStart(2, '0')}`;
+  const lastDay = new Date(parseInt(selectedYear), parseInt(selectedMonth) + 1, 0).getDate();
+  const startDate = `${monthPart}-01`;
+  const endDate = `${monthPart}-${lastDay}`;
   
   const { data: financialResponse, isLoading: financialLoading } = useFinancialReport({
     startDate,

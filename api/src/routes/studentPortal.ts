@@ -14,6 +14,8 @@ import { LessonContent } from '../models/LessonContent';
 import { ContentProgress } from '../models/ContentProgress';
 import { LmsAssessment } from '../models/LmsAssessment';
 import { StudentSubmission } from '../models/StudentSubmission';
+import { academicYearMonths, isMonthly, currentFeeMonth, paidMonthsByStructure } from '../utils/feeMonths';
+import { isTransportFeeDue } from '../utils/transportFees';
 
 const router = express.Router();
 router.use(authenticate);
@@ -66,17 +68,19 @@ router.get('/my-attendance', async (req: AuthenticatedRequest, res) => {
     const endDate = new Date(y, m, 0, 23, 59, 59);
 
     const records = await Attendance.find({
-      'records.studentId': new Types.ObjectId(req.user!.studentId as string),
+      'records.studentId': new Types.ObjectId(String(req.user!.studentId)),
       classId: student.classId,
       date: { $gte: startDate, $lte: endDate },
       organizationId: req.user!.organizationId,
       branchId: req.user!.branchId,
     })
-      .sort({ date: 1 })
+      .sort({ date: 1, updatedAt: 1 })
       .lean();
 
     // Extract only this student's record from each day
-    const dailyAttendance = records.map((rec: any) => {
+    // Keep the latest sheet per day, in case a student is on two
+    const sheetByDay = new Map(records.map((rec: any) => [new Date(rec.date).getTime(), rec]));
+    const dailyAttendance = [...sheetByDay.values()].map((rec: any) => {
       const myRecord = rec.records?.find(
         (r: any) => r.studentId?.toString() === req.user!.studentId?.toString()
       );
@@ -114,7 +118,7 @@ router.get('/my-attendance', async (req: AuthenticatedRequest, res) => {
 // ─── GET /my-marks — Student's exam marks/grades ─────────────────────
 router.get('/my-marks', async (req: AuthenticatedRequest, res) => {
   try {
-    const studentId = req.user!.studentId as string;
+    const studentId = String(req.user!.studentId);
     const { academicYear } = req.query;
 
     const filter: any = {
@@ -165,7 +169,7 @@ router.get('/my-marks', async (req: AuthenticatedRequest, res) => {
 // ─── GET /my-fees — Student's fee payments & dues ────────────────────
 router.get('/my-fees', async (req: AuthenticatedRequest, res) => {
   try {
-    const studentId = req.user!.studentId as string;
+    const studentId = String(req.user!.studentId);
     const student = await Student.findById(studentId).lean();
     if (!student) {
       return res.status(404).json({ success: false, message: 'Student was not found.' });
@@ -191,7 +195,7 @@ router.get('/my-fees', async (req: AuthenticatedRequest, res) => {
     // Get fee structures applicable to this student's class
     let feeStructures: any[] = [];
     if (currentAY) {
-      feeStructures = await FeeStructure.find({
+      feeStructures = (await FeeStructure.find({
         organizationId: req.user!.organizationId,
         branchId: req.user!.branchId,
         academicYear: currentAY.name,
@@ -200,12 +204,19 @@ router.get('/my-fees', async (req: AuthenticatedRequest, res) => {
           { isCommon: true },
           { classId: student.classId },
         ],
-      }).lean();
+      }).lean()).filter((fs: any) => isTransportFeeDue(fs, student));
     }
 
-    // Calculate total due vs paid
-    const totalStructureAmount = feeStructures.reduce((sum: number, fs: any) => sum + (fs.amount || 0), 0);
+    // Fees that fall due each month vs paid; yearly and one-time fees are not monthly
+    const totalStructureAmount = feeStructures.filter(isMonthly).reduce((sum: number, fs: any) => sum + (fs.amount || 0), 0);
     const totalPaid = payments.reduce((sum: number, p: any) => sum + (p.totalAmount || 0), 0);
+
+    // What is still unpaid for the current month
+    const feeMonth = currentFeeMonth();
+    const paidMonths = paidMonthsByStructure(payments, currentAY?.name || '', feeStructures);
+    const balance = feeStructures
+      .filter((fs: any) => !paidMonths.get(String(fs._id))?.has(feeMonth))
+      .reduce((sum: number, fs: any) => sum + (fs.amount || 0), 0);
 
     res.json({
       success: true,
@@ -214,12 +225,17 @@ router.get('/my-fees', async (req: AuthenticatedRequest, res) => {
         className: student.class,
         admissionNo: student.admissionNo,
         academicYear: currentAY?.name || '',
+        feeMonth,
+        feeMonths: currentAY ? academicYearMonths(currentAY) : [],
         payments,
-        feeStructures,
+        feeStructures: feeStructures.map((fs: any) => ({
+          ...fs,
+          paidMonths: [...(paidMonths.get(String(fs._id)) || [])],
+        })),
         summary: {
           totalDue: totalStructureAmount,
           totalPaid,
-          balance: totalStructureAmount - totalPaid,
+          balance,
         },
       },
     });
@@ -231,7 +247,7 @@ router.get('/my-fees', async (req: AuthenticatedRequest, res) => {
 // GET /api/student-portal/my-books — my library borrow / read history
 router.get('/my-books', async (req: AuthenticatedRequest, res) => {
   try {
-    const issues = await BookIssue.find({ borrowerType: 'student', borrowerId: new Types.ObjectId(req.user!.studentId as string) })
+    const issues = await BookIssue.find({ borrowerType: 'student', borrowerId: new Types.ObjectId(String(req.user!.studentId)) })
       .sort({ issueDate: -1 })
       .lean();
     const summary = {
@@ -487,7 +503,7 @@ router.get('/my-assessments/:id', async (req: AuthenticatedRequest, res) => {
 // ─── POST /my-assessments/:id/submit — Submit assessment answers ──────
 router.post('/my-assessments/:id/submit', async (req: AuthenticatedRequest, res) => {
   try {
-    const studentId = req.user!.studentId as string;
+    const studentId = String(req.user!.studentId);
     const assessment: any = await LmsAssessment.findOne({
       _id: req.params.id,
       status: 'published',

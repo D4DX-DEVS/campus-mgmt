@@ -1,23 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageHero from "@/components/PageHero";
+import SystemPage from "@/components/SystemPage";
 import Pagination from "@/components/Pagination";
 import { getFacilitiesPage, getSiteSettings, FACILITIES_PAGE_SIZE } from "@/lib/data";
 import { renderFacilitiesPage, pickPageDesign } from "../sections";
 
-export const metadata: Metadata = {
-  title: "Facilities",
-  description:
-    "Explore the modern, safe and well-equipped facilities at Zenithia Global School — inspiring spaces designed for learning, play and holistic growth.",
-  alternates: { canonical: "/facilities" },
-  openGraph: {
-    title: "Facilities at Zenithia Global School",
+export async function generateMetadata(): Promise<Metadata> {
+  const { schoolName } = await getSiteSettings();
+  return {
+    title: "Facilities",
     description:
-      "Safe, well-equipped and inspiring spaces that help every student learn, play and grow.",
-    url: "/facilities",
-    type: "website",
-  },
-};
+      `Explore the modern, safe and well-equipped facilities at ${schoolName} — inspiring spaces designed for learning, play and holistic growth.`,
+    alternates: { canonical: "/facilities" },
+    openGraph: {
+      title: `Facilities at ${schoolName}`,
+      description:
+        "Safe, well-equipped and inspiring spaces that help every student learn, play and grow.",
+      url: "/facilities",
+      type: "website",
+    },
+  };
+}
 
 export default async function FacilitiesPage({
   searchParams,
@@ -33,7 +37,7 @@ export default async function FacilitiesPage({
   const design = pickPageDesign(settings, "facilities");
 
   return (
-    <>
+    <SystemPage slug="facilities">
       <PageHero
         eyebrow="Campus"
         title="Facilities designed for modern learning"
@@ -67,7 +71,6 @@ export default async function FacilitiesPage({
           </div>
         </div>
       </section>
-    </>
+    </SystemPage>
   );
 }
-

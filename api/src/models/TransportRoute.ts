@@ -83,7 +83,6 @@ const TransportRouteSchema = new Schema<ITransportRoute>({
   routeCode: {
     type: String,
     required: true,
-    unique: true,
     trim: true,
     uppercase: true
   },
@@ -118,8 +117,9 @@ const TransportRouteSchema = new Schema<ITransportRoute>({
 });
 
 // Indexes
+// Unique within a branch, not across every school
+TransportRouteSchema.index({ branchId: 1, routeCode: 1 }, { unique: true });
 TransportRouteSchema.index({ branchId: 1, status: 1 });
 TransportRouteSchema.index({ organizationId: 1 });
-// routeCode index is already created by unique: true
 
 export const TransportRoute = mongoose.model<ITransportRoute>('TransportRoute', TransportRouteSchema);

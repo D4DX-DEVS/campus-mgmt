@@ -8,6 +8,9 @@ import { AuthenticatedRequest } from '../types';
 
 const router = express.Router();
 
+const ownsOrganization = (req: AuthenticatedRequest, organizationId: unknown) =>
+  req.user!.role === 'platform_admin' || String(organizationId) === String(req.user!.organizationId);
+
 router.use(authenticate);
 
 // ──────────────────────────────────────
@@ -38,6 +41,10 @@ router.get(
   '/organization/:organizationId',
   authorize('platform_admin', 'org_admin'),
   async (req: AuthenticatedRequest, res) => {
+    if (!ownsOrganization(req, req.params.organizationId)) {
+      res.status(403).json({ success: false, message: 'You do not have permission to access another organization\'s data.' });
+      return;
+    }
     const org = await Organization.findById(req.params.organizationId).select('enabledFeatures name').lean();
     if (!org) {
       res.status(404).json({ success: false, message: 'Organization was not found.' });
@@ -131,6 +138,11 @@ router.get(
       return;
     }
 
+    if (!ownsOrganization(req, branch.organizationId)) {
+      res.status(403).json({ success: false, message: 'You do not have permission to access another organization\'s data.' });
+      return;
+    }
+
     const org = await Organization.findById(branch.organizationId).select('enabledFeatures').lean();
 
     const orgFeatures = (org?.enabledFeatures as string[] | undefined);
@@ -179,6 +191,11 @@ router.put(
     const branch = await Branch.findById(req.params.branchId);
     if (!branch) {
       res.status(404).json({ success: false, message: 'Branch was not found.' });
+      return;
+    }
+
+    if (!ownsOrganization(req, branch.organizationId)) {
+      res.status(403).json({ success: false, message: 'You do not have permission to access another organization\'s data.' });
       return;
     }
 

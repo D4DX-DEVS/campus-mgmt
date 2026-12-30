@@ -67,9 +67,9 @@ function ChildFees({ childId }: { childId: string }) {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-2">
-        <Card><CardContent className="p-3 text-center"><div className="text-lg font-bold">{formatCurrency(d.summary.totalDue)}</div><div className="text-xs text-muted-foreground">Total Due</div></CardContent></Card>
+        <Card><CardContent className="p-3 text-center"><div className="text-lg font-bold">{formatCurrency(d.summary.totalDue)}</div><div className="text-xs text-muted-foreground">Fees per month</div></CardContent></Card>
         <Card><CardContent className="p-3 text-center"><div className="text-lg font-bold text-green-600">{formatCurrency(d.summary.totalPaid)}</div><div className="text-xs text-muted-foreground">Paid</div></CardContent></Card>
-        <Card><CardContent className="p-3 text-center"><div className="text-lg font-bold text-red-600">{formatCurrency(d.summary.balance)}</div><div className="text-xs text-muted-foreground">Balance</div></CardContent></Card>
+        <Card><CardContent className="p-3 text-center"><div className="text-lg font-bold text-red-600">{formatCurrency(d.summary.balance)}</div><div className="text-xs text-muted-foreground">Due for {d.feeMonth}</div></CardContent></Card>
       </div>
       {d.payments?.length > 0 && (
         <Card><CardContent className="p-0">

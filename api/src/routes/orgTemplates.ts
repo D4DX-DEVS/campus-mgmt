@@ -17,6 +17,7 @@ import { authenticate, authorize, checkPermission } from '../middleware/auth';
 import { validate } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import Joi from 'joi';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -50,7 +51,7 @@ router.get('/classes', orgAdminOnly, async (req: AuthenticatedRequest, res) => {
     const filter: any = { organizationId: orgId, branchId: null };
     if (status) filter.status = status;
     if (academicYear) filter.academicYear = academicYear;
-    if (search) filter.name = { $regex: search, $options: 'i' };
+    if (search) filter.name = { $regex: escapeRegex(search), $options: 'i' };
 
     const classes = await Class.find(filter).sort({ name: 1 }).lean();
     res.json({ success: true, message: 'Org template classes', data: classes });
@@ -176,7 +177,7 @@ router.get('/subjects', orgAdminOnly, async (req: AuthenticatedRequest, res) => 
     const filter: any = { organizationId: orgId, branchId: null };
     if (status) filter.status = status;
     if (classId) filter.classIds = new mongoose.Types.ObjectId(String(classId));
-    if (search) filter.$or = [{ name: { $regex: search, $options: 'i' } }, { code: { $regex: search, $options: 'i' } }];
+    if (search) filter.$or = [{ name: { $regex: escapeRegex(search), $options: 'i' } }, { code: { $regex: escapeRegex(search), $options: 'i' } }];
 
     const subjects = await Subject.find(filter).populate('classIds', 'name academicYear').sort({ name: 1 }).lean();
     res.json({ success: true, message: 'Org template subjects', data: subjects });
@@ -834,7 +835,7 @@ router.get('/academic-years', orgAdminOnly, async (req: AuthenticatedRequest, re
     const { status, search } = req.query;
     const filter: any = { organizationId: orgId, branchId: null };
     if (status) filter.status = status;
-    if (search) filter.name = { $regex: search, $options: 'i' };
+    if (search) filter.name = { $regex: escapeRegex(search), $options: 'i' };
     const data = await AcademicYear.find(filter).sort({ name: -1 }).lean();
     res.json({ success: true, data });
   } catch (error) {
@@ -910,8 +911,8 @@ router.get('/departments', orgAdminOnly, async (req: AuthenticatedRequest, res) 
     const filter: any = { organizationId: orgId, branchId: null };
     if (req.query.status) filter.status = req.query.status;
     if (req.query.search) filter.$or = [
-      { name: { $regex: req.query.search, $options: 'i' } },
-      { code: { $regex: req.query.search, $options: 'i' } }
+      { name: { $regex: escapeRegex(req.query.search), $options: 'i' } },
+      { code: { $regex: escapeRegex(req.query.search), $options: 'i' } }
     ];
     const data = await Department.find(filter).sort({ name: 1 }).lean();
     res.json({ success: true, data });
@@ -985,7 +986,7 @@ router.get('/designations', orgAdminOnly, async (req: AuthenticatedRequest, res)
     if (!orgId) return res.status(400).json({ success: false, message: 'Organization ID required' });
     const filter: any = { organizationId: orgId, branchId: null };
     if (req.query.status) filter.status = req.query.status;
-    if (req.query.search) filter.name = { $regex: req.query.search, $options: 'i' };
+    if (req.query.search) filter.name = { $regex: escapeRegex(req.query.search), $options: 'i' };
     const data = await Designation.find(filter).sort({ name: 1 }).lean();
     res.json({ success: true, data });
   } catch (error) {
@@ -1054,7 +1055,7 @@ router.get('/staff-categories', orgAdminOnly, async (req: AuthenticatedRequest, 
     if (!orgId) return res.status(400).json({ success: false, message: 'Organization ID required' });
     const filter: any = { organizationId: orgId, branchId: null };
     if (req.query.status) filter.status = req.query.status;
-    if (req.query.search) filter.name = { $regex: req.query.search, $options: 'i' };
+    if (req.query.search) filter.name = { $regex: escapeRegex(req.query.search), $options: 'i' };
     const data = await StaffCategory.find(filter).sort({ name: 1 }).lean();
     res.json({ success: true, data });
   } catch (error) {
@@ -1122,7 +1123,7 @@ router.get('/expense-categories', orgAdminOnly, async (req: AuthenticatedRequest
     if (!orgId) return res.status(400).json({ success: false, message: 'Organization ID required' });
     const filter: any = { organizationId: orgId, branchId: null };
     if (req.query.status) filter.status = req.query.status;
-    if (req.query.search) filter.name = { $regex: req.query.search, $options: 'i' };
+    if (req.query.search) filter.name = { $regex: escapeRegex(req.query.search), $options: 'i' };
     const data = await ExpenseCategory.find(filter).sort({ name: 1 }).lean();
     res.json({ success: true, data });
   } catch (error) {
@@ -1190,7 +1191,7 @@ router.get('/income-categories', orgAdminOnly, async (req: AuthenticatedRequest,
     if (!orgId) return res.status(400).json({ success: false, message: 'Organization ID required' });
     const filter: any = { organizationId: orgId, branchId: null };
     if (req.query.status) filter.status = req.query.status;
-    if (req.query.search) filter.name = { $regex: req.query.search, $options: 'i' };
+    if (req.query.search) filter.name = { $regex: escapeRegex(req.query.search), $options: 'i' };
     const data = await IncomeCategory.find(filter).sort({ name: 1 }).lean();
     res.json({ success: true, data });
   } catch (error) {
@@ -1257,7 +1258,7 @@ router.get('/fee-types', orgAdminOnly, async (req: AuthenticatedRequest, res) =>
     const orgId = await getOrgId(req);
     if (!orgId) return res.status(400).json({ success: false, message: 'Organization ID required' });
     const filter: any = { organizationId: orgId, branchId: null };
-    if (req.query.search) filter.name = { $regex: req.query.search, $options: 'i' };
+    if (req.query.search) filter.name = { $regex: escapeRegex(req.query.search), $options: 'i' };
     const data = await FeeTypeConfig.find(filter).sort({ name: 1 }).lean();
     res.json({ success: true, data });
   } catch (error) {

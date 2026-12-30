@@ -28,6 +28,9 @@ const DXING_API_URL = process.env.DXING_API_URL || 'https://api.dxing.in/v1/send
 const DXING_API_KEY = process.env.DXING_API_KEY || '';
 const DXING_INSTANCE_ID = process.env.DXING_INSTANCE_ID || '';
 
+// Same rule as the admin screens: Gulf dinars and rials have 3 decimals, everything else 2
+const currencyDecimals = (currency: string) => (['BHD', 'KWD', 'OMR'].includes(currency.toUpperCase().trim()) ? 3 : 2);
+
 interface FeeReceiptData {
   receiptNo: string;
   studentName: string;
@@ -53,8 +56,9 @@ export const sendFeeReceiptEmail = async (data: FeeReceiptData): Promise<boolean
     }
 
     const currencyLabel = data.currencySymbol || data.currency || 'BHD';
+    const decimals = currencyDecimals(data.currency || currencyLabel);
     const feeItemsList = data.feeItems
-      .map(item => `<li>${item.title}: ${currencyLabel} ${Number(item.amount || 0).toFixed(3)}</li>`)
+      .map(item => `<li>${item.title}: ${currencyLabel} ${Number(item.amount || 0).toFixed(decimals)}</li>`)
       .join('');
 
     const mailOptions = {
@@ -119,7 +123,7 @@ export const sendFeeReceiptEmail = async (data: FeeReceiptData): Promise<boolean
               </div>
 
               <div class="total">
-                Total Amount Paid: ${currencyLabel} ${Number(data.totalAmount || 0).toFixed(3)}
+                Total Amount Paid: ${currencyLabel} ${Number(data.totalAmount || 0).toFixed(decimals)}
               </div>
 
               <div class="footer">
@@ -166,8 +170,9 @@ export const sendFeeReceiptWhatsApp = async (data: FeeReceiptData): Promise<bool
     }
 
     const currencyLabel = data.currencySymbol || data.currency || 'BHD';
+    const decimals = currencyDecimals(data.currency || currencyLabel);
     const feeItemsList = data.feeItems
-      .map(item => `• ${item.title}: ${currencyLabel} ${Number(item.amount || 0).toFixed(3)}`)
+      .map(item => `• ${item.title}: ${currencyLabel} ${Number(item.amount || 0).toFixed(decimals)}`)
       .join('\n');
 
     const message = `✅ *Fee Payment Receipt*
@@ -181,7 +186,7 @@ export const sendFeeReceiptWhatsApp = async (data: FeeReceiptData): Promise<bool
 📝 *Fee Details:*
 ${feeItemsList}
 
-💰 *Total Paid: ${currencyLabel} ${Number(data.totalAmount || 0).toFixed(3)}*
+💰 *Total Paid: ${currencyLabel} ${Number(data.totalAmount || 0).toFixed(decimals)}*
 
 Thank you for your payment!
 - ${data.institutionName || 'Campus Management'}`;

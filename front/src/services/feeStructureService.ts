@@ -10,6 +10,8 @@ export interface FeeStructure {
   classId?: string;
   className?: string;
   amount: number;
+  /** Missing means monthly */
+  frequency?: 'monthly' | 'yearly' | 'one_time';
   staffDiscountPercent?: number;
   transportDistanceGroup?: 'group1' | 'group2' | 'group3' | 'group4';
   distanceRange?: string;
@@ -28,6 +30,8 @@ export interface FeeStructureInput {
   classId?: string;
   className?: string;
   amount: number;
+  /** Missing means monthly */
+  frequency?: 'monthly' | 'yearly' | 'one_time';
   staffDiscountPercent?: number;
   transportDistanceGroup?: string;
   distanceRange?: string;

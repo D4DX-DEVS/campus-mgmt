@@ -9,6 +9,7 @@ import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -93,15 +94,15 @@ router.get('/', checkPermission('textbooks', 'read'), validateQuery(queryTextBoo
 
     if (search) {
       filter.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { bookCode: { $regex: search, $options: 'i' } },
-        { subject: { $regex: search, $options: 'i' } },
-        { publisher: { $regex: search, $options: 'i' } }
+        { title: { $regex: escapeRegex(search), $options: 'i' } },
+        { bookCode: { $regex: escapeRegex(search), $options: 'i' } },
+        { subject: { $regex: escapeRegex(search), $options: 'i' } },
+        { publisher: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 
     if (bookClass) filter.classId = bookClass;
-    if (subject) filter.subject = { $regex: subject, $options: 'i' };
+    if (subject) filter.subject = { $regex: escapeRegex(subject), $options: 'i' };
     if (academicYear) filter.academicYear = academicYear;
 
     // Availability filter

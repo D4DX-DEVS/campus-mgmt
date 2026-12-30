@@ -4,7 +4,7 @@ export default function PageHero({
   eyebrow,
   title,
   subtitle,
-  image = "/brand/banner-1.png",
+  image = "/facilities/sports-playground.png",
 }: {
   eyebrow?: string;
   title: string;

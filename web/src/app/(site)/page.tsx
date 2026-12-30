@@ -2,33 +2,43 @@ import Link from "next/link";
 import { Fragment } from "react";
 import type { Metadata } from "next";
 import HeroBanner from "@/components/HeroBanner";
+import { heroProps } from "@/lib/brand";
 import {
   getSiteSettings,
   getFacilities,
+  getFeatures,
   getPrograms,
   getGallery,
   getTestimonials,
 } from "@/lib/data";
+import { getOrgContext } from "@/lib/org";
 import {
   renderAbout,
   renderFacilities,
+  renderFeatures,
   renderPrograms,
   renderGallery,
   renderTestimonials,
   pickDesign,
 } from "./sections";
 
-export const metadata: Metadata = {
-  title: {
-    absolute: "Zenithia Global School — Excellence, Leadership & Success",
-  },
-  alternates: { canonical: "/" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { branding } = await getOrgContext();
+  const s = await getSiteSettings();
+  return {
+    title: {
+      absolute:
+        branding.pageTitle || [s.schoolName, s.tagline].filter(Boolean).join(" — "),
+    },
+    alternates: { canonical: "/" },
+  };
+}
 
 export default async function HomePage() {
-  const [s, facilities, programs, gallery, testimonials] = await Promise.all([
+  const [s, facilities, features, programs, gallery, testimonials] = await Promise.all([
     getSiteSettings(),
     getFacilities(),
+    getFeatures(),
     getPrograms(),
     getGallery(),
     getTestimonials(),
@@ -39,22 +49,16 @@ export default async function HomePage() {
     { label: "Teachers", value: s.statTeachers },
     { label: "Years of Excellence", value: s.statYears },
     { label: "Awards", value: s.statAwards },
-  ];
+  ].filter((st) => st.value);
 
   const sections: Record<string, React.ReactNode> = {
     // HERO BANNERS
     hero: (
-      <HeroBanner
-        images={
-          s.bannerImages && s.bannerImages.length > 0
-            ? s.bannerImages
-            : ["/brand/banner-1.png", "/brand/banner-2.png"]
-        }
-      />
+      <HeroBanner {...heroProps(s)} />
     ),
 
     // STATS
-    stats: (
+    stats: stats.length > 0 && (
       <section className="border-b border-black/5 bg-white">
         <div className="container-page grid grid-cols-2 gap-6 py-8 md:grid-cols-4 md:py-10">
           {stats.map((st) => (
@@ -75,6 +79,7 @@ export default async function HomePage() {
     about: renderAbout(s, pickDesign(s, "about")),
 
     // FACILITIES
+    features: renderFeatures(features),
     facilities: renderFacilities(facilities, pickDesign(s, "facilities")),
 
     // PROGRAMS
@@ -122,6 +127,7 @@ export default async function HomePage() {
     "hero",
     "stats",
     "about",
+    "features",
     "facilities",
     "programs",
     "gallery",

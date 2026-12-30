@@ -7,8 +7,11 @@ import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 import { getNextNumber } from '../utils/sequence';
+import { postToAccount, reverseAccountPosting, updateAccountPosting } from '../utils/accountPosting';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { toEndOfDay } from '../utils/dateRange';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -16,6 +19,18 @@ const router = express.Router();
 router.use(authenticate);
 
 // Validation schemas
+const expensePosting = (expense: any, userId: any) => ({
+  referenceType: 'expense' as const,
+  record: expense,
+  transactionType: 'debit' as const,
+  amount: expense.amount,
+  paymentMethod: expense.paymentMethod,
+  date: expense.date,
+  referenceNo: expense.voucherNo,
+  description: `Expense: ${expense.description}`,
+  createdBy: userId
+});
+
 const createExpenseSchema = Joi.object({
   date: Joi.date().required().messages({
     'date.base': 'Date must be a valid date',
@@ -145,9 +160,9 @@ router.get('/', checkPermission('expenses', 'read'), validateQuery(queryExpenses
 
     if (search) {
       filter.$or = [
-        { description: { $regex: search, $options: 'i' } },
-        { voucherNo: { $regex: search, $options: 'i' } },
-        { approvedBy: { $regex: search, $options: 'i' } }
+        { description: { $regex: escapeRegex(search), $options: 'i' } },
+        { voucherNo: { $regex: escapeRegex(search), $options: 'i' } },
+        { approvedBy: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 
@@ -157,12 +172,12 @@ router.get('/', checkPermission('expenses', 'read'), validateQuery(queryExpenses
     if (startDate && endDate) {
       filter.date = {
         $gte: new Date(startDate as string),
-        $lte: new Date(endDate as string)
+        $lte: toEndOfDay(endDate)
       };
     } else if (startDate) {
       filter.date = { $gte: new Date(startDate as string) };
     } else if (endDate) {
-      filter.date = { $lte: new Date(endDate as string) };
+      filter.date = { $lte: toEndOfDay(endDate) };
     }
 
     // Calculate pagination
@@ -283,6 +298,7 @@ router.post('/', checkPermission('expenses', 'create'), validate(createExpenseSc
 
     const expense = new Expense(expenseData);
     await expense.save();
+    await postToAccount(expensePosting(expense, req.user!._id));
 
 
     // Log activity
@@ -359,6 +375,8 @@ router.put('/:id', checkPermission('expenses', 'update'), validate(updateExpense
       return res.status(404).json(response);
     }
 
+    await updateAccountPosting(expensePosting(expense, req.user!._id));
+
     // Log activity
     await ActivityLog.create({
       userId: req.user!._id,
@@ -407,6 +425,8 @@ router.delete('/:id', checkPermission('expenses', 'delete'), async (req: Authent
       };
       return res.status(404).json(response);
     }
+
+    await reverseAccountPosting('expense', expense._id);
 
     // Log activity
     await ActivityLog.create({

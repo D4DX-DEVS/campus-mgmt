@@ -30,7 +30,8 @@ export interface OrganizationResponse {
 
 export const organizationsApi = {
   getOrganizations: async (): Promise<OrganizationsResponse> => {
-    const response = await apiClient.get('/organizations');
+    // limit=0 → no pagination, return every organization
+    const response = await apiClient.get('/organizations', { params: { limit: 0 } });
     const orgsWithId = (response.data.data || []).map((org: any) => ({
       ...org,
       id: org._id,

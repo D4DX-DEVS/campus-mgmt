@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { usesBundledArtwork } from "@/lib/brand";
 import type { CSSProperties } from "react";
 import { Inter, Playfair_Display } from "next/font/google";
 import "./globals.css";
@@ -20,12 +21,7 @@ import "@fontsource/merriweather/700.css";
 import "@fontsource/lora/400.css";
 import "@fontsource/lora/600.css";
 import "@fontsource/great-vibes/400.css";
-import {
-  SITE_URL,
-  SITE_NAME,
-  SITE_DESCRIPTION,
-  SITE_KEYWORDS,
-} from "@/lib/seo";
+import { getSiteUrl, DEFAULT_DESCRIPTION, DEFAULT_KEYWORDS } from "@/lib/seo";
 import { getOrgContext, themeVarsToCss } from "@/lib/org";
 
 const inter = Inter({
@@ -40,40 +36,52 @@ const playfair = Playfair_Display({
   display: "swap",
 });
 
+/** Tab icon for a school without a logo: its first letter. */
+const letterIcon = (name: string) =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#334155"/><text x="16" y="23" font-family="Georgia,serif" font-size="20" fill="#fff" text-anchor="middle">${/^[\p{L}\p{N}]/u.exec(name.trim())?.[0] ?? "S"}</text></svg>`,
+  )}`;
+
 export async function generateMetadata(): Promise<Metadata> {
   const { branding } = await getOrgContext();
   const title = branding.pageTitle || `${branding.name}`;
-  const description = branding.metaDescription || SITE_DESCRIPTION;
-  const ogImage = branding.ogImage || "/brand/banner-1.png";
-  const favicon = branding.favicon || "/icon.png";
+  const description =
+    branding.metaDescription || `${branding.name} — ${DEFAULT_DESCRIPTION}`;
+  const siteUrl = getSiteUrl();
+  const ogImage =
+    branding.ogImage || (usesBundledArtwork(branding.name) ? "/brand/banner-1.png" : branding.logo);
+  const favicon =
+    branding.favicon ||
+    branding.logo ||
+    (usesBundledArtwork(branding.name) ? "/icon.png" : letterIcon(branding.name));
 
   return {
-    metadataBase: new URL(SITE_URL),
+    metadataBase: new URL(siteUrl),
     title: {
       default: title,
       template: `%s | ${branding.name}`,
     },
     description,
-    keywords: SITE_KEYWORDS,
-    applicationName: branding.name || SITE_NAME,
-    authors: [{ name: branding.name || SITE_NAME }],
-    creator: branding.name || SITE_NAME,
-    publisher: branding.name || SITE_NAME,
+    keywords: [branding.name, ...DEFAULT_KEYWORDS],
+    applicationName: branding.name,
+    authors: [{ name: branding.name }],
+    creator: branding.name,
+    publisher: branding.name,
     alternates: { canonical: "/" },
     openGraph: {
       type: "website",
-      siteName: branding.name || SITE_NAME,
+      siteName: branding.name,
       title,
       description,
-      url: SITE_URL,
+      url: siteUrl,
       locale: "en_IN",
-      images: [{ url: ogImage, width: 1200, height: 630, alt: branding.name }],
+      ...(ogImage ? { images: [{ url: ogImage, alt: branding.name }] } : {}),
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: [ogImage],
+      ...(ogImage ? { images: [ogImage] } : {}),
     },
     robots: {
       index: true,

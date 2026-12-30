@@ -9,7 +9,7 @@ import { ClassContentAssignment } from '../models/ClassContentAssignment';
  */
 
 // Activate scheduled assignments whose availableFrom has passed
-async function activateScheduledAssignments() {
+export async function activateScheduledAssignments() {
   try {
     const now = new Date();
     const result = await ClassContentAssignment.updateMany(
@@ -30,7 +30,7 @@ async function activateScheduledAssignments() {
 }
 
 // Mark expired assignments as completed
-async function completeExpiredAssignments() {
+export async function completeExpiredAssignments() {
   try {
     const now = new Date();
     const result = await ClassContentAssignment.updateMany(
@@ -50,87 +50,86 @@ async function completeExpiredAssignments() {
   }
 }
 
-// Handle recurring assignments — creates new active instances
-async function processRecurringAssignments() {
-  try {
-    const now = new Date();
+const DAY = 24 * 60 * 60 * 1000;
+const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
-    // Find recurring assignments that are active and haven't ended
+/** Is a new copy due today, given when the last one (or the original) became available? */
+export function isRecurrenceDue(assignment: any, now: Date): boolean {
+  const { frequency, dayOfWeek, dayOfMonth } = assignment.recurringConfig || {};
+  const last = startOfDay(new Date(assignment.lastRecurredAt || assignment.availableFrom));
+  const daysSince = Math.round((startOfDay(now).getTime() - last.getTime()) / DAY);
+  if (daysSince < 1) return false;
+
+  switch (frequency) {
+    case 'daily':
+      return true;
+    case 'weekly':
+      return now.getDay() === (dayOfWeek ?? 1);
+    case 'bi_weekly':
+      return now.getDay() === (dayOfWeek ?? 1) && (!assignment.lastRecurredAt || daysSince >= 14);
+    case 'monthly': {
+      // The 31st means the last day in shorter months
+      const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      return now.getDate() === Math.min(dayOfMonth ?? 1, lastDay);
+    }
+    default:
+      return false;
+  }
+}
+
+// Handle recurring assignments — creates new active instances
+export async function processRecurringAssignments(now: Date = new Date()) {
+  try {
+    // Recurring assignments that have not ended. An original whose own availability has run out is
+    // marked completed by the job above, but it keeps recurring; one completed by hand stops.
     const recurring = await ClassContentAssignment.find({
       scheduleType: 'recurring',
-      status: 'active',
-      'recurringConfig.endDate': { $gte: now }
+      $and: [
+        { $or: [{ status: 'active' }, { status: 'completed', availableUntil: { $ne: null, $lte: now } }] },
+        { $or: [{ 'recurringConfig.endDate': null }, { 'recurringConfig.endDate': { $gte: startOfDay(now) } }] }
+      ]
     }).lean();
 
     for (const assignment of recurring) {
-      if (!assignment.recurringConfig?.frequency) continue;
+      if (!isRecurrenceDue(assignment, now)) continue;
 
-      const lastCreated = assignment.updatedAt || assignment.createdAt;
-      const lastDate = new Date(lastCreated);
-      let shouldCreate = false;
+      // Claim this run first, so several server instances never create the same copy twice
+      const claimed = await ClassContentAssignment.updateOne(
+        { _id: assignment._id, lastRecurredAt: assignment.lastRecurredAt ?? null },
+        { $set: { lastRecurredAt: now } }
+      );
+      if (claimed.modifiedCount !== 1) continue;
 
-      switch (assignment.recurringConfig.frequency) {
-        case 'daily':
-          shouldCreate = now.getTime() - lastDate.getTime() >= 24 * 60 * 60 * 1000;
-          break;
-        case 'weekly':
-          shouldCreate = now.getTime() - lastDate.getTime() >= 7 * 24 * 60 * 60 * 1000
-            && now.getDay() === (assignment.recurringConfig.dayOfWeek ?? 1);
-          break;
-        case 'bi_weekly':
-          shouldCreate = now.getTime() - lastDate.getTime() >= 14 * 24 * 60 * 60 * 1000
-            && now.getDay() === (assignment.recurringConfig.dayOfWeek ?? 1);
-          break;
-        case 'monthly':
-          shouldCreate = now.getDate() === (assignment.recurringConfig.dayOfMonth ?? 1)
-            && (now.getMonth() !== lastDate.getMonth() || now.getFullYear() !== lastDate.getFullYear());
-          break;
-      }
-
-      if (shouldCreate) {
-        // Create a new instance based on the recurring template
-        await ClassContentAssignment.create({
-          contentType: assignment.contentType,
-          contentId: assignment.contentId,
-          classId: assignment.classId,
-          divisionIds: assignment.divisionIds,
-          availableFrom: now,
-          availableUntil: assignment.availableUntil,
-          dueDate: assignment.dueDate ? calculateNextDue(assignment.dueDate, assignment.recurringConfig.frequency) : undefined,
-          status: 'active',
-          isPublished: true,
-          assignedBy: assignment.assignedBy,
-          scheduleType: 'immediate', // Child instances are immediate
-          title: `${assignment.title} (${now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })})`,
-          description: assignment.description,
-          organizationId: assignment.organizationId,
-          branchId: assignment.branchId,
-          createdBy: assignment.createdBy
-        });
-
-        // Touch the recurring parent to update its timestamp
-        await ClassContentAssignment.updateOne(
-          { _id: assignment._id },
-          { $set: { updatedAt: now } }
-        );
-
-        console.log(`[LMS Scheduler] Created recurring instance for "${assignment.title}"`);
-      }
+      await ClassContentAssignment.create({
+        contentType: assignment.contentType,
+        contentId: assignment.contentId,
+        classId: assignment.classId,
+        divisionIds: assignment.divisionIds,
+        availableFrom: now,
+        availableUntil: shiftedDate(now, assignment, assignment.availableUntil),
+        dueDate: shiftedDate(now, assignment, assignment.dueDate),
+        status: 'active',
+        isPublished: true,
+        assignedBy: assignment.assignedBy,
+        scheduleType: 'immediate', // Child instances are immediate
+        title: `${assignment.title} (${now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })})`,
+        description: assignment.description,
+        organizationId: assignment.organizationId,
+        branchId: assignment.branchId,
+        createdBy: assignment.createdBy
+      });
+      console.log(`[LMS Scheduler] Created recurring instance for "${assignment.title}"`);
     }
   } catch (error) {
     console.error('[LMS Scheduler] Error processing recurring assignments:', error);
   }
 }
 
-function calculateNextDue(originalDue: Date, frequency: string): Date {
-  const due = new Date(originalDue);
-  switch (frequency) {
-    case 'daily': due.setDate(due.getDate() + 1); break;
-    case 'weekly': due.setDate(due.getDate() + 7); break;
-    case 'bi_weekly': due.setDate(due.getDate() + 14); break;
-    case 'monthly': due.setMonth(due.getMonth() + 1); break;
-  }
-  return due;
+/** Give each new instance as long to finish as the original had. */
+function shiftedDate(now: Date, assignment: { availableFrom: Date }, date?: Date): Date | undefined {
+  if (!date) return undefined;
+  const timeAllowed = new Date(date).getTime() - new Date(assignment.availableFrom).getTime();
+  return new Date(now.getTime() + Math.max(0, timeAllowed));
 }
 
 export function startLmsScheduler() {
@@ -150,4 +149,5 @@ export function startLmsScheduler() {
   // Run once on startup
   activateScheduledAssignments();
   completeExpiredAssignments();
+  processRecurringAssignments();
 }

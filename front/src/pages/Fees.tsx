@@ -153,6 +153,8 @@ interface StudentOption {
   classId?: string;
   branchId?: string;
   section?: string;
+  transport?: string;
+  transportDistanceGroup?: string;
 }
 
 interface FeeItemPayload {
@@ -163,6 +165,8 @@ interface FeeItemPayload {
   transportDistanceGroup?: string;
 }
 
+const isMonthlyFee = (fee: { frequency?: string }) => !fee.frequency || fee.frequency === 'monthly';
+
 const toStudentOption = (student: any): StudentOption => ({
   _id: student._id || student.id,
   name: student.name,
@@ -171,7 +175,37 @@ const toStudentOption = (student: any): StudentOption => ({
   classId: student.classId,
   branchId: student.branchId,
   section: student.section,
+  transport: student.transport,
+  transportDistanceGroup: student.transportDistanceGroup,
 });
+
+/** Fee years are typed by hand, so "2026" and "2026-27" are the same year. */
+const isFeeOfYear = (fee: FeeStructure, academicYear: string) => {
+  const startYear = (name?: string) => name?.match(/\d{4}/)?.[0];
+  return !academicYear || fee.academicYear === academicYear
+    || (!!startYear(academicYear) && startYear(fee.academicYear) === startYear(academicYear));
+};
+
+/**
+ * Fees of the chosen year that "Select all regular fees" ticks. Transport fees are included only for
+ * students on school transport: the undivided fee, or else the one for their own distance group.
+ */
+const getRegularSelection = (fees: FeeStructure[], student: StudentOption, academicYear: string) => {
+  const feeIds = fees.filter((f) => !isTransportFee(f) && isFeeOfYear(f, academicYear)).map((f) => f._id);
+  const groups: Record<string, string> = {};
+  if (student.transport !== 'school') return { feeIds, groups };
+  Object.values(groupFeesByType(fees.filter(isTransportFee))).forEach((typeFees) => {
+    const yearFees = typeFees.filter((f) => isFeeOfYear(f, academicYear));
+    const fee = yearFees.length === 1 && !yearFees[0].transportDistanceGroup
+      ? yearFees[0]
+      : yearFees.find((f) => f.transportDistanceGroup && f.transportDistanceGroup === student.transportDistanceGroup);
+    if (!fee) return;
+    // A fee type with several transport fees is one checkbox, identified by its first fee
+    feeIds.push(typeFees[0]._id);
+    groups[typeFees[0]._id] = fee._id;
+  });
+  return { feeIds, groups };
+};
 
 const getStoredRecentStudents = (): StudentOption[] => {
   if (typeof window === 'undefined') {
@@ -293,7 +327,7 @@ function FeeItemSelector({
                         </SelectTrigger>
                         <SelectContent>
                           {typeFees.map((fee) => {
-                            const val = fee.transportDistanceGroup || fee._id;
+                            const val = fee._id;
                             const disc = getDiscountedFeeAmount(fee);
                             const hasDisc = disc !== roundCurrency(fee.amount);
                             return (
@@ -731,7 +765,7 @@ const Fees = () => {
           key: 'unpaidFees',
           label: 'Outstanding Fees',
           formatter: (fees: any[]) =>
-            (fees || []).map((f: any) => `${f.title}: ${formatFeeAmount(f.discountedAmount || f.amount)}`).join(', '),
+            (fees || []).map((f: any) => `${f.title}${f.unpaidMonths ? ` (${f.unpaidMonths.join(', ')})` : ''}: ${formatFeeAmount(f.discountedAmount || f.amount)}`).join(', '),
         },
         {
           key: 'totalDueAmount',
@@ -883,26 +917,31 @@ const Fees = () => {
 
   const qMonthCount = qCoveredMonths.length > 0 ? qCoveredMonths.length : 1;
 
-  const qMonthlySubtotal = useMemo(() => {
-    return qSelectedFeeIds.reduce((sum, feeId) => {
-      const fee = qFees.find((f) => f._id === feeId);
-      if (!fee) return sum;
-      if (isTransportFee(fee)) {
+  // Yearly and one-time fees are charged once, however many months the payment covers
+  const [qMonthlySubtotal, qOnceSubtotal] = useMemo(() => {
+    let monthly = 0;
+    let once = 0;
+    for (const feeId of qSelectedFeeIds) {
+      let fee = qFees.find((f) => f._id === feeId);
+      if (fee && isTransportFee(fee)) {
         const group = qTransportGroups[feeId];
-        const tFee = qFees.find((f) => isTransportFee(f) && (f.transportDistanceGroup || f._id) === group);
-        return sum + (tFee ? getDiscountedFeeAmount(tFee) : 0);
+        fee = qFees.find((f) => isTransportFee(f) && f._id === group);
       }
-      return sum + getDiscountedFeeAmount(fee);
-    }, 0);
+      if (!fee) continue;
+      if (isMonthlyFee(fee)) monthly += getDiscountedFeeAmount(fee);
+      else once += getDiscountedFeeAmount(fee);
+    }
+    return [monthly, once];
   }, [qSelectedFeeIds, qTransportGroups, qFees]);
+
+  const qTotal = useMemo(() => roundCurrency(qMonthlySubtotal * qMonthCount + qOnceSubtotal), [qMonthlySubtotal, qOnceSubtotal, qMonthCount]);
+  const qTotalWorking = `${formatFeeAmount(qMonthlySubtotal)} × ${qMonthCount}${qOnceSubtotal > 0 ? ` + ${formatFeeAmount(qOnceSubtotal)}` : ''}`;
 
   const qDiscountValue = useMemo(() => {
     const parsed = parseFloat(qDiscountAmount);
-    const maxDiscount = qMonthlySubtotal * qMonthCount;
-    return isNaN(parsed) || parsed < 0 ? 0 : Math.min(parsed, maxDiscount);
-  }, [qDiscountAmount, qMonthlySubtotal, qMonthCount]);
+    return isNaN(parsed) || parsed < 0 ? 0 : Math.min(parsed, qTotal);
+  }, [qDiscountAmount, qTotal]);
 
-  const qTotal = useMemo(() => roundCurrency(qMonthlySubtotal * qMonthCount), [qMonthlySubtotal, qMonthCount]);
   const qNetTotal = useMemo(() => roundCurrency(Math.max(0, qTotal - qDiscountValue)), [qTotal, qDiscountValue]);
 
   const createPaymentMutation = useCreateFeePayment();
@@ -922,7 +961,7 @@ const Fees = () => {
       if (isTransportFee(fee)) {
         const group = transportGroups[feeId];
         if (!group) return { items: [], error: 'Select a transport distance range' };
-        const tFee = fees.find((f) => isTransportFee(f) && (f.transportDistanceGroup || f._id) === group);
+        const tFee = fees.find((f) => isTransportFee(f) && f._id === group);
         if (!tFee) return { items: [], error: 'Selected transport slab not available' };
         items.push({
           feeStructureId: tFee._id,
@@ -982,6 +1021,12 @@ const Fees = () => {
     setQSelectedStudent(student);
     setQSelectedFeeIds([]);
     setQTransportGroups({});
+    // Recent students are remembered in the browser, so their transport details may be out of date
+    studentService.getStudent(student._id)
+      .then(({ data }) => setQSelectedStudent((current) => (data && current?._id === student._id
+        ? { ...current, transport: data.transport, transportDistanceGroup: data.transportDistanceGroup }
+        : current)))
+      .catch(() => undefined);
   };
 
   const resetQuickFlow = () => {
@@ -1018,27 +1063,18 @@ const Fees = () => {
   const hasQuickDraft = Boolean(qSelectedStudent || qSelectedFeeIds.length > 0 || qRemarks.trim());
 
   const handleQSelectRegular = () => {
-    const regularIds = qFees.filter((f) => !isTransportFee(f)).map((f) => f._id);
-
-    // Auto-include simple transport fees (single fee per type, no distance group)
-    const transportFeeGroups = groupFeesByType(qFees.filter(isTransportFee));
-    const simpleTransportIds: string[] = [];
-    const autoTransportGroups: Record<string, string> = {};
-    Object.values(transportFeeGroups).forEach((typeFees) => {
-      if (typeFees.length === 1 && !typeFees[0].transportDistanceGroup) {
-        simpleTransportIds.push(typeFees[0]._id);
-        autoTransportGroups[typeFees[0]._id] = typeFees[0]._id;
-      }
-    });
+    if (!qSelectedStudent) return;
+    const regular = getRegularSelection(qFees, qSelectedStudent, qAcademicYear || defaultAcademicYear);
+    if (regular.feeIds.length === 0) {
+      toast({ title: 'No fees for this year', description: `This class has no fees for ${qAcademicYear || defaultAcademicYear}.` });
+    }
 
     const transportIds = qSelectedFeeIds.filter((id) => {
-      const f = qFees.find((x) => x._id === id);
-      return f ? isTransportFee(f) : false;
+      const f = qFees.find((x) => x._id === (qTransportGroups[id] || id));
+      return f ? isTransportFee(f) && isFeeOfYear(f, qAcademicYear || defaultAcademicYear) : false;
     });
-    setQSelectedFeeIds([...new Set([...regularIds, ...simpleTransportIds, ...transportIds])]);
-    if (Object.keys(autoTransportGroups).length > 0) {
-      setQTransportGroups((prev) => ({ ...prev, ...autoTransportGroups }));
-    }
+    setQSelectedFeeIds([...new Set([...regular.feeIds, ...transportIds])]);
+    setQTransportGroups((prev) => ({ ...prev, ...regular.groups }));
   };
 
   const openQuickWizard = (step: QuickCollectStep = 'student') => {
@@ -1178,7 +1214,7 @@ const Fees = () => {
       if (!fee) return s;
       if (isTransportFee(fee)) {
         const g = sel.transportGroups[feeId];
-        const tf = fees.find((f) => isTransportFee(f) && (f.transportDistanceGroup || f._id) === g);
+        const tf = fees.find((f) => isTransportFee(f) && f._id === g);
         return s + (tf ? getDiscountedFeeAmount(tf) : 0);
       }
       return s + getDiscountedFeeAmount(fee);
@@ -1278,7 +1314,7 @@ const Fees = () => {
   const [historyEditReason, setHistoryEditReason] = useState('');
   const [historyCancelReason, setHistoryCancelReason] = useState('');
   // Fee item editing state for Edit Payment dialog
-  const [historyEditFeeItems, setHistoryEditFeeItems] = useState<Array<{ feeStructureId?: string; title: string; feeType: string; amount: number; transportDistanceGroup?: string }>>([]);
+  const [historyEditFeeItems, setHistoryEditFeeItems] = useState<Array<{ feeStructureId?: string; title: string; feeType: string; amount: number; transportDistanceGroup?: string; frequency?: string }>>([]);
   const [historyEditAvailableFees, setHistoryEditAvailableFees] = useState<FeeStructure[]>([]);
   const [historyEditFeesLoading, setHistoryEditFeesLoading] = useState(false);
   // Student reassignment state for Edit Payment dialog
@@ -2106,7 +2142,7 @@ const Fees = () => {
                                   </p>
                                   <p className="mt-1 text-2xl font-bold text-primary">{formatFeeAmount(qTotal)}</p>
                                   {qMonthCount > 1 && (
-                                    <p className="text-xs text-muted-foreground">{formatFeeAmount(qMonthlySubtotal)} × {qMonthCount}</p>
+                                    <p className="text-xs text-muted-foreground">{qTotalWorking}</p>
                                   )}
                                 </>
                               )}
@@ -2168,7 +2204,7 @@ const Fees = () => {
                                       <p className="font-semibold">{qCoveredMonths.length} months covered:</p>
                                       <p>{qCoveredMonths.join(' → ')}</p>
                                       <p className="pt-1 font-medium">
-                                        {formatFeeAmount(qMonthlySubtotal)} × {qCoveredMonths.length} = {formatFeeAmount(qTotal)}
+                                        {qTotalWorking} = {formatFeeAmount(qTotal)}
                                       </p>
                                     </div>
                                   )}
@@ -2237,7 +2273,7 @@ const Fees = () => {
                               const amount = isTransportFee(fee)
                                 ? (() => {
                                     const group = qTransportGroups[feeId];
-                                    const transportFee = qFees.find((item) => isTransportFee(item) && (item.transportDistanceGroup || item._id) === group);
+                                    const transportFee = qFees.find((item) => isTransportFee(item) && item._id === group);
                                     return transportFee ? getDiscountedFeeAmount(transportFee) : 0;
                                   })()
                                 : getDiscountedFeeAmount(fee);
@@ -2250,8 +2286,8 @@ const Fees = () => {
                               );
                             })}
                             <div className="flex items-center justify-between gap-3 rounded-lg border-t pt-2 font-semibold">
-                              <span>{qMonthCount > 1 ? `Monthly Subtotal (× ${qMonthCount} months)` : 'Fee Total'}</span>
-                              <span>{qMonthCount > 1 ? `${formatFeeAmount(qMonthlySubtotal)} × ${qMonthCount} = ${formatFeeAmount(qTotal)}` : formatFeeAmount(qTotal)}</span>
+                              <span>{qMonthCount > 1 ? `Fee Total (${qMonthCount} months)` : 'Fee Total'}</span>
+                              <span>{qMonthCount > 1 ? `${qTotalWorking} = ${formatFeeAmount(qTotal)}` : formatFeeAmount(qTotal)}</span>
                             </div>
                             {qDiscountValue > 0 && (
                               <>
@@ -2558,7 +2594,7 @@ const Fees = () => {
                       if (!fee) return s;
                       if (isTransportFee(fee)) {
                         const g = sel.transportGroups[feeId];
-                        const tf = fees.find((f) => isTransportFee(f) && (f.transportDistanceGroup || f._id) === g);
+                        const tf = fees.find((f) => isTransportFee(f) && f._id === g);
                         return s + (tf ? getDiscountedFeeAmount(tf) : 0);
                       }
                       return s + getDiscountedFeeAmount(fee);
@@ -2597,26 +2633,20 @@ const Fees = () => {
                           ));
                         }}
                         onSelectRegular={() => {
-                          const transportFeeGroups = groupFeesByType(fees.filter(isTransportFee));
-                          const simpleTransportIds: string[] = [];
-                          const autoTransportGroups: Record<string, string> = {};
-                          Object.values(transportFeeGroups).forEach((typeFees) => {
-                            if (typeFees.length === 1 && !typeFees[0].transportDistanceGroup) {
-                              simpleTransportIds.push(typeFees[0]._id);
-                              autoTransportGroups[typeFees[0]._id] = typeFees[0]._id;
-                            }
-                          });
+                          const regular = getRegularSelection(fees, sel.student, bAcademicYear || defaultAcademicYear);
+                          if (regular.feeIds.length === 0) {
+                            toast({ title: 'No fees for this year', description: `This class has no fees for ${bAcademicYear || defaultAcademicYear}.` });
+                          }
                           setBSelections((p) => p.map((x) => {
                             if (x.student._id !== sel.student._id) return x;
-                            const regularIds = fees.filter((f) => !isTransportFee(f)).map((f) => f._id);
                             const transportIds = x.selectedFeeIds.filter((id) => {
-                              const fee = fees.find((f) => f._id === id);
-                              return fee ? isTransportFee(fee) : false;
+                              const fee = fees.find((f) => f._id === (x.transportGroups[id] || id));
+                              return fee ? isTransportFee(fee) && isFeeOfYear(fee, bAcademicYear || defaultAcademicYear) : false;
                             });
                             return {
                               ...x,
-                              selectedFeeIds: [...new Set([...regularIds, ...simpleTransportIds, ...transportIds])],
-                              transportGroups: { ...x.transportGroups, ...autoTransportGroups },
+                              selectedFeeIds: [...new Set([...regular.feeIds, ...transportIds])],
+                              transportGroups: { ...x.transportGroups, ...regular.groups },
                             };
                           }));
                         }}
@@ -3207,7 +3237,7 @@ const Fees = () => {
                               <div className="flex flex-wrap gap-1">
                                 {student.unpaidFees.map((fee) => (
                                   <Badge key={fee.feeStructureId} variant="secondary" className="text-xs">
-                                    {fee.title}: {formatFeeAmount(fee.discountedAmount)}
+                                    {fee.title}{fee.unpaidMonths ? ` (${fee.unpaidMonths.length} months)` : ''}: {formatFeeAmount(fee.discountedAmount)}
                                   </Badge>
                                 ))}
                               </div>
@@ -3403,13 +3433,14 @@ const Fees = () => {
 
                   <div className="border-t pt-3 space-y-1 text-sm">
                     {(() => {
-                      const feeItemsTotal = historyEditFeeItems.reduce((s, i) => s + (i.amount || 0), 0);
+                      const editMonthCount = historyEditPayment.feeMonths?.length || 1;
+                      const feeItemsTotal = historyEditFeeItems.reduce((s, i) => s + (i.amount || 0) * (isMonthlyFee(historyEditAvailableFees.find((f) => f._id === i.feeStructureId) || i) ? editMonthCount : 1), 0);
                       const editDiscount = historyEditDiscountAmount !== '' ? Math.max(0, parseFloat(historyEditDiscountAmount) || 0) : (historyEditPayment.discountAmount || 0);
                       const net = Math.max(0, feeItemsTotal - editDiscount);
                       return (
                         <>
                           <div className="flex justify-between text-muted-foreground">
-                            <span>Fee Total</span>
+                            <span>Fee Total{editMonthCount > 1 ? ` (${editMonthCount} months)` : ''}</span>
                             <span>{formatFeeAmount(feeItemsTotal)}</span>
                           </div>
                           {editDiscount > 0 && (

@@ -3,6 +3,7 @@ import SafeImage from "@/components/SafeImage";
 import type {
   SiteContent,
   FacilityItem,
+  FeatureItem,
   ProgramItem,
   GalleryItem,
   TestimonialItem,
@@ -127,6 +128,29 @@ function SectionHeading({
   );
 }
 
+/* ─── FEATURES ───────────────────────────────────────────────────────────── */
+
+export function renderFeatures(features: FeatureItem[]) {
+  if (features.length === 0) return null;
+  return (
+    <section className="section">
+      <div className="container-page">
+        <SectionHeading eyebrow="Our strengths" title="Why choose us" />
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {features.map((f) => (
+            <article key={f.id} className="rounded-2xl border border-black/5 bg-white p-6 shadow-sm">
+              {/* The admin's icon is free text: show emoji, not plain words */}
+              {f.icon && /[^\x00-\x7F]/.test(f.icon) ? <div className="text-3xl">{f.icon}</div> : null}
+              <h3 className="mt-3 font-display text-lg font-bold text-ink">{f.title}</h3>
+              <p className="mt-2 text-sm text-ink/65">{f.description}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ─── ABOUT ──────────────────────────────────────────────────────────────── */
 
 function AboutImage({ s }: { s: SiteContent }) {
@@ -139,10 +163,12 @@ function AboutImage({ s }: { s: SiteContent }) {
         className="object-cover"
         sizes="(max-width: 1024px) 100vw, 50vw"
       />
-      <div className="absolute bottom-4 left-4 rounded-2xl bg-white/95 px-5 py-4 shadow-lg">
-        <div className="font-display text-2xl font-bold text-brand">{s.statYears}</div>
-        <div className="text-xs text-ink/60">Years shaping futures</div>
-      </div>
+      {s.statYears && (
+        <div className="absolute bottom-4 left-4 rounded-2xl bg-white/95 px-5 py-4 shadow-lg">
+          <div className="font-display text-2xl font-bold text-brand">{s.statYears}</div>
+          <div className="text-xs text-ink/60">Years shaping futures</div>
+        </div>
+      )}
     </div>
   );
 }

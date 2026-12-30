@@ -12,6 +12,7 @@ import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import { generateNextAdmissionNo } from '../utils/admissionNo';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -58,9 +59,9 @@ router.get('/', checkPermission('students', 'read'), validateQuery(queryStudents
 
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { admissionNo: { $regex: search, $options: 'i' } },
-        { guardianName: { $regex: search, $options: 'i' } }
+        { name: { $regex: escapeRegex(search), $options: 'i' } },
+        { admissionNo: { $regex: escapeRegex(search), $options: 'i' } },
+        { guardianName: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 
@@ -153,7 +154,7 @@ router.get('/next-admission-no', checkPermission('students', 'read'), async (req
 
     // Find highest existing sequence number with this prefix
     const existing = await Student.find(
-      { admissionNo: { $regex: `^${prefix}\\d+$` } },
+      { organizationId: classDoc.organizationId, admissionNo: { $regex: `^${prefix}\\d+$` } },
       { admissionNo: 1 }
     ).lean();
 
@@ -221,16 +222,6 @@ router.get('/:id', checkPermission('students', 'read'), async (req: Authenticate
 // @access  Private
 router.post('/', checkPermission('students', 'create'), validate(createStudentSchema), async (req: AuthenticatedRequest, res) => {
   try {
-    // Check if admission number already exists
-    const existingStudent = await Student.findOne({ admissionNo: req.body.admissionNo });
-    if (existingStudent) {
-      const response: ApiResponse = {
-        success: false,
-        message: 'A student with this Admission Number already exists. Please check and try again.'
-      };
-      return res.status(400).json(response);
-    }
-
     // Get class information
     const classInfo = await Class.findById(req.body.class);
     if (!classInfo) {
@@ -253,12 +244,22 @@ router.post('/', checkPermission('students', 'create'), validate(createStudentSc
       return res.status(400).json(response);
     }
 
+    // Admission numbers are unique within a school
+    const organizationId = orgBranch.organizationId || classInfo.organizationId;
+    if (await Student.exists({ organizationId, admissionNo: req.body.admissionNo })) {
+      const response: ApiResponse = {
+        success: false,
+        message: 'A student with this Admission Number already exists. Please check and try again.'
+      };
+      return res.status(400).json(response);
+    }
+
     // Create student with branch ID, organization ID and class information
     const studentData = {
       ...req.body,
       classId: req.body.class,
       class: classInfo.name,
-      organizationId: orgBranch.organizationId || classInfo.organizationId,
+      organizationId,
       branchId: branchId
     };
 
@@ -333,9 +334,11 @@ router.put('/:id', checkPermission('students', 'update'), validate(updateStudent
     // If transport type or route is changing, push the old value to history
     const newTransport = req.body.transport;
     const newTransportRoute = req.body.transportRoute;
+    const newDistanceGroup = req.body.transportDistanceGroup;
     const transportChanged =
       (newTransport !== undefined && newTransport !== existingStudent.transport) ||
-      (newTransportRoute !== undefined && newTransportRoute !== (existingStudent.transportRoute || ''));
+      (newTransportRoute !== undefined && newTransportRoute !== (existingStudent.transportRoute || '')) ||
+      (newDistanceGroup !== undefined && newDistanceGroup !== (existingStudent.transportDistanceGroup || ''));
 
     if (transportChanged) {
       const today = new Date();
@@ -346,6 +349,7 @@ router.put('/:id', checkPermission('students', 'update'), validate(updateStudent
       const historyEntry = {
         transport: existingStudent.transport,
         transportRoute: existingStudent.transportRoute || '',
+        transportDistanceGroup: existingStudent.transportDistanceGroup || '',
         effectiveFrom: existingStudent.dateOfAdmission || existingStudent.createdAt,
         effectiveTo: yesterday,
         changedBy: req.user?.name || ''
@@ -527,7 +531,8 @@ router.post('/promote', checkPermission('students', 'update'), async (req: Authe
     }
 
     // Verify target class and optional division exist
-    const targetClass = await Class.findById(targetClassId);
+    const { organizationId } = getOrgBranchFilter(req);
+    const targetClass = await Class.findOne({ _id: targetClassId, ...(organizationId && { organizationId }) });
     if (!targetClass) {
       const response: ApiResponse = {
         success: false,
@@ -539,7 +544,7 @@ router.post('/promote', checkPermission('students', 'update'), async (req: Authe
     let targetDivision: any = null;
     if (targetDivisionId && Types.ObjectId.isValid(targetDivisionId)) {
       const Division = require('../models/Division').Division;
-      targetDivision = await Division.findById(targetDivisionId);
+      targetDivision = await Division.findOne({ _id: targetDivisionId, classId: targetClassId });
     }
 
     const promoted = [];
@@ -552,6 +557,14 @@ router.post('/promote', checkPermission('students', 'update'), async (req: Authe
         const student = await Student.findOne(studentFilter);
         if (!student) {
           failed.push({ studentId, reason: 'Student was not found.' });
+          continue;
+        }
+        if (String(student.organizationId) !== String(targetClass.organizationId)) {
+          failed.push({ studentId, reason: 'The target class belongs to another organization.' });
+          continue;
+        }
+        if (String(student.classId) === String(targetClass._id)) {
+          failed.push({ studentId, reason: 'Student is already in this class.' });
           continue;
         }
 
@@ -568,6 +581,8 @@ router.post('/promote', checkPermission('students', 'update'), async (req: Authe
           $push: {
             promotionHistory: {
               fromClass: student.class,
+              fromClassId: student.classId,
+              fromBranchId: student.branchId,
               toClass: targetClass.name,
               fromSection: student.section || '',
               toSection: targetDivision?.name || '',
@@ -661,6 +676,10 @@ router.post('/:id/transfer', checkPermission('students', 'update'), async (req: 
       return res.status(404).json(response);
     }
 
+    if (student.status === 'tc_issued') {
+      return res.status(400).json({ success: false, message: 'A transfer certificate has already been issued for this student.' });
+    }
+
     if (isInternal) {
       // Same-org validation
       const destBranch = await Branch.findOne({
@@ -683,7 +702,7 @@ router.post('/:id/transfer', checkPermission('students', 'update'), async (req: 
 
       // Try to match by same academic year first, then any active class with that name
       let destClass = await Class.findOne({
-        name: { $regex: `^${sourceClassName}$`, $options: 'i' },
+        name: { $regex: `^${escapeRegex(sourceClassName)}$`, $options: 'i' },
         branchId: destBranch._id,
         status: 'active',
         academicYear: sourceClass?.academicYear
@@ -692,7 +711,7 @@ router.post('/:id/transfer', checkPermission('students', 'update'), async (req: 
       if (!destClass) {
         // Fallback: any active class with the same name in destination branch
         destClass = await Class.findOne({
-          name: { $regex: `^${sourceClassName}$`, $options: 'i' },
+          name: { $regex: `^${escapeRegex(sourceClassName)}$`, $options: 'i' },
           branchId: destBranch._id,
           status: 'active'
         }).sort({ createdAt: -1 });
@@ -709,7 +728,7 @@ router.post('/:id/transfer', checkPermission('students', 'update'), async (req: 
       let matchedDivisionName = '';
       if (student.section && student.section.trim()) {
         const destDivision = await Division.findOne({
-          name: { $regex: `^${student.section.trim()}$`, $options: 'i' },
+          name: { $regex: `^${escapeRegex(student.section.trim())}$`, $options: 'i' },
           classId: destClass._id,
           branchId: destBranch._id,
           status: 'active'
@@ -990,7 +1009,6 @@ router.post('/:id/suspend', checkPermission('students', 'update'), async (req: A
 // @desc    Bulk import students from parsed Excel rows
 // @route   POST /api/students/bulk-import
 // @access  Private
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 router.post('/bulk-import', checkPermission('students', 'create'), async (req: AuthenticatedRequest, res) => {
   try {

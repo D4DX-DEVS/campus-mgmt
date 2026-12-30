@@ -20,6 +20,8 @@ import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 import { doSpacesService } from '../services/doSpacesService';
+import { toEndOfDay } from '../utils/dateRange';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -36,6 +38,23 @@ function getLmsReadFilter(req: AuthenticatedRequest): Record<string, any> {
   }
   return base;
 }
+
+/**
+ * May the caller see or record LMS work for this student?
+ * Students only for themselves, parents only for their children, staff with LMS access within their school.
+ */
+async function canAccessStudent(req: AuthenticatedRequest, studentId: unknown, action: 'read' | 'update'): Promise<boolean> {
+  const id = String(studentId);
+  if (!Types.ObjectId.isValid(id)) return false;
+  const role = req.user!.role as string;
+  if (role === 'student') return id === String(req.user!.studentId);
+  if (role === 'parent') return action === 'read' && (req.user!.linkedStudentIds || []).map(String).includes(id);
+  const allowed = ['platform_admin', 'org_admin', 'branch_admin'].includes(role)
+    || (req.user!.permissions || []).some((p: any) => p.module === 'lms' && p.actions?.includes(action));
+  return allowed && !!(await Student.exists({ _id: id, ...getOrgBranchFilter(req) }));
+}
+
+const studentDenied = { success: false, message: 'You do not have access to this student.' };
 
 // ── Multer config for content file uploads ──
 const storage = multer.memoryStorage();
@@ -93,8 +112,8 @@ router.get('/chapters', checkPermission('lms', 'read'), validateQuery(chapterQue
   Object.assign(filter, getLmsReadFilter(req));
   if (search) {
     filter.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { description: { $regex: search, $options: 'i' } }
+      { name: { $regex: escapeRegex(search), $options: 'i' } },
+      { description: { $regex: escapeRegex(search), $options: 'i' } }
     ];
   }
   if (subjectId && Types.ObjectId.isValid(subjectId)) filter.subjectId = new Types.ObjectId(subjectId);
@@ -246,8 +265,8 @@ router.get('/content', checkPermission('lms', 'read'), validateQuery(contentQuer
   Object.assign(filter, getLmsReadFilter(req));
   if (search) {
     filter.$or = [
-      { title: { $regex: search, $options: 'i' } },
-      { tags: { $regex: search, $options: 'i' } }
+      { title: { $regex: escapeRegex(search), $options: 'i' } },
+      { tags: { $regex: escapeRegex(search), $options: 'i' } }
     ];
   }
   if (chapterId && Types.ObjectId.isValid(chapterId)) filter.chapterId = new Types.ObjectId(chapterId);
@@ -539,8 +558,8 @@ router.get('/assessments', checkPermission('lms', 'read'), validateQuery(assessm
   Object.assign(filter, getLmsReadFilter(req));
   if (search) {
     filter.$or = [
-      { title: { $regex: search, $options: 'i' } },
-      { instructions: { $regex: search, $options: 'i' } }
+      { title: { $regex: escapeRegex(search), $options: 'i' } },
+      { instructions: { $regex: escapeRegex(search), $options: 'i' } }
     ];
   }
   if (subjectId && Types.ObjectId.isValid(subjectId)) filter.subjectId = new Types.ObjectId(subjectId);
@@ -757,6 +776,8 @@ router.get('/submissions/:id', async (req: AuthenticatedRequest, res) => {
     .populate('studentId', 'name admissionNo classId')
     .populate('gradedBy', 'name');
   if (!submission) return res.status(404).json({ success: false, message: 'Not found' });
+  const ownerId = (submission.studentId as any)?._id || submission.studentId;
+  if (!(await canAccessStudent(req, ownerId, 'read'))) return res.status(403).json(studentDenied);
   res.json({ success: true, data: submission });
 });
 
@@ -767,10 +788,12 @@ router.post('/submissions', async (req: AuthenticatedRequest, res) => {
     return res.status(400).json({ success: false, message: 'assessmentId and studentId are required' });
   }
 
+  if (!(await canAccessStudent(req, studentId, 'update'))) return res.status(403).json(studentDenied);
+
   const orgBranch = getOrgBranchForCreate(req);
 
   // Get the assessment
-  const assessment = await LmsAssessment.findById(assessmentId);
+  const assessment = await LmsAssessment.findOne({ _id: assessmentId, ...getLmsReadFilter(req) });
   if (!assessment) return res.status(404).json({ success: false, message: 'Assessment was not found.' });
   if (assessment.status !== 'published') return res.status(400).json({ success: false, message: 'Assessment is not published' });
 
@@ -788,10 +811,13 @@ router.post('/submissions', async (req: AuthenticatedRequest, res) => {
     return res.status(400).json({ success: false, message: `Maximum retakes (${assessment.settings.maxRetakes}) reached` });
   }
 
-  // Auto-grade MCQ / true_false / fill_blank
-  let gradedAnswers = answers || [];
+  // Auto-grade MCQ / true_false / fill_blank. Each question counts once, however often it was sent.
+  const answersByQuestion = new Map((Array.isArray(answers) ? answers : []).map((a: any) => [a.questionNumber, a]));
+  let gradedAnswers: any[] = [...answersByQuestion.values()];
   let totalMarksAwarded = 0;
-  let allAutoGradeable = true;
+  // Written questions and free-text submissions need a teacher, even when left blank or sent without answers
+  let allAutoGradeable = assessment.questions.length > 0 && assessment.questions.every((q: any) =>
+    ['mcq', 'true_false'].includes(q.questionType) || (q.questionType === 'fill_blank' && q.correctAnswer));
 
   if (Array.isArray(gradedAnswers) && gradedAnswers.length > 0) {
     gradedAnswers = gradedAnswers.map((ans: any) => {
@@ -877,6 +903,10 @@ router.post('/submissions/:id/grade', checkPermission('lms', 'update'), async (r
   const finalMarks = totalMarksAwarded !== undefined
     ? totalMarksAwarded
     : submission.answers.reduce((sum, a) => sum + (a.marksAwarded || 0), 0);
+
+  if (typeof finalMarks !== 'number' || finalMarks < 0 || finalMarks > assessment.totalMarks) {
+    return res.status(400).json({ success: false, message: `Marks must be between 0 and ${assessment.totalMarks}.` });
+  }
 
   submission.totalMarksAwarded = finalMarks;
   submission.percentage = assessment.totalMarks > 0 ? Math.round((finalMarks / assessment.totalMarks) * 100) : 0;
@@ -997,7 +1027,7 @@ const assignmentValidation = Joi.object({
 });
 
 // GET /assignments — list with filters
-router.get('/assignments', async (req: AuthenticatedRequest, res) => {
+router.get('/assignments', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const { classId, contentType, status, search, page = '1', limit = '20' } = req.query as any;
     const filter: any = getOrgBranchFilter(req);
@@ -1005,7 +1035,7 @@ router.get('/assignments', async (req: AuthenticatedRequest, res) => {
     if (classId) filter.classId = new Types.ObjectId(classId);
     if (contentType && contentType !== '__all__') filter.contentType = contentType;
     if (status && status !== '__all__') filter.status = status;
-    if (search) filter.title = { $regex: search, $options: 'i' };
+    if (search) filter.title = { $regex: escapeRegex(search), $options: 'i' };
 
     const pageNum = Math.max(1, parseInt(page));
     const limitNum = limit != null ? parseInt(limit) : 20;
@@ -1033,7 +1063,7 @@ router.get('/assignments', async (req: AuthenticatedRequest, res) => {
 });
 
 // GET /assignments/calendar — calendar events for a month
-router.get('/assignments/calendar', async (req: AuthenticatedRequest, res) => {
+router.get('/assignments/calendar', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const { classId, month, year } = req.query as any;
     const filter: any = getOrgBranchFilter(req);
@@ -1041,8 +1071,9 @@ router.get('/assignments/calendar', async (req: AuthenticatedRequest, res) => {
     if (classId) filter.classId = new Types.ObjectId(classId);
 
     // Build date range for the month
-    const m = parseInt(month) - 1; // JS months are 0-indexed
-    const y = parseInt(year);
+    const now = new Date();
+    const m = (parseInt(month) || now.getMonth() + 1) - 1; // JS months are 0-indexed
+    const y = parseInt(year) || now.getFullYear();
     const startDate = new Date(y, m, 1);
     const endDate = new Date(y, m + 1, 0, 23, 59, 59);
 
@@ -1064,7 +1095,7 @@ router.get('/assignments/calendar', async (req: AuthenticatedRequest, res) => {
 });
 
 // GET /assignments/:id — single
-router.get('/assignments/:id', async (req: AuthenticatedRequest, res) => {
+router.get('/assignments/:id', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const assignment = await ClassContentAssignment.findOne({
       _id: req.params.id,
@@ -1085,7 +1116,7 @@ router.get('/assignments/:id', async (req: AuthenticatedRequest, res) => {
 });
 
 // POST /assignments — create (single or bulk via classIds array)
-router.post('/assignments', validate(Joi.object({
+router.post('/assignments', checkPermission('lms', 'create'), validate(Joi.object({
   contentType: Joi.string().valid('lesson', 'assessment').required(),
   contentId: Joi.string().required(),
   classId: Joi.string(),
@@ -1144,7 +1175,7 @@ router.post('/assignments', validate(Joi.object({
 });
 
 // PUT /assignments/:id — update
-router.put('/assignments/:id', validate(Joi.object({
+router.put('/assignments/:id', checkPermission('lms', 'update'), validate(Joi.object({
   title: Joi.string().max(200),
   description: Joi.string().allow('', null),
   divisionIds: Joi.array().items(Joi.string()),
@@ -1179,7 +1210,7 @@ router.put('/assignments/:id', validate(Joi.object({
 });
 
 // DELETE /assignments/:id
-router.delete('/assignments/:id', async (req: AuthenticatedRequest, res) => {
+router.delete('/assignments/:id', checkPermission('lms', 'delete'), async (req: AuthenticatedRequest, res) => {
   try {
     const assignment = await ClassContentAssignment.findOneAndDelete({
       _id: req.params.id,
@@ -1195,7 +1226,7 @@ router.delete('/assignments/:id', async (req: AuthenticatedRequest, res) => {
 });
 
 // POST /assignments/:id/activate — manually activate a scheduled assignment
-router.post('/assignments/:id/activate', async (req: AuthenticatedRequest, res) => {
+router.post('/assignments/:id/activate', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   try {
     const assignment = await ClassContentAssignment.findOneAndUpdate(
       { _id: req.params.id, ...getOrgBranchFilter(req), status: 'scheduled' },
@@ -1212,7 +1243,7 @@ router.post('/assignments/:id/activate', async (req: AuthenticatedRequest, res) 
 });
 
 // POST /assignments/:id/complete — mark as completed
-router.post('/assignments/:id/complete', async (req: AuthenticatedRequest, res) => {
+router.post('/assignments/:id/complete', checkPermission('lms', 'update'), async (req: AuthenticatedRequest, res) => {
   try {
     const assignment = await ClassContentAssignment.findOneAndUpdate(
       { _id: req.params.id, ...getOrgBranchFilter(req), status: 'active' },
@@ -1268,6 +1299,7 @@ router.post('/progress/track', validate(Joi.object({
   lastPosition: Joi.number().min(0)
 })), async (req: AuthenticatedRequest, res) => {
   try {
+    if (!(await canAccessStudent(req, req.body.studentId, 'update'))) return res.status(403).json(studentDenied);
     const orgBranch = getOrgBranchForCreate(req);
     const { studentId, contentId, chapterId, subjectId, classId, timeSpent, isCompleted, videoProgress, lastPosition } = req.body;
 
@@ -1308,6 +1340,7 @@ router.post('/progress/track', validate(Joi.object({
 // GET /progress/student/:studentId — student's progress across subjects
 router.get('/progress/student/:studentId', async (req: AuthenticatedRequest, res) => {
   try {
+    if (!(await canAccessStudent(req, req.params.studentId, 'read'))) return res.status(403).json(studentDenied);
     const { classId, subjectId } = req.query as any;
     const filter: any = {
       studentId: new Types.ObjectId(req.params.studentId),
@@ -1377,7 +1410,7 @@ router.get('/progress/student/:studentId', async (req: AuthenticatedRequest, res
 });
 
 // GET /progress/class/:classId — class-level progress overview
-router.get('/progress/class/:classId', async (req: AuthenticatedRequest, res) => {
+router.get('/progress/class/:classId', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const { subjectId, chapterId } = req.query as any;
     const filter: any = {
@@ -1451,7 +1484,7 @@ router.get('/progress/class/:classId', async (req: AuthenticatedRequest, res) =>
 });
 
 // GET /progress/dashboard — teacher dashboard aggregate
-router.get('/progress/dashboard', async (req: AuthenticatedRequest, res) => {
+router.get('/progress/dashboard', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const filter: any = getOrgBranchFilter(req);
     const { classId } = req.query as any;
@@ -1527,7 +1560,7 @@ router.get('/progress/dashboard', async (req: AuthenticatedRequest, res) => {
 // ════════════════════════════════════════════════════════════════════
 
 // GET /reports/class-performance — class performance across subjects/assessments
-router.get('/reports/class-performance', async (req: AuthenticatedRequest, res) => {
+router.get('/reports/class-performance', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const { classId, subjectId } = req.query as any;
     if (!classId) return res.status(400).json({ success: false, message: 'classId required' });
@@ -1606,7 +1639,7 @@ router.get('/reports/class-performance', async (req: AuthenticatedRequest, res) 
 });
 
 // GET /reports/student-activity — individual student activity
-router.get('/reports/student-activity', async (req: AuthenticatedRequest, res) => {
+router.get('/reports/student-activity', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const { studentId, classId, dateFrom, dateTo } = req.query as any;
     if (!studentId) return res.status(400).json({ success: false, message: 'studentId required' });
@@ -1617,7 +1650,7 @@ router.get('/reports/student-activity', async (req: AuthenticatedRequest, res) =
     if (dateFrom || dateTo) {
       progressFilter.lastAccessedAt = {};
       if (dateFrom) progressFilter.lastAccessedAt.$gte = new Date(dateFrom);
-      if (dateTo) progressFilter.lastAccessedAt.$lte = new Date(dateTo);
+      if (dateTo) progressFilter.lastAccessedAt.$lte = toEndOfDay(dateTo);
     }
 
     // Content progress
@@ -1660,7 +1693,7 @@ router.get('/reports/student-activity', async (req: AuthenticatedRequest, res) =
 });
 
 // GET /reports/content-engagement — per-content stats
-router.get('/reports/content-engagement', async (req: AuthenticatedRequest, res) => {
+router.get('/reports/content-engagement', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const { classId, subjectId, chapterId } = req.query as any;
     const filter: any = getOrgBranchFilter(req);
@@ -1706,8 +1739,12 @@ router.get('/reports/content-engagement', async (req: AuthenticatedRequest, res)
 // CONTENT CLONING & ROLLOVER
 // ════════════════════════════════════════════════════════════════════
 
+// Chapter numbers are unique per class and subject, so copied chapters continue after the last one there
+const lastChapterNumber = async (target: any): Promise<number> =>
+  (await Chapter.findOne(target).sort({ chapterNumber: -1 }).select('chapterNumber').lean())?.chapterNumber || 0;
+
 // POST /clone/subject-content — clone all chapters + content from one class/subject to another
-router.post('/clone/subject-content', validate(Joi.object({
+router.post('/clone/subject-content', checkPermission('lms', 'create'), validate(Joi.object({
   sourceClassId: Joi.string().required(),
   sourceSubjectId: Joi.string().required(),
   targetClassId: Joi.string().required(),
@@ -1735,12 +1772,13 @@ router.post('/clone/subject-content', validate(Joi.object({
     let clonedContent = 0;
     let clonedAssessments = 0;
 
+    const offset = await lastChapterNumber({ classId: new Types.ObjectId(targetClassId), subjectId: new Types.ObjectId(targetSubjectId), ...orgBranch });
     for (const ch of sourceChapters) {
       const newChapter = await Chapter.create({
         subjectId: new Types.ObjectId(targetSubjectId),
         classId: new Types.ObjectId(targetClassId),
         name: ch.name,
-        chapterNumber: ch.chapterNumber,
+        chapterNumber: offset + ch.chapterNumber,
         description: ch.description,
         status: 'active',
         ...orgBranch,
@@ -1826,7 +1864,7 @@ router.post('/clone/subject-content', validate(Joi.object({
 });
 
 // POST /clone/chapter — clone a single chapter (with content) to another class/subject
-router.post('/clone/chapter', validate(Joi.object({
+router.post('/clone/chapter', checkPermission('lms', 'create'), validate(Joi.object({
   chapterId: Joi.string().required(),
   targetClassId: Joi.string().required(),
   targetSubjectId: Joi.string().required()
@@ -1897,7 +1935,7 @@ router.post('/clone/chapter', validate(Joi.object({
 });
 
 // POST /rollover — copy all LMS content from current context to a new academic year class setup
-router.post('/rollover', validate(Joi.object({
+router.post('/rollover', checkPermission('lms', 'create'), validate(Joi.object({
   sourceClassId: Joi.string().required(),
   targetClassId: Joi.string().required(),
   subjectMappings: Joi.array().items(Joi.object({
@@ -1927,12 +1965,13 @@ router.post('/rollover', validate(Joi.object({
 
       const chMap: Record<string, string> = {};
 
+      const offset = await lastChapterNumber({ classId: new Types.ObjectId(targetClassId), subjectId: new Types.ObjectId(targetSubjectId), ...orgBranch });
       for (const ch of chapters) {
         const newCh = await Chapter.create({
           subjectId: new Types.ObjectId(targetSubjectId),
           classId: new Types.ObjectId(targetClassId),
           name: ch.name,
-          chapterNumber: ch.chapterNumber,
+          chapterNumber: offset + ch.chapterNumber,
           description: ch.description,
           status: 'active',
           ...orgBranch,
@@ -2004,7 +2043,7 @@ router.post('/rollover', validate(Joi.object({
 // ════════════════════════════════════════════════════════════════════
 
 // GET /import/available — list org-level content (branchId=null) available for import
-router.get('/import/available', validateQuery(Joi.object({
+router.get('/import/available', checkPermission('lms', 'read'), validateQuery(Joi.object({
   classId: Joi.string(),
   subjectId: Joi.string(),
   page: Joi.number().integer().min(1),
@@ -2012,9 +2051,7 @@ router.get('/import/available', validateQuery(Joi.object({
 })), async (req: AuthenticatedRequest, res) => {
   try {
     const orgId = req.user!.organizationId;
-    if (!orgId) {
-      return res.status(400).json({ success: false, message: 'Organization context required' });
-    }
+    if (!orgId) return res.json({ success: true, data: [] }); // platform admin without a school
 
     const filter: any = { organizationId: orgId, branchId: null };
     if (req.query.classId) filter.classId = new Types.ObjectId(req.query.classId as string);
@@ -2049,12 +2086,10 @@ router.get('/import/available', validateQuery(Joi.object({
 });
 
 // GET /import/branches — list branches in org with their LMS content counts (for cross-branch import)
-router.get('/import/branches', async (req: AuthenticatedRequest, res) => {
+router.get('/import/branches', checkPermission('lms', 'read'), async (req: AuthenticatedRequest, res) => {
   try {
     const orgId = req.user!.organizationId;
-    if (!orgId) {
-      return res.status(400).json({ success: false, message: 'Organization context required' });
-    }
+    if (!orgId) return res.json({ success: true, data: [] }); // platform admin without a school
 
     // Only org_admin or branch_admin can see other branches
     if (!['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role)) {
@@ -2085,7 +2120,7 @@ router.get('/import/branches', async (req: AuthenticatedRequest, res) => {
 });
 
 // POST /import/from-org — import org-level content into a branch
-router.post('/import/from-org', validate(Joi.object({
+router.post('/import/from-org', checkPermission('lms', 'create'), validate(Joi.object({
   targetBranchId: Joi.string().required(),
   subjectId: Joi.string().required(),
   classId: Joi.string().required(),
@@ -2125,12 +2160,16 @@ router.post('/import/from-org', validate(Joi.object({
     const chapterMap: Record<string, string> = {};
     let clonedChapters = 0, clonedContent = 0, clonedAssessments = 0;
 
+    const offset = await lastChapterNumber({
+      classId: new Types.ObjectId(classId), subjectId: new Types.ObjectId(subjectId),
+      organizationId: orgId, branchId: new Types.ObjectId(targetBranchId)
+    });
     for (const ch of sourceChapters) {
       const newCh = await Chapter.create({
         subjectId: ch.subjectId,
         classId: ch.classId,
         name: ch.name,
-        chapterNumber: ch.chapterNumber,
+        chapterNumber: offset + ch.chapterNumber,
         description: ch.description,
         status: 'active',
         organizationId: orgId,
@@ -2195,7 +2234,7 @@ router.post('/import/from-org', validate(Joi.object({
 });
 
 // POST /import/from-branch — import content from one branch to another within same org
-router.post('/import/from-branch', validate(Joi.object({
+router.post('/import/from-branch', checkPermission('lms', 'create'), validate(Joi.object({
   sourceBranchId: Joi.string().required(),
   targetBranchId: Joi.string().required(),
   subjectId: Joi.string().required(),
@@ -2251,10 +2290,14 @@ router.post('/import/from-branch', validate(Joi.object({
     const chapterMap: Record<string, string> = {};
     let clonedChapters = 0, clonedContent = 0, clonedAssessments = 0;
 
+    const offset = await lastChapterNumber({
+      classId: new Types.ObjectId(classId), subjectId: new Types.ObjectId(subjectId),
+      organizationId: orgId, branchId: new Types.ObjectId(targetBranchId)
+    });
     for (const ch of sourceChapters) {
       const newCh = await Chapter.create({
         subjectId: ch.subjectId, classId: ch.classId,
-        name: ch.name, chapterNumber: ch.chapterNumber, description: ch.description,
+        name: ch.name, chapterNumber: offset + ch.chapterNumber, description: ch.description,
         status: 'active', organizationId: orgId,
         branchId: new Types.ObjectId(targetBranchId), createdBy: req.user!._id
       });
@@ -2345,7 +2388,7 @@ router.get('/question-pools', checkPermission('lms', 'read'), validateQuery(Joi.
     const { page = 1, limit = 50, search = '', subjectId = '', classId = '', chapterId = '' } = req.query as any;
     const filter: any = {};
     Object.assign(filter, getLmsReadFilter(req));
-    if (search) filter.name = { $regex: search, $options: 'i' };
+    if (search) filter.name = { $regex: escapeRegex(search), $options: 'i' };
     if (subjectId && Types.ObjectId.isValid(subjectId)) filter.subjectId = new Types.ObjectId(subjectId);
     if (classId && Types.ObjectId.isValid(classId)) filter.classId = new Types.ObjectId(classId);
     if (chapterId && Types.ObjectId.isValid(chapterId)) filter.chapterId = new Types.ObjectId(chapterId);

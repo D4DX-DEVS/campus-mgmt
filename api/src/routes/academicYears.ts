@@ -1,12 +1,17 @@
 import express from 'express';
 import { Types } from 'mongoose';
 import { AcademicYear } from '../models/AcademicYear';
+import { Class } from '../models/Class';
+import { FeeStructure } from '../models/FeeStructure';
+import { Timetable } from '../models/Timetable';
+import { TimetableConfig } from '../models/TimetableConfig';
 import { ActivityLog } from '../models/ActivityLog';
 import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -44,7 +49,7 @@ router.get('/', checkPermission('classes', 'read'), validateQuery(querySchema), 
   const { page = 1, limit = 10, search = '', status = '', sortBy = 'name', sortOrder = 'desc' } = req.query as QueryParams;
   const filter: any = {};
   Object.assign(filter, getOrgBranchFilter(req));
-  if (search) filter.name = { $regex: search, $options: 'i' };
+  if (search) filter.name = { $regex: escapeRegex(search), $options: 'i' };
   if (status) filter.status = status;
 
   const skip = (Number(page) - 1) * Number(limit);
@@ -137,8 +142,21 @@ router.delete('/:id', checkPermission('classes', 'delete'), async (req: Authenti
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
   const filter: any = { _id: req.params.id };
   Object.assign(filter, getOrgBranchFilter(req));
-  const year = await AcademicYear.findOneAndDelete(filter);
+  const year = await AcademicYear.findOne(filter);
   if (!year) return res.status(404).json({ success: false, message: 'Not found' });
+
+  // Classes and fees refer to the year by name, timetables by id: none of them work without it
+  const byName = { organizationId: year.organizationId, branchId: year.branchId, academicYear: year.name };
+  const inUse = await Promise.all([
+    Class.exists(byName),
+    FeeStructure.exists(byName),
+    TimetableConfig.exists({ academicYearId: year._id }),
+    Timetable.exists({ academicYearId: year._id })
+  ]);
+  if (inUse.some(Boolean)) {
+    return res.status(400).json({ success: false, message: `Cannot delete ${year.name}: classes, fees or timetables still use it.` });
+  }
+  await year.deleteOne();
   res.json({ success: true, message: 'Academic year deleted' });
 });
 

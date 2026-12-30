@@ -9,6 +9,8 @@ import { AcademicYear } from '../models/AcademicYear';
 import { resolveDomainToOrgId } from '../middleware/publicAuth';
 import { resolveGatewayCredentials } from '../services/paymentGateway';
 import { buildOrderDraft, createGatewayOrder, verifyAndRecord } from './payments';
+import { academicYearMonths, paidMonthsByStructure } from '../utils/feeMonths';
+import { isTransportFeeDue } from '../utils/transportFees';
 
 const router = express.Router();
 
@@ -105,6 +107,7 @@ router.post('/resolve-student', async (req: Request, res: Response) => {
     }).lean();
 
     let unpaidFees: any[] = [];
+    let feeMonths: string[] = [];
     if (currentAY) {
       const [structures, payments] = await Promise.all([
         FeeStructure.find({
@@ -117,23 +120,22 @@ router.post('/resolve-student', async (req: Request, res: Response) => {
         FeePayment.find({
           studentId: student._id,
           status: { $ne: 'cancelled' },
-        }).select('feeItems.feeStructureId').lean(),
+        }).select('feeItems.feeStructureId feeItems.title feeMonth feeMonths academicYear paymentDate').lean(),
       ]);
 
-      const paidIds = new Set<string>();
-      for (const payment of payments) {
-        for (const item of (payment as any).feeItems || []) {
-          if (item.feeStructureId) paidIds.add(String(item.feeStructureId));
-        }
-      }
+      feeMonths = academicYearMonths(currentAY);
+      const paidMonths = paidMonthsByStructure(payments, currentAY.name, structures);
       unpaidFees = structures
-        .filter((fs: any) => !paidIds.has(String(fs._id)))
+        .filter((fs: any) => isTransportFeeDue(fs, student))
         .map((fs: any) => ({
           feeStructureId: fs._id,
           title: fs.title,
           feeType: fs.feeTypeName,
           amount: fs.amount,
-        }));
+          frequency: fs.frequency || 'monthly',
+          paidMonths: [...(paidMonths.get(String(fs._id)) || [])],
+        }))
+        .filter((fee) => feeMonths.some((month) => !fee.paidMonths.includes(month)));
     }
 
     const org = await Organization.findById(resolved.orgId).select('currency currencySymbol name').lean();
@@ -146,6 +148,7 @@ router.post('/resolve-student', async (req: Request, res: Response) => {
         className: (student as any).class,
         academicYear: currentAY?.name || '',
         unpaidFees,
+        feeMonths,
         currency: (org as any)?.currency || 'INR',
         currencySymbol: (org as any)?.currencySymbol || (org as any)?.currency || '',
         institutionName: (org as any)?.name || '',
@@ -189,7 +192,6 @@ router.post('/create-order', async (req: Request, res: Response) => {
       student,
       draft,
       source: 'public',
-      feeMonth: req.body.feeMonth,
       payer: {
         name: req.body.payerName,
         email: req.body.payerEmail,

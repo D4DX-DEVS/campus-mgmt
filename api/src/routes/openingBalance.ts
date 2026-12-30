@@ -78,7 +78,7 @@ router.get('/annual-summary', checkPermission('accounting', 'read'), async (req:
 
     // Fiscal year: April to March (same as accounting routes)
     const startDate = new Date(year, 3, 1);
-    const endDate = new Date(year + 1, 2, 31);
+    const endDate = new Date(year + 1, 2, 31, 23, 59, 59, 999);
 
     const balanceFilter: any = { year };
     Object.assign(balanceFilter, getOrgBranchFilter(req));

@@ -593,7 +593,7 @@ export default function LetterGenerator({
             </div>
             <div className="mt-4">
               <span className="mb-2 block text-sm font-medium text-ink/70">Letterhead style</span>
-              <DesignPicker options={DESIGNS} value={design} onChange={setDesign} />
+              <DesignPicker options={DESIGNS} value={design} onChange={(id) => setDesign(id as DesignId)} />
             </div>
           </MakerSection>
 

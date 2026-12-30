@@ -138,7 +138,7 @@ router.put('/:id', checkPermission('homework', 'update'), validate(createSchema)
     const { id } = req.params;
     if (!Types.ObjectId.isValid(id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
 
-    const hw = await Homework.findById(id);
+    const hw = await Homework.findOne({ _id: id, ...getOrgBranchFilter(req) });
     if (!hw) return res.status(404).json({ success: false, message: 'Not found' });
 
     const isAdmin = ['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role);
@@ -167,7 +167,7 @@ router.delete('/:id', checkPermission('homework', 'delete'), async (req: Authent
     const { id } = req.params;
     if (!Types.ObjectId.isValid(id)) return res.status(400).json({ success: false, message: 'The provided ID is not valid.' });
 
-    const hw = await Homework.findById(id);
+    const hw = await Homework.findOne({ _id: id, ...getOrgBranchFilter(req) });
     if (!hw) return res.status(404).json({ success: false, message: 'Not found' });
 
     const isAdmin = ['platform_admin', 'org_admin', 'branch_admin'].includes(req.user!.role);

@@ -8,8 +8,19 @@ import { useEffect, useState } from "react";
  * Full-width banner carousel. The supplied banner artwork is the hero itself
  * (the headline is part of the artwork), so we keep the overlay minimal:
  * just call-to-action buttons, slide indicators and a branded scroll cue.
+ * A title is passed only for schools without banner artwork of their own.
  */
-export default function HeroBanner({ images }: { images: string[] }) {
+export default function HeroBanner({
+  images,
+  schoolName,
+  title,
+  subtitle,
+}: {
+  images: string[];
+  schoolName: string;
+  title?: string;
+  subtitle?: string;
+}) {
   const slides = images.filter(Boolean);
   const [index, setIndex] = useState(0);
 
@@ -24,12 +35,12 @@ export default function HeroBanner({ images }: { images: string[] }) {
 
   return (
     <section className="relative w-full overflow-hidden bg-brand-900">
-      <div className="relative aspect-[16/10] w-full sm:aspect-[16/8] md:aspect-[16/7] lg:aspect-[16/6]">
+      <div className={`relative aspect-[16/10] w-full sm:aspect-[16/8] md:aspect-[16/7] lg:aspect-[16/6] ${title ? "min-h-[24rem]" : ""}`}>
         {slides.map((src, i) => (
           <Image
             key={src + i}
             src={src}
-            alt="Zenithia Global School"
+            alt={schoolName}
             fill
             priority={i === 0}
             sizes="100vw"
@@ -44,6 +55,12 @@ export default function HeroBanner({ images }: { images: string[] }) {
 
         {/* Call to action */}
         <div className="absolute inset-x-0 bottom-0 z-10">
+          {title && (
+            <div className="container-page pb-5 text-white">
+              <h1 className="max-w-3xl font-display text-2xl font-bold drop-shadow-lg md:text-5xl">{title}</h1>
+              {subtitle && <p className="mt-2 max-w-2xl text-sm text-white/85 md:text-lg">{subtitle}</p>}
+            </div>
+          )}
           <div className="container-page flex flex-wrap items-center gap-3 pb-8 md:pb-10">
             <Link href="/contact" className="btn-gold">
               Apply for Admission
@@ -52,7 +69,7 @@ export default function HeroBanner({ images }: { images: string[] }) {
               href="/about"
               className="btn-outline border-white/40 text-white hover:bg-white hover:text-brand"
             >
-              Discover Zenithia
+              Discover Our School
             </Link>
           </div>
         </div>
