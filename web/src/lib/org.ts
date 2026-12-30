@@ -143,7 +143,10 @@ const resolveBrandingCached = unstable_cache(
     let orgDoc: Record<string, unknown> | null = null;
 
     if (host) {
-      const mapping = await DomainMapping.findOne({ domain: host, status: "active" }).lean();
+      // The host has no "www.", but the school may have saved its domain with it.
+      const mapping =
+        (await DomainMapping.findOne({ domain: host, status: "active" }).lean()) ||
+        (await DomainMapping.findOne({ domain: `www.${host}`, status: "active" }).lean());
       if (mapping) {
         orgDoc = await Organization.findById(mapping.organizationId).lean();
       }
