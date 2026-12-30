@@ -19,6 +19,7 @@ import { toEndOfDay } from '../utils/dateRange';
 import { postToAccount, reverseAccountPosting, updateAccountPosting } from '../utils/accountPosting';
 import { academicYearMonths, feeItemsTotal, isMonthly, isSameAcademicYear, paidMonthsByStructure } from '../utils/feeMonths';
 import { isTransportFeeDue, transportOn } from '../utils/transportFees';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -259,10 +260,10 @@ router.get('/', checkPermission('fees', 'read'), async (req: AuthenticatedReques
     if (search) {
       andFilters.push({
         $or: [
-        { studentName: { $regex: search, $options: 'i' } },
-        { receiptNo: { $regex: search, $options: 'i' } },
-        { className: { $regex: search, $options: 'i' } },
-        { class: { $regex: search, $options: 'i' } }
+        { studentName: { $regex: escapeRegex(search), $options: 'i' } },
+        { receiptNo: { $regex: escapeRegex(search), $options: 'i' } },
+        { className: { $regex: escapeRegex(search), $options: 'i' } },
+        { class: { $regex: escapeRegex(search), $options: 'i' } }
       ]
       });
     }

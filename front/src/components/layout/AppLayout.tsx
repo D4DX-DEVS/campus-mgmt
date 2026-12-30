@@ -672,7 +672,7 @@ export const AppLayout = ({ children, fullBleed }: AppLayoutProps) => {
           {displayLogo ? (
             <img src={displayLogo} alt={displayName} className="max-h-16 max-w-full object-contain block" />
           ) : (
-            <img src="/logoo.png" alt={displayName} className="max-h-16 max-w-full object-contain block" />
+            <span className="truncate text-lg font-bold text-foreground" title={displayName}>{displayName}</span>
           )}
         </div>
         {isInBranchContext && (

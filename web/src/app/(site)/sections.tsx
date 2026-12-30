@@ -3,6 +3,7 @@ import SafeImage from "@/components/SafeImage";
 import type {
   SiteContent,
   FacilityItem,
+  FeatureItem,
   ProgramItem,
   GalleryItem,
   TestimonialItem,
@@ -124,6 +125,29 @@ function SectionHeading({
         </Link>
       ) : null}
     </div>
+  );
+}
+
+/* ─── FEATURES ───────────────────────────────────────────────────────────── */
+
+export function renderFeatures(features: FeatureItem[]) {
+  if (features.length === 0) return null;
+  return (
+    <section className="section">
+      <div className="container-page">
+        <SectionHeading eyebrow="Our strengths" title="Why choose us" />
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {features.map((f) => (
+            <article key={f.id} className="rounded-2xl border border-black/5 bg-white p-6 shadow-sm">
+              {/* The admin's icon is free text: show emoji, not plain words */}
+              {f.icon && /[^\x00-\x7F]/.test(f.icon) ? <div className="text-3xl">{f.icon}</div> : null}
+              <h3 className="mt-3 font-display text-lg font-bold text-ink">{f.title}</h3>
+              <p className="mt-2 text-sm text-ink/65">{f.description}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 

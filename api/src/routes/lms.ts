@@ -21,6 +21,7 @@ import Joi from 'joi';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 import { doSpacesService } from '../services/doSpacesService';
 import { toEndOfDay } from '../utils/dateRange';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -111,8 +112,8 @@ router.get('/chapters', checkPermission('lms', 'read'), validateQuery(chapterQue
   Object.assign(filter, getLmsReadFilter(req));
   if (search) {
     filter.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { description: { $regex: search, $options: 'i' } }
+      { name: { $regex: escapeRegex(search), $options: 'i' } },
+      { description: { $regex: escapeRegex(search), $options: 'i' } }
     ];
   }
   if (subjectId && Types.ObjectId.isValid(subjectId)) filter.subjectId = new Types.ObjectId(subjectId);
@@ -264,8 +265,8 @@ router.get('/content', checkPermission('lms', 'read'), validateQuery(contentQuer
   Object.assign(filter, getLmsReadFilter(req));
   if (search) {
     filter.$or = [
-      { title: { $regex: search, $options: 'i' } },
-      { tags: { $regex: search, $options: 'i' } }
+      { title: { $regex: escapeRegex(search), $options: 'i' } },
+      { tags: { $regex: escapeRegex(search), $options: 'i' } }
     ];
   }
   if (chapterId && Types.ObjectId.isValid(chapterId)) filter.chapterId = new Types.ObjectId(chapterId);
@@ -557,8 +558,8 @@ router.get('/assessments', checkPermission('lms', 'read'), validateQuery(assessm
   Object.assign(filter, getLmsReadFilter(req));
   if (search) {
     filter.$or = [
-      { title: { $regex: search, $options: 'i' } },
-      { instructions: { $regex: search, $options: 'i' } }
+      { title: { $regex: escapeRegex(search), $options: 'i' } },
+      { instructions: { $regex: escapeRegex(search), $options: 'i' } }
     ];
   }
   if (subjectId && Types.ObjectId.isValid(subjectId)) filter.subjectId = new Types.ObjectId(subjectId);
@@ -1034,7 +1035,7 @@ router.get('/assignments', checkPermission('lms', 'read'), async (req: Authentic
     if (classId) filter.classId = new Types.ObjectId(classId);
     if (contentType && contentType !== '__all__') filter.contentType = contentType;
     if (status && status !== '__all__') filter.status = status;
-    if (search) filter.title = { $regex: search, $options: 'i' };
+    if (search) filter.title = { $regex: escapeRegex(search), $options: 'i' };
 
     const pageNum = Math.max(1, parseInt(page));
     const limitNum = limit != null ? parseInt(limit) : 20;
@@ -1070,8 +1071,9 @@ router.get('/assignments/calendar', checkPermission('lms', 'read'), async (req: 
     if (classId) filter.classId = new Types.ObjectId(classId);
 
     // Build date range for the month
-    const m = parseInt(month) - 1; // JS months are 0-indexed
-    const y = parseInt(year);
+    const now = new Date();
+    const m = (parseInt(month) || now.getMonth() + 1) - 1; // JS months are 0-indexed
+    const y = parseInt(year) || now.getFullYear();
     const startDate = new Date(y, m, 1);
     const endDate = new Date(y, m + 1, 0, 23, 59, 59);
 
@@ -1737,6 +1739,10 @@ router.get('/reports/content-engagement', checkPermission('lms', 'read'), async 
 // CONTENT CLONING & ROLLOVER
 // ════════════════════════════════════════════════════════════════════
 
+// Chapter numbers are unique per class and subject, so copied chapters continue after the last one there
+const lastChapterNumber = async (target: any): Promise<number> =>
+  (await Chapter.findOne(target).sort({ chapterNumber: -1 }).select('chapterNumber').lean())?.chapterNumber || 0;
+
 // POST /clone/subject-content — clone all chapters + content from one class/subject to another
 router.post('/clone/subject-content', checkPermission('lms', 'create'), validate(Joi.object({
   sourceClassId: Joi.string().required(),
@@ -1766,12 +1772,13 @@ router.post('/clone/subject-content', checkPermission('lms', 'create'), validate
     let clonedContent = 0;
     let clonedAssessments = 0;
 
+    const offset = await lastChapterNumber({ classId: new Types.ObjectId(targetClassId), subjectId: new Types.ObjectId(targetSubjectId), ...orgBranch });
     for (const ch of sourceChapters) {
       const newChapter = await Chapter.create({
         subjectId: new Types.ObjectId(targetSubjectId),
         classId: new Types.ObjectId(targetClassId),
         name: ch.name,
-        chapterNumber: ch.chapterNumber,
+        chapterNumber: offset + ch.chapterNumber,
         description: ch.description,
         status: 'active',
         ...orgBranch,
@@ -1958,12 +1965,13 @@ router.post('/rollover', checkPermission('lms', 'create'), validate(Joi.object({
 
       const chMap: Record<string, string> = {};
 
+      const offset = await lastChapterNumber({ classId: new Types.ObjectId(targetClassId), subjectId: new Types.ObjectId(targetSubjectId), ...orgBranch });
       for (const ch of chapters) {
         const newCh = await Chapter.create({
           subjectId: new Types.ObjectId(targetSubjectId),
           classId: new Types.ObjectId(targetClassId),
           name: ch.name,
-          chapterNumber: ch.chapterNumber,
+          chapterNumber: offset + ch.chapterNumber,
           description: ch.description,
           status: 'active',
           ...orgBranch,
@@ -2152,12 +2160,16 @@ router.post('/import/from-org', checkPermission('lms', 'create'), validate(Joi.o
     const chapterMap: Record<string, string> = {};
     let clonedChapters = 0, clonedContent = 0, clonedAssessments = 0;
 
+    const offset = await lastChapterNumber({
+      classId: new Types.ObjectId(classId), subjectId: new Types.ObjectId(subjectId),
+      organizationId: orgId, branchId: new Types.ObjectId(targetBranchId)
+    });
     for (const ch of sourceChapters) {
       const newCh = await Chapter.create({
         subjectId: ch.subjectId,
         classId: ch.classId,
         name: ch.name,
-        chapterNumber: ch.chapterNumber,
+        chapterNumber: offset + ch.chapterNumber,
         description: ch.description,
         status: 'active',
         organizationId: orgId,
@@ -2278,10 +2290,14 @@ router.post('/import/from-branch', checkPermission('lms', 'create'), validate(Jo
     const chapterMap: Record<string, string> = {};
     let clonedChapters = 0, clonedContent = 0, clonedAssessments = 0;
 
+    const offset = await lastChapterNumber({
+      classId: new Types.ObjectId(classId), subjectId: new Types.ObjectId(subjectId),
+      organizationId: orgId, branchId: new Types.ObjectId(targetBranchId)
+    });
     for (const ch of sourceChapters) {
       const newCh = await Chapter.create({
         subjectId: ch.subjectId, classId: ch.classId,
-        name: ch.name, chapterNumber: ch.chapterNumber, description: ch.description,
+        name: ch.name, chapterNumber: offset + ch.chapterNumber, description: ch.description,
         status: 'active', organizationId: orgId,
         branchId: new Types.ObjectId(targetBranchId), createdBy: req.user!._id
       });
@@ -2372,7 +2388,7 @@ router.get('/question-pools', checkPermission('lms', 'read'), validateQuery(Joi.
     const { page = 1, limit = 50, search = '', subjectId = '', classId = '', chapterId = '' } = req.query as any;
     const filter: any = {};
     Object.assign(filter, getLmsReadFilter(req));
-    if (search) filter.name = { $regex: search, $options: 'i' };
+    if (search) filter.name = { $regex: escapeRegex(search), $options: 'i' };
     if (subjectId && Types.ObjectId.isValid(subjectId)) filter.subjectId = new Types.ObjectId(subjectId);
     if (classId && Types.ObjectId.isValid(classId)) filter.classId = new Types.ObjectId(classId);
     if (chapterId && Types.ObjectId.isValid(chapterId)) filter.chapterId = new Types.ObjectId(chapterId);

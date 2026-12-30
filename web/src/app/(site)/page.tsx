@@ -2,9 +2,11 @@ import Link from "next/link";
 import { Fragment } from "react";
 import type { Metadata } from "next";
 import HeroBanner from "@/components/HeroBanner";
+import { heroProps } from "@/lib/brand";
 import {
   getSiteSettings,
   getFacilities,
+  getFeatures,
   getPrograms,
   getGallery,
   getTestimonials,
@@ -13,6 +15,7 @@ import { getOrgContext } from "@/lib/org";
 import {
   renderAbout,
   renderFacilities,
+  renderFeatures,
   renderPrograms,
   renderGallery,
   renderTestimonials,
@@ -32,9 +35,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HomePage() {
-  const [s, facilities, programs, gallery, testimonials] = await Promise.all([
+  const [s, facilities, features, programs, gallery, testimonials] = await Promise.all([
     getSiteSettings(),
     getFacilities(),
+    getFeatures(),
     getPrograms(),
     getGallery(),
     getTestimonials(),
@@ -50,14 +54,7 @@ export default async function HomePage() {
   const sections: Record<string, React.ReactNode> = {
     // HERO BANNERS
     hero: (
-      <HeroBanner
-        schoolName={s.schoolName}
-        images={
-          s.bannerImages && s.bannerImages.length > 0
-            ? s.bannerImages
-            : ["/brand/banner-1.png", "/brand/banner-2.png"]
-        }
-      />
+      <HeroBanner {...heroProps(s)} />
     ),
 
     // STATS
@@ -82,6 +79,7 @@ export default async function HomePage() {
     about: renderAbout(s, pickDesign(s, "about")),
 
     // FACILITIES
+    features: renderFeatures(features),
     facilities: renderFacilities(facilities, pickDesign(s, "facilities")),
 
     // PROGRAMS
@@ -129,6 +127,7 @@ export default async function HomePage() {
     "hero",
     "stats",
     "about",
+    "features",
     "facilities",
     "programs",
     "gallery",

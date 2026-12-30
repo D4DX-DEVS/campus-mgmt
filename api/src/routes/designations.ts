@@ -7,6 +7,7 @@ import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -59,8 +60,8 @@ router.get('/', checkPermission('designations', 'read'), validateQuery(queryDesi
 
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
+        { name: { $regex: escapeRegex(search), $options: 'i' } },
+        { description: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 

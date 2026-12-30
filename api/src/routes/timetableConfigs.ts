@@ -11,6 +11,7 @@ import {
   queryTimetableConfigSchema,
 } from '../validations/timetable';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -30,7 +31,7 @@ router.get(
       Object.assign(filter, getOrgBranchFilter(req));
 
       if (search) {
-        filter.name = { $regex: search, $options: 'i' };
+        filter.name = { $regex: escapeRegex(search), $options: 'i' };
       }
       if (academicYearId) filter.academicYearId = academicYearId;
       if (status) filter.status = status;

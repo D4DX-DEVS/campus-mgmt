@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageHero from "@/components/PageHero";
+import SystemPage from "@/components/SystemPage";
 import SafeImage from "@/components/SafeImage";
 import { getSiteSettings } from "@/lib/data";
 
@@ -39,7 +40,7 @@ export default async function AboutPage() {
   ].filter((st) => st.value);
 
   return (
-    <>
+    <SystemPage slug="about">
       <PageHero
         eyebrow="About Us"
         title={s.aboutTitle}
@@ -170,6 +171,6 @@ export default async function AboutPage() {
           </div>
         </div>
       </section>
-    </>
+    </SystemPage>
   );
 }

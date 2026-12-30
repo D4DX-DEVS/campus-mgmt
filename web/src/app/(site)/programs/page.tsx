@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageHero from "@/components/PageHero";
+import SystemPage from "@/components/SystemPage";
 import Pagination from "@/components/Pagination";
 import { getProgramsPage, getSiteSettings, PROGRAMS_PAGE_SIZE, type ProgramsWhen } from "@/lib/data";
 import { renderProgramsPage, pickPageDesign } from "../sections";
@@ -48,7 +49,7 @@ export default async function ProgramsPage({
     id === "all" ? "/programs" : `/programs?when=${id}`;
 
   return (
-    <>
+    <SystemPage slug="programs">
       <PageHero
         eyebrow="Programs & Events"
         title={`Upcoming programs at ${settings.schoolName}`}
@@ -93,6 +94,6 @@ export default async function ProgramsPage({
           )}
         </div>
       </section>
-    </>
+    </SystemPage>
   );
 }

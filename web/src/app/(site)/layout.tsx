@@ -1,7 +1,7 @@
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ScrollTop from "@/components/ScrollTop";
-import { getSiteSettings } from "@/lib/data";
+import { getHiddenLinks, getSiteSettings } from "@/lib/data";
 import { getOrgContext } from "@/lib/org";
 import { getSiteUrl } from "@/lib/seo";
 
@@ -12,7 +12,11 @@ export default async function SiteLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [s, org] = await Promise.all([getSiteSettings(), getOrgContext()]);
+  const [s, org, hiddenLinks] = await Promise.all([
+    getSiteSettings(),
+    getOrgContext(),
+    getHiddenLinks(),
+  ]);
 
   // When a real organization is resolved but its public website is explicitly
   // turned off, show a minimal placeholder instead of the full site.
@@ -35,8 +39,8 @@ export default async function SiteLayout({
     "@type": "EducationalOrganization",
     name: s.schoolName,
     url: siteUrl,
-    logo: `${siteUrl}/brand/logo-mark.png`,
-    image: `${siteUrl}/brand/banner-1.png`,
+    ...(org.branding.logo ? { logo: org.branding.logo } : {}),
+    ...(s.heroImageUrl ? { image: s.heroImageUrl } : {}),
     slogan: s.tagline || undefined,
     description: s.heroSubtitle || s.tagline,
     ...(s.email ? { email: s.email } : {}),
@@ -63,9 +67,10 @@ export default async function SiteLayout({
         logo={org.branding.logo}
         schoolName={s.schoolName}
         navItems={s.navItems}
+        hiddenLinks={hiddenLinks}
       />
       <main className="flex-1">{children}</main>
-      <Footer logo={org.branding.logo} />
+      <Footer logo={org.branding.logo} hiddenLinks={hiddenLinks} />
       <ScrollTop />
     </div>
   );

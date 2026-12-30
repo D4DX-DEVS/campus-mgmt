@@ -6,6 +6,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -72,10 +73,10 @@ router.get('/', checkPermission('admissions', 'read'), validateQuery(querySchema
     Object.assign(filter, getOrgBranchFilter(req));
     if (search) {
       filter.$or = [
-        { applicantName: { $regex: search, $options: 'i' } },
-        { parentName: { $regex: search, $options: 'i' } },
-        { parentMobile: { $regex: search, $options: 'i' } },
-        { applicationNo: { $regex: search, $options: 'i' } }
+        { applicantName: { $regex: escapeRegex(search), $options: 'i' } },
+        { parentName: { $regex: escapeRegex(search), $options: 'i' } },
+        { parentMobile: { $regex: escapeRegex(search), $options: 'i' } },
+        { applicationNo: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
     if (status) filter.status = status;

@@ -12,6 +12,7 @@ import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 import { Attendance } from '../models/Attendance';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -71,9 +72,9 @@ router.get('/', checkPermission('divisions', 'read'), validateQuery(queryDivisio
 
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { className: { $regex: search, $options: 'i' } },
-        { classTeacherName: { $regex: search, $options: 'i' } }
+        { name: { $regex: escapeRegex(search), $options: 'i' } },
+        { className: { $regex: escapeRegex(search), $options: 'i' } },
+        { classTeacherName: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 

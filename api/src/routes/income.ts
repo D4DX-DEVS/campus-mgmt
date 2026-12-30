@@ -12,6 +12,7 @@ import { getAuthorisedSignatureUrl } from '../utils/authorisedSignature';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 import { toEndOfDay } from '../utils/dateRange';
 import { postToAccount, reverseAccountPosting, updateAccountPosting } from '../utils/accountPosting';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -53,9 +54,9 @@ router.get('/', checkPermission('income', 'read'), async (req: AuthenticatedRequ
 
     if (search) {
       filter.$or = [
-        { receiptNo: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-        { receivedFrom: { $regex: search, $options: 'i' } }
+        { receiptNo: { $regex: escapeRegex(search), $options: 'i' } },
+        { description: { $regex: escapeRegex(search), $options: 'i' } },
+        { receivedFrom: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 

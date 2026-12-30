@@ -6,6 +6,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { validate } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -35,7 +36,7 @@ router.get('/records', checkPermission('health', 'read'), async (req: Authentica
     const filter: any = {};
     Object.assign(filter, getOrgBranchFilter(req));
     if (req.query.studentId) filter.studentId = req.query.studentId;
-    if (req.query.search) filter.studentName = { $regex: req.query.search, $options: 'i' };
+    if (req.query.search) filter.studentName = { $regex: escapeRegex(req.query.search), $options: 'i' };
     const records = await HealthRecord.find(filter).sort({ studentName: 1 }).lean();
     res.json({ success: true, message: 'Health records retrieved successfully', data: records } as ApiResponse);
   } catch (error) {

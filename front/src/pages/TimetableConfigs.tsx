@@ -97,7 +97,7 @@ export default function TimetableConfigs() {
     setEditId(config._id);
     setFormData({
       name: config.name,
-      academicYearId: typeof config.academicYearId === 'object' ? config.academicYearId._id : config.academicYearId,
+      academicYearId: typeof config.academicYearId === 'object' ? config.academicYearId?._id || '' : config.academicYearId,
       workingDays: config.workingDays,
       daySchedules: config.daySchedules,
       status: config.status,
@@ -175,7 +175,7 @@ export default function TimetableConfigs() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {(configs as any[]).map((config) => {
-              const ayName = typeof config.academicYearId === 'object' ? config.academicYearId.name : '';
+              const ayName = typeof config.academicYearId === 'object' ? config.academicYearId?.name || '' : '';
               return (
                 <Card key={config._id}>
                   <CardContent className="p-4">

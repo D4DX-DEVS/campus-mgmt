@@ -11,6 +11,7 @@ import mongoose from 'mongoose';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 import { toEndOfDay } from '../utils/dateRange';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -133,9 +134,9 @@ router.get('/', checkPermission('textbooks', 'read'), validateQuery(queryTextboo
     // Search filter
     if (searchStr) {
       filter.$or = [
-        { indentNo: { $regex: searchStr, $options: 'i' } },
-        { studentName: { $regex: searchStr, $options: 'i' } },
-        { admissionNo: { $regex: searchStr, $options: 'i' } }
+        { indentNo: { $regex: escapeRegex(searchStr), $options: 'i' } },
+        { studentName: { $regex: escapeRegex(searchStr), $options: 'i' } },
+        { admissionNo: { $regex: escapeRegex(searchStr), $options: 'i' } }
       ];
     }
 

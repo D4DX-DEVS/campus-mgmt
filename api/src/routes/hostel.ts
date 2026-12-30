@@ -8,6 +8,7 @@ import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 import { createFeePaymentRecord } from './fees';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -83,8 +84,8 @@ router.get('/rooms', checkPermission('hostel', 'read'), async (req: Authenticate
     if (req.query.type) filter.type = req.query.type;
     if (req.query.search) {
       filter.$or = [
-        { roomNumber: { $regex: req.query.search, $options: 'i' } },
-        { block: { $regex: req.query.search, $options: 'i' } }
+        { roomNumber: { $regex: escapeRegex(req.query.search), $options: 'i' } },
+        { block: { $regex: escapeRegex(req.query.search), $options: 'i' } }
       ];
     }
     const rooms = await HostelRoom.find(filter).sort({ roomNumber: 1 }).lean();
@@ -319,7 +320,7 @@ router.get('/allocations', checkPermission('hostel', 'read'), async (req: Authen
     Object.assign(filter, getOrgBranchFilter(req));
     if (req.query.status) filter.status = req.query.status;
     if (req.query.roomId) filter.roomId = req.query.roomId;
-    if (req.query.search) filter.studentName = { $regex: req.query.search, $options: 'i' };
+    if (req.query.search) filter.studentName = { $regex: escapeRegex(req.query.search), $options: 'i' };
     const allocations = await HostelAllocation.find(filter).sort({ createdAt: -1 }).lean();
     res.json({ success: true, message: 'Allocations retrieved successfully', data: allocations } as ApiResponse);
   } catch (error) {

@@ -11,6 +11,7 @@ import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -121,16 +122,16 @@ router.get('/', checkPermission('staff', 'read'), validateQuery(queryStaffSchema
 
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { employeeId: { $regex: search, $options: 'i' } },
-        { designation: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } }
+        { name: { $regex: escapeRegex(search), $options: 'i' } },
+        { employeeId: { $regex: escapeRegex(search), $options: 'i' } },
+        { designation: { $regex: escapeRegex(search), $options: 'i' } },
+        { email: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 
     if (category) filter.category = category;
     if (department) filter.department = department;
-    if (designation) filter.designation = { $regex: designation, $options: 'i' };
+    if (designation) filter.designation = { $regex: escapeRegex(designation), $options: 'i' };
     if (status) filter.status = status;
 
     // Calculate pagination

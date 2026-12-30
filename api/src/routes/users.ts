@@ -10,6 +10,7 @@ import { Student } from '../models/Student';
 import { authenticate, authorize } from '../middleware/auth';
 import { validate } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -26,6 +27,7 @@ const createUserSchema = Joi.object({
   organizationId: Joi.string().optional().allow(''),
   branchId: Joi.string().optional().allow(''),
   linkedStudentIds: Joi.array().items(Joi.string()).optional(),
+  admissionNos: Joi.array().items(Joi.string().trim()).optional(),
   permissions: Joi.array()
     .items(
       Joi.object({
@@ -47,6 +49,7 @@ const updateUserSchema = Joi.object({
   organizationId: Joi.string().optional().allow(''),
   branchId: Joi.string().optional().allow(''),
   linkedStudentIds: Joi.array().items(Joi.string()).optional(),
+  admissionNos: Joi.array().items(Joi.string().trim()).optional(),
   permissions: Joi.array()
     .items(
       Joi.object({
@@ -85,6 +88,14 @@ const findAccountScopeError = async (
   }
   return null;
 };
+
+/** Finds students of one branch by admission number, for student and parent logins. Null when any is unknown. */
+const findStudentIds = async (admissionNos: string[], branchId: any): Promise<any[] | null> => {
+  const wanted = [...new Set(admissionNos)];
+  const students = await Student.find({ admissionNo: { $in: wanted }, branchId }).select('_id').lean();
+  return students.length === wanted.length ? students.map((s: any) => s._id) : null;
+};
+const STUDENT_NOT_FOUND = 'No student with that admission number was found in the selected branch.';
 
 /**
  * Resolve and authorize a Role assignment (roleId) for the caller.
@@ -141,9 +152,9 @@ router.get('/', authorize('platform_admin', 'org_admin', 'branch_admin'), async 
     
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { mobile: { $regex: search, $options: 'i' } }
+        { name: { $regex: escapeRegex(search), $options: 'i' } },
+        { email: { $regex: escapeRegex(search), $options: 'i' } },
+        { mobile: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 
@@ -299,6 +310,16 @@ router.post('/', authorize('platform_admin', 'org_admin', 'branch_admin'), valid
       return res.status(400).json(response);
     }
 
+    let accountStudentIds: any[] = [];
+    if (['student', 'parent'].includes(role) && req.body.admissionNos?.length) {
+      const found = await findStudentIds(req.body.admissionNos, assignedBranchId);
+      if (!found) return res.status(400).json({ success: false, message: STUDENT_NOT_FOUND });
+      accountStudentIds = found;
+    }
+    if (role === 'student' && accountStudentIds.length !== 1) {
+      return res.status(400).json({ success: false, message: "Please enter the student's admission number." });
+    }
+
     // Auto-grant default permissions based on role
     let defaultPermissions = permissions || [];
 
@@ -352,7 +373,8 @@ router.post('/', authorize('platform_admin', 'org_admin', 'branch_admin'), valid
       organizationId: assignedOrgId,
       branchId: assignedBranchId,
       permissions: defaultPermissions,
-      linkedStudentIds: role === 'parent' ? (req.body.linkedStudentIds || []) : undefined,
+      linkedStudentIds: role === 'parent' ? [...(req.body.linkedStudentIds || []), ...accountStudentIds] : undefined,
+      studentId: role === 'student' ? accountStudentIds[0] : undefined,
       status: status || 'active'
     });
 
@@ -492,6 +514,18 @@ router.put('/:id', authorize('platform_admin', 'org_admin', 'branch_admin'), val
 
     if (req.body.branchId && ['platform_admin', 'org_admin'].includes(req.user!.role)) {
       userToUpdate.branchId = req.body.branchId || undefined;
+    }
+
+    if (['student', 'parent'].includes(userToUpdate.role) && req.body.admissionNos?.length) {
+      const found = await findStudentIds(req.body.admissionNos, userToUpdate.branchId);
+      if (!found || (userToUpdate.role === 'student' && found.length !== 1)) {
+        return res.status(400).json({ success: false, message: STUDENT_NOT_FOUND });
+      }
+      if (userToUpdate.role === 'student') (userToUpdate as any).studentId = found[0];
+      else (userToUpdate as any).linkedStudentIds = found;
+    }
+    if (userToUpdate.role === 'student' && !(userToUpdate as any).studentId) {
+      return res.status(400).json({ success: false, message: "Please enter the student's admission number." });
     }
 
     await userToUpdate.save();

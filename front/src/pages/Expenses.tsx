@@ -22,6 +22,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { userHasAccess } from '@/utils/accessControl';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useCurrency } from '@/hooks/useCurrency';
+import { useCurrentOrganization } from '@/hooks/useOrganizations';
 import { formatters } from '@/utils/exportUtils';
 import { downloadExpenseVoucher, shareExpenseVoucher, shareExpenseVouchers } from '@/utils/receiptGenerator';
 import { expenseService } from '@/services/expenseService';
@@ -57,6 +58,7 @@ const ExpensesContent = () => {
   const { user } = useAuth();
   const { confirm, ConfirmationComponent } = useConfirmation();
   const { currencyCode, currencySymbol, formatCurrency } = useCurrency();
+  const { data: organizationResponse } = useCurrentOrganization(user?.role !== 'platform_admin');
 
   // Debounce search to prevent excessive API calls
   const debounceSearch = useCallback((term: string) => {
@@ -256,8 +258,9 @@ const ExpensesContent = () => {
             address: branch.address || '',
             phone: branch.phone || '',
             email: branch.email || '',
-            currency: branch.currency || 'BHD',
-            currencySymbol: branch.currencySymbol || 'BHD',
+            currency: branch.currency || currencyCode,
+            currencySymbol: branch.currencySymbol || currencySymbol,
+            logo: organizationResponse?.data?.logo,
           };
         }
       } catch {
@@ -287,8 +290,8 @@ const ExpensesContent = () => {
         address: config.address || '',
         phone: config.phone || '',
         email: config.email || '',
-        currency: config.currency,
-        currencySymbol: config.currencySymbol,
+        currency: config.currency || currencyCode,
+        currencySymbol: config.currencySymbol || config.currency || currencySymbol,
         website: config.website,
         logo: config.logo,
         footerText: config.footerText,

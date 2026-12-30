@@ -569,7 +569,7 @@ export interface PageItem {
 const getPagesFromOrg = unstable_cache(
   async (orgId: string): Promise<PageItem[]> => {
     const { WebsitePage } = await import("@campus/shared");
-    const docs = await WebsitePage.find({ organizationId: orgId, published: true })
+    const docs = await WebsitePage.find({ organizationId: orgId })
       .sort({ order: 1, createdAt: 1 })
       .lean();
     return docs.map((d) => {
@@ -600,7 +600,7 @@ const getPagesFromOrg = unstable_cache(
       };
     });
   },
-  ["web-pages"],
+  ["web-pages-all"],
   cacheOpts
 );
 
@@ -608,7 +608,23 @@ const getPagesFromOrg = unstable_cache(
 export async function getPages(): Promise<PageItem[]> {
   const orgId = await resolveOrgId();
   if (!orgId) return [];
-  return getPagesFromOrg(orgId);
+  return (await getPagesFromOrg(orgId)).filter((p) => p.published);
+}
+
+/** A built-in page (About, Facilities, …) as saved in the admin, hidden or not. */
+export async function getSystemPage(slug: string): Promise<PageItem | null> {
+  const orgId = await resolveOrgId();
+  if (!orgId) return null;
+  const pages = await getPagesFromOrg(orgId);
+  return pages.find((p) => p.isSystem && p.slug === slug) ?? null;
+}
+
+/** Links to the built-in pages the admin has hidden, e.g. ["/gallery"]. */
+export async function getHiddenLinks(): Promise<string[]> {
+  const orgId = await resolveOrgId();
+  if (!orgId) return [];
+  const pages = await getPagesFromOrg(orgId);
+  return pages.filter((p) => p.isSystem && !p.published && p.slug !== "home").map((p) => `/${p.slug}`);
 }
 
 /** A single published page by slug, or null. */
@@ -767,6 +783,7 @@ const resolveOrgIdByCode = unstable_cache(
 export interface PreviewBundle {
   settings: SiteContent;
   facilities: FacilityItem[];
+  features: FeatureItem[];
   programs: ProgramItem[];
   gallery: GalleryItem[];
   testimonials: TestimonialItem[];
@@ -783,12 +800,13 @@ export async function getPreviewBundle(code: string): Promise<PreviewBundle | nu
   }
   if (!orgId) return null;
   const branding = await getBrandingByCode(code);
-  const [settings, facilities, programs, gallery, testimonials] = await Promise.all([
+  const [settings, facilities, features, programs, gallery, testimonials] = await Promise.all([
     getSettingsFromOrg(orgId, branding?.name || "Our School"),
     getFacilitiesFromOrg(orgId, true),
+    getFeaturesFromOrg(orgId, true),
     getProgramsFromOrg(orgId, true),
     getGalleryFromOrg(orgId, true),
     getTestimonialsFromOrg(orgId, true),
   ]);
-  return { settings, facilities, programs, gallery, testimonials };
+  return { settings, facilities, features, programs, gallery, testimonials };
 }

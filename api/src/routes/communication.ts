@@ -22,6 +22,7 @@ import {
   isEmailConfiguredFor,
   isWhatsAppConfiguredFor
 } from '../services/messaging';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -80,9 +81,9 @@ router.get('/log', checkPermission('communication', 'read'), async (req: Authent
     if (req.query.status) filter.status = req.query.status;
     if (req.query.search) {
       filter.$or = [
-        { to: { $regex: req.query.search, $options: 'i' } },
-        { recipientName: { $regex: req.query.search, $options: 'i' } },
-        { subject: { $regex: req.query.search, $options: 'i' } }
+        { to: { $regex: escapeRegex(req.query.search), $options: 'i' } },
+        { recipientName: { $regex: escapeRegex(req.query.search), $options: 'i' } },
+        { subject: { $regex: escapeRegex(req.query.search), $options: 'i' } }
       ];
     }
     const [items, total] = await Promise.all([

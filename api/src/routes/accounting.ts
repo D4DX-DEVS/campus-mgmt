@@ -10,6 +10,7 @@ import { AuthenticatedRequest, ApiResponse } from '../types';
 import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -686,8 +687,8 @@ router.get(
       const searchFilter: any = {};
       if (search) {
         searchFilter.$or = [
-          { receiptNo: { $regex: search, $options: 'i' } },
-          { transactionId: { $regex: search, $options: 'i' } },
+          { receiptNo: { $regex: escapeRegex(search), $options: 'i' } },
+          { transactionId: { $regex: escapeRegex(search), $options: 'i' } },
         ];
       }
 

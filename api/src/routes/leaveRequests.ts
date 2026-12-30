@@ -86,7 +86,10 @@ router.post('/', validate(createLeaveRequestSchema), async (req: AuthenticatedRe
 // @desc    Get all leave requests (filtered)
 // @route   GET /api/leave-requests
 // @access  Private
-router.get('/', checkPermission('leave_requests', 'read'), validateQuery(queryLeaveRequestSchema), async (req: AuthenticatedRequest, res) => {
+const canReadLeave = checkPermission('leave_requests', 'read');
+router.get('/', (req: AuthenticatedRequest, res, next) => (
+  (req.user!.role as string) === 'student' ? next() : canReadLeave(req, res, next)
+), validateQuery(queryLeaveRequestSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const { page = 1, limit = 20, classId, studentId, status, sortBy = 'createdAt', sortOrder = 'desc' } = req.query as any;
 
@@ -95,6 +98,8 @@ router.get('/', checkPermission('leave_requests', 'read'), validateQuery(queryLe
 
     if (classId && Types.ObjectId.isValid(classId)) filter.classId = new Types.ObjectId(classId);
     if (studentId && Types.ObjectId.isValid(studentId)) filter.studentId = new Types.ObjectId(studentId);
+    // Students see only their own requests
+    if ((req.user!.role as string) === 'student') filter.studentId = new Types.ObjectId(String(req.user!.studentId));
     if (status && status !== 'all' && status !== '__all__') filter.status = status;
 
     const skip = (Number(page) - 1) * Number(limit);

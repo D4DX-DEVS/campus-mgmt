@@ -13,6 +13,7 @@ const SECTION_CATALOG: { key: string; label: string }[] = [
   { key: 'hero', label: 'Hero Banner' },
   { key: 'stats', label: 'Stats' },
   { key: 'about', label: 'About / Vision / Mission' },
+  { key: 'features', label: 'Why Choose Us (Features)' },
   { key: 'facilities', label: 'Facilities' },
   { key: 'programs', label: 'Programs & Events' },
   { key: 'gallery', label: 'Gallery' },

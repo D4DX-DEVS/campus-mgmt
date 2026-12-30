@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageHero from "@/components/PageHero";
+import SystemPage from "@/components/SystemPage";
 import GalleryGrid from "@/components/GalleryGrid";
 import Pagination from "@/components/Pagination";
 import { getGalleryPage, getGalleryCategories, getSiteSettings, GALLERY_PAGE_SIZE } from "@/lib/data";
@@ -46,7 +47,7 @@ export default async function GalleryPage({
     c ? `/gallery?category=${encodeURIComponent(c)}` : "/gallery";
 
   return (
-    <>
+    <SystemPage slug="gallery">
       <PageHero
         eyebrow="Gallery"
         title={`Moments from life at ${settings.schoolName}`}
@@ -111,7 +112,6 @@ export default async function GalleryPage({
           )}
         </div>
       </section>
-    </>
+    </SystemPage>
   );
 }
-

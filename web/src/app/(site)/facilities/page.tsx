@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageHero from "@/components/PageHero";
+import SystemPage from "@/components/SystemPage";
 import Pagination from "@/components/Pagination";
 import { getFacilitiesPage, getSiteSettings, FACILITIES_PAGE_SIZE } from "@/lib/data";
 import { renderFacilitiesPage, pickPageDesign } from "../sections";
@@ -36,7 +37,7 @@ export default async function FacilitiesPage({
   const design = pickPageDesign(settings, "facilities");
 
   return (
-    <>
+    <SystemPage slug="facilities">
       <PageHero
         eyebrow="Campus"
         title="Facilities designed for modern learning"
@@ -70,7 +71,6 @@ export default async function FacilitiesPage({
           </div>
         </div>
       </section>
-    </>
+    </SystemPage>
   );
 }
-

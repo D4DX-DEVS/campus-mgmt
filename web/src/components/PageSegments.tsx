@@ -1,8 +1,11 @@
 import HeroBanner from "@/components/HeroBanner";
+import { heroProps } from "@/lib/brand";
+import ContactDetails from "@/components/ContactDetails";
 import PublicForm from "@/components/PublicForm";
 import {
   getSiteSettings,
   getFacilities,
+  getFeatures,
   getPrograms,
   getGallery,
   getTestimonials,
@@ -13,6 +16,7 @@ import {
 import {
   renderAbout,
   renderFacilities,
+  renderFeatures,
   renderPrograms,
   renderGallery,
   renderTestimonials,
@@ -29,15 +33,16 @@ export default async function PageSegments({ segments }: { segments: PageSegment
   const visible = (segments || []).filter((s) => s.visible !== false);
   const needsData = visible.some((s) => s.type === "section");
 
-  const [s, facilities, programs, gallery, testimonials] = needsData
+  const [s, facilities, features, programs, gallery, testimonials] = needsData
     ? await Promise.all([
         getSiteSettings(),
         getFacilities(),
+        getFeatures(),
         getPrograms(),
         getGallery(),
         getTestimonials(),
       ])
-    : [null, [], [], [], []];
+    : [null, [], [], [], [], []];
 
   // Resolve any embedded forms up-front (server-side) keyed by slug.
   const formSlugs = Array.from(
@@ -55,16 +60,7 @@ export default async function PageSegments({ segments }: { segments: PageSegment
   const renderSection = (key: string) => {
     switch (key) {
       case "hero":
-        return (
-          <HeroBanner
-            schoolName={s?.schoolName ?? ""}
-            images={
-              s?.bannerImages && s.bannerImages.length > 0
-                ? s.bannerImages
-                : ["/brand/banner-1.png", "/brand/banner-2.png"]
-            }
-          />
-        );
+        return s ? <HeroBanner {...heroProps(s)} /> : null;
       case "stats": {
         if (!s) return null;
         const stats = [
@@ -91,6 +87,8 @@ export default async function PageSegments({ segments }: { segments: PageSegment
         return s ? renderAbout(s, pickDesign(s, "about")) : null;
       case "facilities":
         return s ? renderFacilities(facilities, pickDesign(s, "facilities")) : null;
+      case "features":
+        return renderFeatures(features);
       case "programs":
         return s ? renderPrograms(programs, pickDesign(s, "programs")) : null;
       case "gallery":
@@ -98,7 +96,7 @@ export default async function PageSegments({ segments }: { segments: PageSegment
       case "testimonials":
         return s ? renderTestimonials(testimonials, pickDesign(s, "testimonials")) : null;
       case "contact":
-        return s ? renderAbout(s, "design3") : null;
+        return s ? <ContactDetails s={s} /> : null;
       case "cta":
         return (
           <section className="bg-brand text-white">

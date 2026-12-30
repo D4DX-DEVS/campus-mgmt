@@ -1,11 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useState } from "react";
 
 /**
- * Floating "scroll to top" button using the logo mark. Appears once the
- * visitor has scrolled down. Branded scroll icon.
+ * Floating "scroll to top" button. Appears once the visitor has scrolled down.
  */
 export default function ScrollTop() {
   const [show, setShow] = useState(false);
@@ -26,14 +24,9 @@ export default function ScrollTop() {
         show ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"
       }`}
     >
-      <Image
-        src="/brand/logo-mark.png"
-        alt=""
-        aria-hidden
-        width={28}
-        height={32}
-        className="h-7 w-auto"
-      />
+      <svg viewBox="0 0 24 24" className="h-6 w-6 text-brand" fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden>
+        <path d="M12 19V5M5 12l7-7 7 7" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
     </button>
   );
 }

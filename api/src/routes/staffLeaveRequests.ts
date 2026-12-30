@@ -7,6 +7,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { ownIds } from '../utils/ownIds';
 import { User } from '../models/User';
 
 const router = express.Router();
@@ -113,7 +114,7 @@ router.get('/', validateQuery(querySchema), async (req: AuthenticatedRequest, re
 
     // Non-managers can only see their own requests
     if (!canManageStaffLeave(req)) {
-      filter.userId = new Types.ObjectId(req.user!._id);
+      filter.userId = { $in: await ownIds(req) };
     } else if (userId) {
       filter.userId = new Types.ObjectId(userId);
     }

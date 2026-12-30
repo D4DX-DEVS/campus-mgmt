@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { usesBundledArtwork } from "@/lib/brand";
 import type { CSSProperties } from "react";
 import { Inter, Playfair_Display } from "next/font/google";
 import "./globals.css";
@@ -35,14 +36,24 @@ const playfair = Playfair_Display({
   display: "swap",
 });
 
+/** Tab icon for a school without a logo: its first letter. */
+const letterIcon = (name: string) =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#334155"/><text x="16" y="23" font-family="Georgia,serif" font-size="20" fill="#fff" text-anchor="middle">${/^[\p{L}\p{N}]/u.exec(name.trim())?.[0] ?? "S"}</text></svg>`,
+  )}`;
+
 export async function generateMetadata(): Promise<Metadata> {
   const { branding } = await getOrgContext();
   const title = branding.pageTitle || `${branding.name}`;
   const description =
     branding.metaDescription || `${branding.name} — ${DEFAULT_DESCRIPTION}`;
   const siteUrl = getSiteUrl();
-  const ogImage = branding.ogImage || "/brand/banner-1.png";
-  const favicon = branding.favicon || "/icon.png";
+  const ogImage =
+    branding.ogImage || (usesBundledArtwork(branding.name) ? "/brand/banner-1.png" : branding.logo);
+  const favicon =
+    branding.favicon ||
+    branding.logo ||
+    (usesBundledArtwork(branding.name) ? "/icon.png" : letterIcon(branding.name));
 
   return {
     metadataBase: new URL(siteUrl),
@@ -64,13 +75,13 @@ export async function generateMetadata(): Promise<Metadata> {
       description,
       url: siteUrl,
       locale: "en_IN",
-      images: [{ url: ogImage, width: 1200, height: 630, alt: branding.name }],
+      ...(ogImage ? { images: [{ url: ogImage, alt: branding.name }] } : {}),
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: [ogImage],
+      ...(ogImage ? { images: [ogImage] } : {}),
     },
     robots: {
       index: true,

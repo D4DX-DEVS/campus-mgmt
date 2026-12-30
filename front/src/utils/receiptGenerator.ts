@@ -1,8 +1,14 @@
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { ReceiptData, PayrollReceiptData, ExpenseVoucherData } from '@/types/receipt';
-import { currencyDecimals } from '@/utils/currency';
+import { amountToWords, currencyDecimals } from '@/utils/currency';
 import { toProxiedUrl } from '@/lib/mediaProxy';
+
+// bill.png is the Friends schools' own emblem, so it must not appear on another school's papers
+const friendsEmblem = (schoolName?: string) =>
+  /friends/i.test(schoolName || '')
+    ? `<div style="flex-shrink: 0;"><img src="${window.location.origin}/bill.png" alt="Friends Academy" style="height: 90px; width: auto; display: block;"></div>`
+    : '';
 
 export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob> => {
   const lineItems = receiptData.feeItems || [];
@@ -29,7 +35,6 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
   container.style.backgroundColor = 'white';
   
   const origin = window.location.origin;
-  const academyLogoSrc = `${origin}/bill.png`;
   const saveTreeLogoSrc = `${origin}/tree.png`;
 
   // Create the receipt HTML
@@ -37,10 +42,7 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
     <div style="max-width: 800px; margin: 0 auto; background: white; padding: 36px 40px 40px; font-family: Arial, sans-serif;">
       <!-- Header: 3-column layout with logos on sides -->
       <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #1a3a6e; padding-bottom: 20px; margin-bottom: 8px;">
-        <!-- Left logo: Friends Academy -->
-        <div style="flex-shrink: 0;">
-          <img src="${academyLogoSrc}" alt="Friends Academy" style="height: 90px; width: auto; display: block;">
-        </div>
+        ${friendsEmblem(receiptData.config.schoolName)}
         <!-- Center: School Info -->
         <div style="text-align: center; flex: 1; padding: 0 20px;">
           ${receiptData.config.logo ? `<img src="${toProxiedUrl(receiptData.config.logo)}" alt="School Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
@@ -108,12 +110,12 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
         <!-- Subtotal row -->
         <div style="display: grid; grid-template-columns: 1fr 130px; padding: 10px 16px; font-size: 13px; font-weight: 600; color: #1a3a6e; border-top: 1px solid #d1d9ea; background: #f0f4fb;">
           <div>Fee Total</div>
-          <div style="text-align: right;">${currencyLabel} ${subtotal.toFixed(3)}</div>
+          <div style="text-align: right;">${money(subtotal)}</div>
         </div>
         ` : ''}
         <div style="display: grid; grid-template-columns: 1fr 130px; padding: 13px 16px; background: #1a3a6e; font-size: 15px; font-weight: 700; color: white; border-top: 2px solid #12296b;">
           <div>TOTAL</div>
-          <div style="text-align: right;">${currencyLabel} ${effectiveAmount.toFixed(3)}</div>
+          <div style="text-align: right;">${money(effectiveAmount)}</div>
         </div>
       </div>
       ` : ''}
@@ -122,7 +124,7 @@ export const generateReceiptPDF = async (receiptData: ReceiptData): Promise<Blob
       <div style="margin-bottom: 20px; padding: 13px 16px; border: 1px solid #d1d9ea; border-radius: 8px; background: #f7f9fd;">
         <div style="font-size: 13px; color: #555; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; margin-bottom: 4px;">Amount in Words</div>
         <div style="font-size: 14px; font-weight: 600; color: #1a3a6e;">
-          ${currencyLabel} ${effectiveAmount.toLocaleString(undefined, { minimumFractionDigits: 3 })} Only
+          ${amountToWords(effectiveAmount, receiptData.config.currency || currencyLabel)}
         </div>
       </div>
 
@@ -268,6 +270,8 @@ export const shareReceipt = async (receiptData: ReceiptData) => {
 
 export const generatePayrollReceiptPDF = async (data: PayrollReceiptData): Promise<Blob> => {
   const currency = data.config.currencySymbol || data.config.currency || 'BHD';
+  const decimals = currencyDecimals(data.config.currency || currency);
+  const money = (value: number) => `${currency} ${(value || 0).toFixed(decimals)}`;
   const netSalary = data.netSalary;
 
   const container = document.createElement('div');
@@ -278,7 +282,6 @@ export const generatePayrollReceiptPDF = async (data: PayrollReceiptData): Promi
   container.style.backgroundColor = 'white';
 
   const origin = window.location.origin;
-  const academyLogoSrc = `${origin}/bill.png`;
   const saveTreeLogoSrc = `${origin}/tree.png`;
 
   const payDateFormatted = data.paymentDate
@@ -296,9 +299,7 @@ export const generatePayrollReceiptPDF = async (data: PayrollReceiptData): Promi
 
       <!-- Header -->
       <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #1a3a6e; padding-bottom: 20px; margin-bottom: 8px;">
-        <div style="flex-shrink: 0;">
-          <img src="${academyLogoSrc}" alt="Logo" style="height: 90px; width: auto; display: block;">
-        </div>
+        ${friendsEmblem(data.config.schoolName)}
         <div style="text-align: center; flex: 1; padding: 0 20px;">
           ${data.config.logo ? `<img src="${toProxiedUrl(data.config.logo)}" alt="School Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
           <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${data.config.schoolName}</h1>
@@ -341,12 +342,12 @@ export const generatePayrollReceiptPDF = async (data: PayrollReceiptData): Promi
         ${salaryRows.map((row, idx) => `
           <div style="display: grid; grid-template-columns: 1fr 160px; padding: 11px 16px; font-size: 14px; border-top: 1px solid #e8eef7; background: ${idx % 2 === 0 ? '#ffffff' : '#f7f9fd'};">
             <div>${row.label}</div>
-            <div style="text-align: right; font-weight: 600; color: ${row.color};">${row.amount < 0 ? `- ${currency} ${Math.abs(row.amount).toFixed(3)}` : `${currency} ${row.amount.toFixed(3)}`}</div>
+            <div style="text-align: right; font-weight: 600; color: ${row.color};">${row.amount < 0 ? `- ${money(-row.amount)}` : money(row.amount)}</div>
           </div>
         `).join('')}
         <div style="display: grid; grid-template-columns: 1fr 160px; padding: 13px 16px; background: #1a3a6e; font-size: 15px; font-weight: 700; color: white; border-top: 2px solid #12296b;">
           <div>NET SALARY</div>
-          <div style="text-align: right;">${currency} ${netSalary.toFixed(3)}</div>
+          <div style="text-align: right;">${money(netSalary)}</div>
         </div>
       </div>
 
@@ -361,7 +362,7 @@ export const generatePayrollReceiptPDF = async (data: PayrollReceiptData): Promi
       <!-- Amount in Words -->
       <div style="margin-bottom: 20px; padding: 13px 16px; border: 1px solid #d1d9ea; border-radius: 8px; background: #f7f9fd;">
         <div style="font-size: 13px; color: #555; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; margin-bottom: 4px;">Net Salary in Words</div>
-        <div style="font-size: 14px; font-weight: 600; color: #1a3a6e;">${currency} ${netSalary.toLocaleString(undefined, { minimumFractionDigits: 3 })} Only</div>
+        <div style="font-size: 14px; font-weight: 600; color: #1a3a6e;">${amountToWords(netSalary, data.config.currency || currency)}</div>
       </div>
 
       <!-- Signature -->
@@ -433,6 +434,8 @@ export const downloadPayrollReceipt = async (data: PayrollReceiptData) => {
 
 export const generateExpenseVoucherPDF = async (data: ExpenseVoucherData): Promise<Blob> => {
   const currency = data.config.currencySymbol || data.config.currency || 'BHD';
+  const decimals = currencyDecimals(data.config.currency || currency);
+  const money = (value: number) => `${currency} ${(value || 0).toFixed(decimals)}`;
 
   const container = document.createElement('div');
   container.style.position = 'absolute';
@@ -442,7 +445,6 @@ export const generateExpenseVoucherPDF = async (data: ExpenseVoucherData): Promi
   container.style.backgroundColor = 'white';
 
   const origin = window.location.origin;
-  const academyLogoSrc = `${origin}/bill.png`;
   const saveTreeLogoSrc = `${origin}/tree.png`;
 
   const dateFormatted = new Date(data.date).toLocaleDateString('en-GB', {
@@ -458,9 +460,7 @@ export const generateExpenseVoucherPDF = async (data: ExpenseVoucherData): Promi
 
       <!-- Header -->
       <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #1a3a6e; padding-bottom: 20px; margin-bottom: 8px;">
-        <div style="flex-shrink: 0;">
-          <img src="${academyLogoSrc}" alt="Logo" style="height: 90px; width: auto; display: block;">
-        </div>
+        ${friendsEmblem(data.config.schoolName)}
         <div style="text-align: center; flex: 1; padding: 0 20px;">
           ${data.config.logo ? `<img src="${toProxiedUrl(data.config.logo)}" alt="Logo" style="height: 48px; margin: 0 auto 8px; display: block; object-fit: contain;">` : ''}
           <h1 style="font-size: 22px; font-weight: bold; color: #1a3a6e; margin: 0 0 5px 0; letter-spacing: 0.5px;">${data.config.schoolName}</h1>
@@ -509,14 +509,14 @@ export const generateExpenseVoucherPDF = async (data: ExpenseVoucherData): Promi
         ` : ''}
         <div style="display: grid; grid-template-columns: 180px 1fr; padding: 13px 16px; background: #1a3a6e; font-size: 15px; font-weight: 700; color: white; border-top: 2px solid #12296b;">
           <div>TOTAL AMOUNT</div>
-          <div>${currency} ${data.amount.toFixed(3)}</div>
+          <div>${money(data.amount)}</div>
         </div>
       </div>
 
       <!-- Amount in Words -->
       <div style="margin-bottom: 20px; padding: 13px 16px; border: 1px solid #d1d9ea; border-radius: 8px; background: #f7f9fd;">
         <div style="font-size: 13px; color: #555; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; margin-bottom: 4px;">Amount in Words</div>
-        <div style="font-size: 14px; font-weight: 600; color: #1a3a6e;">${currency} ${data.amount.toLocaleString(undefined, { minimumFractionDigits: 3 })} Only</div>
+        <div style="font-size: 14px; font-weight: 600; color: #1a3a6e;">${amountToWords(data.amount, data.config.currency || currency)}</div>
       </div>
 
       <!-- Signatures -->

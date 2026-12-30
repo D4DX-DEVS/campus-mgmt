@@ -9,6 +9,7 @@ import { ActivityLog } from '../models/ActivityLog';
 import { revalidateWebsite } from '../utils/revalidateWebsite';
 import { encryptSecret } from '../utils/secretVault';
 import { setupGatewayWebhook } from '../services/paymentGateway';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -87,9 +88,9 @@ router.get('/', authenticate, authorize('platform_admin'), async (req: Authentic
 
   if (search) {
     query.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { code: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } }
+      { name: { $regex: escapeRegex(search), $options: 'i' } },
+      { code: { $regex: escapeRegex(search), $options: 'i' } },
+      { email: { $regex: escapeRegex(search), $options: 'i' } }
     ];
   }
 

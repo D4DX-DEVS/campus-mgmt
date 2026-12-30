@@ -193,7 +193,25 @@ router.post('/parent-login', async (req, res) => {
     // --- Find the parent account whose PIN matches ---
     let parentUser: any = null;
     let parentSuffix: RegExp | null = null;
-    for (const student of students) {
+    const pinMatches = async (user: any): Promise<boolean> =>
+      user.status === 'active' &&
+      (!user.approvalStatus || user.approvalStatus === 'approved') &&
+      (await user.comparePin(pin));
+
+    // Accounts the school created in User Access may use a phone that is not on the student's record
+    const linkedParents = await User.find({
+      role: 'parent',
+      $or: [{ linkedStudentIds: { $in: students.map((s) => s._id) } }, ...(idSuffix ? [{ mobile: idSuffix }] : [])]
+    }).select('+pin').limit(20);
+    for (const candidate of linkedParents) {
+      if (await pinMatches(candidate)) {
+        parentUser = candidate;
+        parentSuffix = phoneSuffix(candidate.mobile);
+        break;
+      }
+    }
+
+    for (const student of parentUser ? [] : students) {
       const parentPhone: string = [student.fatherPhone, student.motherPhone, student.guardianPhone]
         .map((p?: string) => (p || '').trim())
         .find((p) => phoneSuffix(p)) || '';
@@ -221,11 +239,7 @@ router.post('/parent-login', async (req, res) => {
         continue;
       }
 
-      if (
-        candidate.status === 'active' &&
-        (!candidate.approvalStatus || candidate.approvalStatus === 'approved') &&
-        (await candidate.comparePin(pin))
-      ) {
+      if (await pinMatches(candidate)) {
         parentUser = candidate;
         parentSuffix = suffix;
         break;

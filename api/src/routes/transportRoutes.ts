@@ -10,6 +10,7 @@ import {
 import { AuthenticatedRequest, ApiResponse } from '../types';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = Router();
 
@@ -37,9 +38,9 @@ router.get('/', checkPermission('transport_routes', 'read'), validateQuery(query
     // Search filter
     if (search) {
       query.$or = [
-        { routeName: { $regex: search, $options: 'i' } },
-        { routeCode: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
+        { routeName: { $regex: escapeRegex(search), $options: 'i' } },
+        { routeCode: { $regex: escapeRegex(search), $options: 'i' } },
+        { description: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 

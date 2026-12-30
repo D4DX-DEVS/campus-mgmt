@@ -7,6 +7,7 @@ import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import Joi from 'joi';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -51,8 +52,8 @@ router.get('/', checkPermission('classes', 'read'), validateQuery(querySchema), 
   Object.assign(filter, getOrgBranchFilter(req));
   if (search) {
     filter.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { code: { $regex: search, $options: 'i' } }
+      { name: { $regex: escapeRegex(search), $options: 'i' } },
+      { code: { $regex: escapeRegex(search), $options: 'i' } }
     ];
   }
   if (classId && Types.ObjectId.isValid(classId)) filter.classIds = new Types.ObjectId(classId);

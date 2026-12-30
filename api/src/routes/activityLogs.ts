@@ -7,6 +7,7 @@ import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 import { toEndOfDay } from '../utils/dateRange';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -55,17 +56,17 @@ router.get('/', checkPermission('activity_logs', 'read'), validateQuery(queryAct
 
     if (search) {
       filter.$or = [
-        { userName: { $regex: search, $options: 'i' } },
-        { module: { $regex: search, $options: 'i' } },
-        { action: { $regex: search, $options: 'i' } },
-        { details: { $regex: search, $options: 'i' } }
+        { userName: { $regex: escapeRegex(search), $options: 'i' } },
+        { module: { $regex: escapeRegex(search), $options: 'i' } },
+        { action: { $regex: escapeRegex(search), $options: 'i' } },
+        { details: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 
     if (userId) filter.userId = userId;
     if (userRole) filter.userRole = userRole;
-    if (module) filter.module = { $regex: module, $options: 'i' };
-    if (action) filter.action = { $regex: action, $options: 'i' };
+    if (module) filter.module = { $regex: escapeRegex(module), $options: 'i' };
+    if (action) filter.action = { $regex: escapeRegex(action), $options: 'i' };
 
     if (startDate && endDate) {
       filter.timestamp = {
@@ -260,8 +261,8 @@ router.get('/user/:userId', checkPermission('activity_logs', 'read'), validateQu
     // Org + Branch filter
     Object.assign(filter, getOrgBranchFilter(req));
 
-    if (module) filter.module = { $regex: module, $options: 'i' };
-    if (action) filter.action = { $regex: action, $options: 'i' };
+    if (module) filter.module = { $regex: escapeRegex(module), $options: 'i' };
+    if (action) filter.action = { $regex: escapeRegex(action), $options: 'i' };
 
     if (startDate && endDate) {
       filter.timestamp = {

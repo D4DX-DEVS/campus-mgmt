@@ -6,6 +6,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { validate } from '../middleware/validation';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 router.use(authenticate);
@@ -47,7 +48,7 @@ router.get('/', checkPermission('discipline', 'read'), async (req: Authenticated
     if (req.query.studentId) filter.studentId = req.query.studentId;
     if (req.query.type) filter.type = req.query.type;
     if (req.query.status) filter.status = req.query.status;
-    if (req.query.search) filter.studentName = { $regex: req.query.search, $options: 'i' };
+    if (req.query.search) filter.studentName = { $regex: escapeRegex(req.query.search), $options: 'i' };
     const items = await DisciplineRecord.find(filter).sort({ date: -1 }).lean();
     res.json({ success: true, message: 'Discipline records retrieved successfully', data: items } as ApiResponse);
   } catch (error) {

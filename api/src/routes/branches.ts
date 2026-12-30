@@ -6,6 +6,7 @@ import { Student } from '../models/Student';
 import { authenticate, authorize } from '../middleware/auth';
 import { AuthenticatedRequest, ApiResponse } from '../types';
 import { resolveSettings } from '../utils/resolveSettings';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -71,10 +72,10 @@ router.get('/', authorize('platform_admin', 'org_admin'), async (req: Authentica
 
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { code: { $regex: search, $options: 'i' } },
-        { address: { $regex: search, $options: 'i' } },
-        { principalName: { $regex: search, $options: 'i' } }
+        { name: { $regex: escapeRegex(search), $options: 'i' } },
+        { code: { $regex: escapeRegex(search), $options: 'i' } },
+        { address: { $regex: escapeRegex(search), $options: 'i' } },
+        { principalName: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 
@@ -227,9 +228,12 @@ router.post('/', authorize('platform_admin', 'org_admin'), async (req: Authentic
 // @desc    Get single branch
 // @route   GET /api/branches/:id
 // @access  Private (Super Admin only)
-router.get('/:id', authorize('platform_admin', 'org_admin', 'branch_admin', 'teacher', 'accountant', 'staff'), async (req: AuthenticatedRequest, res) => {
+router.get('/:id', authorize('platform_admin', 'org_admin', 'branch_admin', 'teacher', 'accountant', 'staff', 'student', 'parent'), async (req: AuthenticatedRequest, res) => {
   try {
+    // Families need the school's name and currency on their fee pages, not its settings
+    const isFamily = ['student', 'parent'].includes(req.user!.role as string);
     const branch = await Branch.findById(req.params.id)
+      .select(isFamily ? 'name code address phone email logo currency currencySymbol organizationId' : '')
       .populate('createdBy', 'name email')
       .lean();
 
@@ -250,8 +254,8 @@ router.get('/:id', authorize('platform_admin', 'org_admin', 'branch_admin', 'tea
       return res.status(403).json(response);
     }
 
-    // Branch-level users can only view their own branch
-    if (!['platform_admin', 'org_admin'].includes(req.user!.role) && req.user!.branchId?.toString() !== req.params.id) {
+    // Branch-level users can only view their own branch; a parent's children may be in several
+    if (!['platform_admin', 'org_admin', 'parent'].includes(req.user!.role as string) && req.user!.branchId?.toString() !== req.params.id) {
       const response: ApiResponse = {
         success: false,
         message: 'You do not have access to this branch.'

@@ -69,7 +69,7 @@ export const OrgBrandingProvider = ({ children }: { children: ReactNode }) => {
       faviconLink.rel = 'icon';
       document.head.appendChild(faviconLink);
     }
-    faviconLink.href = branding.favicon || '/logoo.png';
+    faviconLink.href = branding.favicon || branding.organizationLogo || '/icons/icon-192x192.png';
   }, [branding.pageTitle, branding.organizationName, branding.favicon]);
 
   const resolveBySlug = async (slug: string) => {

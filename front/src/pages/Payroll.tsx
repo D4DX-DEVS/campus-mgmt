@@ -22,7 +22,9 @@ import { receiptService } from '@/services/receiptService';
 import { downloadPayrollReceipt } from '@/utils/receiptGenerator';
 import { listStaffAction } from '@/lib/actions';
 import { branchesApi } from '@/services/branches';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCurrency } from '@/hooks/useCurrency';
+import { useCurrentOrganization } from '@/hooks/useOrganizations';
 
 
 const PayrollContent = () => {
@@ -33,6 +35,8 @@ const PayrollContent = () => {
   const [filterValues, setFilterValues] = useState({});
   const { toast } = useToast();
   const { currencyCode, currencySymbol, formatCurrency } = useCurrency();
+  const { user } = useAuth();
+  const { data: organizationResponse } = useCurrentOrganization(user?.role !== 'platform_admin');
 
   // API hooks - only pass basic parameters
   const { data: payrollResponse, isLoading, error } = usePayrollEntries({
@@ -73,6 +77,7 @@ const PayrollContent = () => {
               email: branch.email || '',
               currency: branch.currency || currencyCode,
               currencySymbol: branch.currencySymbol || currencySymbol,
+              logo: organizationResponse?.data?.logo,
             };
           }
         } catch {
@@ -107,8 +112,8 @@ const PayrollContent = () => {
           address: config.address || '',
           phone: config.phone || '',
           email: config.email || '',
-          currency: config.currency,
-          currencySymbol: config.currencySymbol,
+          currency: config.currency || currencyCode,
+          currencySymbol: config.currencySymbol || config.currency || currencySymbol,
           website: config.website,
           logo: config.logo,
           footerText: config.footerText,

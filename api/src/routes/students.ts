@@ -12,6 +12,7 @@ import { AuthenticatedRequest, ApiResponse, QueryParams } from '../types';
 import { generateNextAdmissionNo } from '../utils/admissionNo';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -58,9 +59,9 @@ router.get('/', checkPermission('students', 'read'), validateQuery(queryStudents
 
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { admissionNo: { $regex: search, $options: 'i' } },
-        { guardianName: { $regex: search, $options: 'i' } }
+        { name: { $regex: escapeRegex(search), $options: 'i' } },
+        { admissionNo: { $regex: escapeRegex(search), $options: 'i' } },
+        { guardianName: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 
@@ -701,7 +702,7 @@ router.post('/:id/transfer', checkPermission('students', 'update'), async (req: 
 
       // Try to match by same academic year first, then any active class with that name
       let destClass = await Class.findOne({
-        name: { $regex: `^${sourceClassName}$`, $options: 'i' },
+        name: { $regex: `^${escapeRegex(sourceClassName)}$`, $options: 'i' },
         branchId: destBranch._id,
         status: 'active',
         academicYear: sourceClass?.academicYear
@@ -710,7 +711,7 @@ router.post('/:id/transfer', checkPermission('students', 'update'), async (req: 
       if (!destClass) {
         // Fallback: any active class with the same name in destination branch
         destClass = await Class.findOne({
-          name: { $regex: `^${sourceClassName}$`, $options: 'i' },
+          name: { $regex: `^${escapeRegex(sourceClassName)}$`, $options: 'i' },
           branchId: destBranch._id,
           status: 'active'
         }).sort({ createdAt: -1 });
@@ -727,7 +728,7 @@ router.post('/:id/transfer', checkPermission('students', 'update'), async (req: 
       let matchedDivisionName = '';
       if (student.section && student.section.trim()) {
         const destDivision = await Division.findOne({
-          name: { $regex: `^${student.section.trim()}$`, $options: 'i' },
+          name: { $regex: `^${escapeRegex(student.section.trim())}$`, $options: 'i' },
           classId: destClass._id,
           branchId: destBranch._id,
           status: 'active'
@@ -1008,7 +1009,6 @@ router.post('/:id/suspend', checkPermission('students', 'update'), async (req: A
 // @desc    Bulk import students from parsed Excel rows
 // @route   POST /api/students/bulk-import
 // @access  Private
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 router.post('/bulk-import', checkPermission('students', 'create'), async (req: AuthenticatedRequest, res) => {
   try {

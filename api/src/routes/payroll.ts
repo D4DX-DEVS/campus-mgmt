@@ -9,6 +9,7 @@ import Joi from 'joi';
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 import { postToAccount, reverseAccountPosting, updateAccountPosting } from '../utils/accountPosting';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -85,7 +86,7 @@ router.get('/', checkPermission('payroll', 'read'), validateQuery(queryPayrollSc
 
     if (search) {
       filter.$or = [
-        { staffName: { $regex: search, $options: 'i' } }
+        { staffName: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 

@@ -22,7 +22,7 @@ export default function MyTimetable() {
 
   const className = timetable && typeof timetable.classId === 'object' ? (timetable.classId as any).name : '';
   const divisionName = timetable && typeof timetable.divisionId === 'object' ? (timetable.divisionId as any).name : '';
-  const academicYear = timetable && typeof timetable.academicYearId === 'object' ? (timetable.academicYearId as any).name : '';
+  const academicYear = timetable && typeof timetable.academicYearId === 'object' ? (timetable.academicYearId as any)?.name || '' : '';
 
   const workingDays = useMemo(() => config ? [...config.workingDays].sort((a, b) => a - b) : [], [config]);
 

@@ -430,7 +430,7 @@ export const pageConfigurations = {
       { key: 'feeTypeName', label: 'Fee Type' },
       { key: 'isCommon', label: 'Common', formatter: 'boolean' },
       { key: 'className', label: 'Class' },
-      { key: 'amount', label: 'Amount (BHD)', formatter: 'currency' },
+      { key: 'amount', label: 'Amount', formatter: 'currency' },
       { key: 'academicYear', label: 'Academic Year' },
       { key: 'isActive', label: 'Active', formatter: 'boolean' }
     ]

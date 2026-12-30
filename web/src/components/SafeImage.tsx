@@ -24,7 +24,7 @@ export default function SafeImage({
   if (!src) {
     return (
       <div
-        className={`flex items-center justify-center bg-gradient-to-br from-brand-100 to-gold-100 text-brand/40 ${className ?? ""}`}
+        className={`flex items-center justify-center bg-gradient-to-br from-brand-100 to-gold-100 text-brand/40 ${fill ? "absolute inset-0" : ""} ${className ?? ""}`}
         aria-label={alt}
       >
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">

@@ -6,6 +6,7 @@ import { authenticate, authorize } from '../middleware/auth';
 import { validate, validateQuery } from '../middleware/validation';
 import { AuthenticatedRequest } from '../types';
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
+import { ownIds } from '../utils/ownIds';
 
 const router = express.Router();
 router.use(authenticate);
@@ -46,7 +47,7 @@ router.get('/', validateQuery(querySchema), async (req: AuthenticatedRequest, re
 
     // Teacher can only see their own allocations
     if (req.user!.role === 'teacher') {
-      filter.teacherId = new Types.ObjectId(req.user!._id);
+      filter.teacherId = { $in: await ownIds(req) };
     } else if (teacherId && Types.ObjectId.isValid(teacherId)) {
       filter.teacherId = new Types.ObjectId(teacherId);
     }
@@ -75,7 +76,7 @@ router.get('/', validateQuery(querySchema), async (req: AuthenticatedRequest, re
 // @access  Teacher
 router.get('/my', async (req: AuthenticatedRequest, res) => {
   try {
-    const filter: any = { teacherId: new Types.ObjectId(req.user!._id) };
+    const filter: any = { teacherId: { $in: await ownIds(req) } };
     Object.assign(filter, getOrgBranchFilter(req));
 
     const items = await TeacherAllocation.find(filter).sort({ className: 1, subjectName: 1 }).lean();

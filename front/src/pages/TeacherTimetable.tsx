@@ -310,8 +310,8 @@ export default function TeacherTimetable() {
                     </SelectTrigger>
                     <SelectContent>
                       {timetables.map((tt) => {
-                        const cls = typeof tt.classId === 'object' ? (tt.classId as any).name : '';
-                        const div = typeof tt.divisionId === 'object' ? (tt.divisionId as any).name : '';
+                        const cls = typeof tt.classId === 'object' ? (tt.classId as any)?.name || '' : '';
+                        const div = typeof tt.divisionId === 'object' ? (tt.divisionId as any)?.name || '' : '';
                         return (
                           <SelectItem key={tt._id} value={tt._id}>
                             {cls} — {div}

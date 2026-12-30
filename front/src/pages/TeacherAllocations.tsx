@@ -187,7 +187,7 @@ const TeacherAllocations = () => {
 
     const payload: CreateAllocationData = {
       teacherId,
-      teacherName: selectedTeacher?.name || '',
+      teacherName: selectedTeacher?.name || allocations.find((a) => a._id === editingId)?.teacherName || '',
       classId,
       className: selectedClass?.name || '',
       divisionId: selectedDivision?._id || undefined,

@@ -2,11 +2,13 @@ import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import HeroBanner from "@/components/HeroBanner";
+import { heroProps } from "@/lib/brand";
 import Navbar from "@/components/Navbar";
 import Logo from "@/components/Logo";
 import {
   renderAbout,
   renderFacilities,
+  renderFeatures,
   renderPrograms,
   renderGallery,
   renderTestimonials,
@@ -27,6 +29,7 @@ const DEFAULT_SECTION_ORDER = [
   "hero",
   "stats",
   "about",
+  "features",
   "facilities",
   "programs",
   "gallery",
@@ -63,7 +66,7 @@ export default async function SitePreviewPage({
     );
   }
 
-  const { settings: s, facilities, programs, gallery, testimonials } = bundle;
+  const { settings: s, facilities, features, programs, gallery, testimonials } = bundle;
 
   // Honour explicit websiteEnabled=false flag.
   if (branding && branding.websiteEnabled === false) {
@@ -87,14 +90,7 @@ export default async function SitePreviewPage({
 
   const sections: Record<string, React.ReactNode> = {
     hero: (
-      <HeroBanner
-        schoolName={s.schoolName}
-        images={
-          s.bannerImages && s.bannerImages.length > 0
-            ? s.bannerImages
-            : ["/brand/banner-1.png", "/brand/banner-2.png"]
-        }
-      />
+      <HeroBanner {...heroProps(s)} />
     ),
     stats: stats.length > 0 && (
       <section className="border-b border-black/5 bg-white">
@@ -111,6 +107,7 @@ export default async function SitePreviewPage({
       </section>
     ),
     about: renderAbout(s, pickDesign(s, "about")),
+    features: renderFeatures(features),
     facilities: renderFacilities(facilities, pickDesign(s, "facilities")),
     programs: renderPrograms(programs, pickDesign(s, "programs")),
     gallery: renderGallery(gallery, pickDesign(s, "gallery")),

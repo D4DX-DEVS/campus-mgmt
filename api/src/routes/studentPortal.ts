@@ -68,7 +68,7 @@ router.get('/my-attendance', async (req: AuthenticatedRequest, res) => {
     const endDate = new Date(y, m, 0, 23, 59, 59);
 
     const records = await Attendance.find({
-      'records.studentId': new Types.ObjectId(req.user!.studentId as string),
+      'records.studentId': new Types.ObjectId(String(req.user!.studentId)),
       classId: student.classId,
       date: { $gte: startDate, $lte: endDate },
       organizationId: req.user!.organizationId,
@@ -118,7 +118,7 @@ router.get('/my-attendance', async (req: AuthenticatedRequest, res) => {
 // ─── GET /my-marks — Student's exam marks/grades ─────────────────────
 router.get('/my-marks', async (req: AuthenticatedRequest, res) => {
   try {
-    const studentId = req.user!.studentId as string;
+    const studentId = String(req.user!.studentId);
     const { academicYear } = req.query;
 
     const filter: any = {
@@ -169,7 +169,7 @@ router.get('/my-marks', async (req: AuthenticatedRequest, res) => {
 // ─── GET /my-fees — Student's fee payments & dues ────────────────────
 router.get('/my-fees', async (req: AuthenticatedRequest, res) => {
   try {
-    const studentId = req.user!.studentId as string;
+    const studentId = String(req.user!.studentId);
     const student = await Student.findById(studentId).lean();
     if (!student) {
       return res.status(404).json({ success: false, message: 'Student was not found.' });
@@ -247,7 +247,7 @@ router.get('/my-fees', async (req: AuthenticatedRequest, res) => {
 // GET /api/student-portal/my-books — my library borrow / read history
 router.get('/my-books', async (req: AuthenticatedRequest, res) => {
   try {
-    const issues = await BookIssue.find({ borrowerType: 'student', borrowerId: new Types.ObjectId(req.user!.studentId as string) })
+    const issues = await BookIssue.find({ borrowerType: 'student', borrowerId: new Types.ObjectId(String(req.user!.studentId)) })
       .sort({ issueDate: -1 })
       .lean();
     const summary = {
@@ -503,7 +503,7 @@ router.get('/my-assessments/:id', async (req: AuthenticatedRequest, res) => {
 // ─── POST /my-assessments/:id/submit — Submit assessment answers ──────
 router.post('/my-assessments/:id/submit', async (req: AuthenticatedRequest, res) => {
   try {
-    const studentId = req.user!.studentId as string;
+    const studentId = String(req.user!.studentId);
     const assessment: any = await LmsAssessment.findOne({
       _id: req.params.id,
       status: 'published',

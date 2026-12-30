@@ -11,6 +11,7 @@ import { postToAccount, reverseAccountPosting, updateAccountPosting } from '../u
 
 import { getOrgBranchFilter, getOrgBranchForCreate } from '../utils/orgFilter';
 import { toEndOfDay } from '../utils/dateRange';
+import { escapeRegex } from '../utils/escapeRegex';
 
 const router = express.Router();
 
@@ -159,9 +160,9 @@ router.get('/', checkPermission('expenses', 'read'), validateQuery(queryExpenses
 
     if (search) {
       filter.$or = [
-        { description: { $regex: search, $options: 'i' } },
-        { voucherNo: { $regex: search, $options: 'i' } },
-        { approvedBy: { $regex: search, $options: 'i' } }
+        { description: { $regex: escapeRegex(search), $options: 'i' } },
+        { voucherNo: { $regex: escapeRegex(search), $options: 'i' } },
+        { approvedBy: { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 
