@@ -92,6 +92,7 @@ import publicPaymentRoutes from './routes/publicPayments';
 import roleRoutes from './routes/roles';
 import aiRoutes from './routes/ai';
 import { seedSystemRoles } from './models/Role';
+import { rejectInvalidIds } from './utils/rejectInvalidIds';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -305,6 +306,8 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/coupons', couponRoutes);
 app.use('/api/public/pay', publicPaymentRoutes);
 app.use('/api/ai', aiRoutes);
+
+rejectInvalidIds(app); // must stay after the routes above
 
 // Error handling middleware
 app.use(notFound);
