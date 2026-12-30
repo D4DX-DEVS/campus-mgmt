@@ -17,7 +17,9 @@ import { useAccountHistory, useAccounts, useDeleteAccount, useSaveAccount, type 
 import { useBranches } from '@/hooks/useBranches';
 import { useConfirmation } from '@/hooks/useConfirmation';
 import { useCurrency } from '@/hooks/useCurrency';
+import { useOrganizations } from '@/hooks/useOrganizations';
 import { userHasAccess, type PermissionAction } from '@/utils/accessControl';
+import { formatCurrencyAmount, currencyDecimals } from '@/utils/currency';
 import { Edit, List, Loader2, Lock, LockOpen, Plus, Trash2, Wallet } from 'lucide-react';
 
 const emptyForm = {
@@ -37,6 +39,7 @@ const Accounts = () => {
   const { selectedBranchId } = useBranchContext();
   const { currencyCode, formatCurrency } = useCurrency();
   const { confirm, ConfirmationComponent } = useConfirmation();
+  const [form, setForm] = useState(emptyForm);
   const can = (action: PermissionAction) => userHasAccess(user, { module: 'accounting', action });
 
   // Platform and organization admins looking at every branch must say which one an account is for
@@ -44,13 +47,34 @@ const Accounts = () => {
   const { data: branchesResponse } = useBranches(needsBranch);
   const branches = branchesResponse?.data || [];
 
+  // A platform admin sees every school: name the school, and show each account in its own currency
+  const isPlatformAdmin = user?.role === 'platform_admin';
+  const { data: organizationsResponse } = useOrganizations(isPlatformAdmin);
+  const findBranch = (branchId?: string) => {
+    const branch = branches.find((b) => b._id === branchId);
+    return { branch, organization: organizationsResponse?.data.find((o) => o._id === branch?.organizationId) };
+  };
+  const branchLabel = (branchId?: string) => {
+    const { branch, organization } = findBranch(branchId);
+    return [branch?.name, organization?.name].filter(Boolean).join(' - ') || '-';
+  };
+  const currencyOf = (branchId?: string) => {
+    const { branch, organization } = findBranch(branchId);
+    return [branch, organization].find((x) => x?.currency);
+  };
+  const formatMoney = (amount: number, branchId?: string) => {
+    const own = currencyOf(branchId);
+    if (own) return formatCurrencyAmount(amount, own.currencySymbol || own.currency, currencyDecimals(own.currency));
+    return isPlatformAdmin ? amount.toFixed(2) : formatCurrency(amount);
+  };
+  const formCurrency = currencyOf(form.branchId)?.currency || (isPlatformAdmin ? '' : currencyCode);
+
   const { data: accounts = [], isLoading, error, refetch } = useAccounts();
   const saveAccount = useSaveAccount();
   const deleteAccount = useDeleteAccount();
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
-  const [form, setForm] = useState(emptyForm);
   const [viewing, setViewing] = useState<Account | null>(null);
   const [page, setPage] = useState(1);
   const { data: history, isLoading: historyLoading, error: historyError } = useAccountHistory(viewing?._id, page);
@@ -153,9 +177,9 @@ const Accounts = () => {
                     </div>
                   </TableCell>
                   <TableCell className="capitalize">{account.accountType}</TableCell>
-                  {needsBranch && <TableCell>{branches.find((b) => b._id === account.branchId)?.name || '-'}</TableCell>}
-                  <TableCell className="text-right whitespace-nowrap">{formatCurrency(account.openingBalance)}</TableCell>
-                  <TableCell className="text-right font-semibold whitespace-nowrap">{formatCurrency(account.currentBalance)}</TableCell>
+                  {needsBranch && <TableCell>{branchLabel(account.branchId)}</TableCell>}
+                  <TableCell className="text-right whitespace-nowrap">{formatMoney(account.openingBalance, account.branchId)}</TableCell>
+                  <TableCell className="text-right font-semibold whitespace-nowrap">{formatMoney(account.currentBalance, account.branchId)}</TableCell>
                   <TableCell>
                     <Badge variant={account.isActive ? 'default' : 'secondary'}>{account.isActive ? 'Open' : 'Closed'}</Badge>
                   </TableCell>
@@ -227,7 +251,7 @@ const Accounts = () => {
                     <Select value={form.branchId} onValueChange={(branchId) => setForm({ ...form, branchId })}>
                       <SelectTrigger aria-label="Branch"><SelectValue placeholder="Choose a branch" /></SelectTrigger>
                       <SelectContent>
-                        {branches.map((b) => <SelectItem key={b._id} value={b._id}>{b.name}</SelectItem>)}
+                        {branches.map((b) => <SelectItem key={b._id} value={b._id}>{branchLabel(b._id)}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>
@@ -245,7 +269,7 @@ const Accounts = () => {
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="openingBalance">Opening Balance ({currencyCode})</Label>
+                    <Label htmlFor="openingBalance">Opening Balance{formCurrency && ` (${formCurrency})`}</Label>
                     <Input id="openingBalance" type="number" min="0" step="any" placeholder="0" value={form.openingBalance}
                       onChange={(e) => setForm({ ...form, openingBalance: e.target.value })} />
                   </div>
@@ -283,7 +307,7 @@ const Accounts = () => {
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{viewing?.accountName}</DialogTitle>
-            <DialogDescription>Current balance {formatCurrency(viewing?.currentBalance || 0)}</DialogDescription>
+            <DialogDescription>Current balance {formatMoney(viewing?.currentBalance || 0, viewing?.branchId)}</DialogDescription>
           </DialogHeader>
           {historyLoading ? <Loader2 className="w-6 h-6 animate-spin mx-auto my-8" /> : historyError ? (
             <p className="py-8 text-center text-destructive">Failed to load transactions</p>
@@ -307,8 +331,8 @@ const Accounts = () => {
                       {t.description}
                       {t.referenceNo && <div className="text-xs text-muted-foreground">{t.referenceNo}</div>}
                     </TableCell>
-                    <TableCell className="text-right whitespace-nowrap">{t.transactionType === 'credit' && formatCurrency(t.amount)}</TableCell>
-                    <TableCell className="text-right whitespace-nowrap">{t.transactionType === 'debit' && formatCurrency(t.amount)}</TableCell>
+                    <TableCell className="text-right whitespace-nowrap">{t.transactionType === 'credit' && formatMoney(t.amount, viewing?.branchId)}</TableCell>
+                    <TableCell className="text-right whitespace-nowrap">{t.transactionType === 'debit' && formatMoney(t.amount, viewing?.branchId)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
