@@ -2,7 +2,7 @@ import { call, rows, seed, serve, stop } from './helpers/fakeDb';
 import { itemFor, makeSchool } from './helpers/school';
 
 const route = (name: string) => require(`../src/routes/${name}`).default;
-beforeAll(() => serve({ '/fees': route('fees'), '/expenses': route('expenses'), '/income': route('income'), '/payroll': route('payroll') }));
+beforeAll(() => serve({ '/fees': route('fees'), '/expenses': route('expenses'), '/income': route('income'), '/payroll': route('payroll'), '/accounts': route('accounts') }));
 afterAll(stop);
 
 const setUp = (code: string) => {
@@ -99,4 +99,31 @@ test('payments made at the same moment are all counted', async () => {
     date: '2026-12-01', category: 'Office', description: `Expense ${i}`, amount: 1, paymentMethod: 'cash', approvedBy: 'Head'
   })));
   expect(s.balances()).toEqual([90, 100]);
+});
+
+test('accounts: added with a branch, edited safely, deleted only when unused', async () => {
+  const s = setUp('AM');
+  const other = setUp('AN');
+  const orgAdmin = s.user('org_admin', { branchId: undefined });
+  const branchId = String(s.scope.branchId);
+  const bank = { accountName: 'Main', accountType: 'bank', accountNumber: '1', openingBalance: '10' };
+
+  expect((await call(orgAdmin, 'POST', '/accounts', bank)).s).toBe(400);
+  expect((await call(orgAdmin, 'POST', '/accounts', { ...bank, branchId: String(other.scope.branchId) })).s).toBe(400);
+  expect((await call(orgAdmin, 'POST', '/accounts', { ...bank, branchId, openingBalance: 'x' })).s).toBe(400);
+  const { s: status, b } = await call(orgAdmin, 'POST', '/accounts', { ...bank, branchId });
+  expect(status).toBe(201);
+  expect(b.data).toMatchObject({ ...s.scope, branchId, organizationId: String(s.scope.organizationId), currentBalance: 10 });
+
+  const path = `/accounts/${b.data._id}`;
+  const edited = await call(s.admin, 'PUT', path, { accountName: 'New', currentBalance: 999, accountType: 'cash' });
+  expect(edited.b.data).toMatchObject({ accountName: 'New', currentBalance: 10, accountType: 'bank' });
+  expect((await call(s.admin, 'PUT', path, { accountNumber: ' ' })).s).toBe(400);
+  expect((await call(other.admin, 'DELETE', path)).s).toBe(404);
+  expect((await call(s.admin, 'DELETE', path)).s).toBe(200);
+  expect(s.postings()).toHaveLength(0);
+
+  await call(s.admin, 'POST', '/income', { category: 'Rent', description: 'Hall rent', amount: 25, receivedFrom: 'X', paymentMethod: 'cash' });
+  expect((await call(s.admin, 'DELETE', `/accounts/${s.cash._id}`)).s).toBe(400);
+  expect(s.balances()).toEqual([125, 100]);
 });

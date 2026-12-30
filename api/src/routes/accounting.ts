@@ -895,9 +895,10 @@ router.get(
         },
       ]);
 
-      // Opening balances of cash/bank accounts (capital introduced)
+      // Opening balances of cash/bank accounts (capital introduced). Closed accounts count too:
+      // what was paid in and out of them is still in the totals above.
       const accountOpening = await Account.aggregate([
-        { $match: { ...branchFilter, isActive: { $ne: false } } },
+        { $match: { ...branchFilter } },
         {
           $group: {
             _id: null,

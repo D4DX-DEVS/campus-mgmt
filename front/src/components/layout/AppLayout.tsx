@@ -291,6 +291,7 @@ const financeItems: MenuItem[] = [
 ];
 
 const accountingItems: MenuItem[] = [
+  { icon: Wallet, label: 'Accounts', path: '/accounting/accounts', group: 'Accounting', permission: { module: 'accounting' } },
   { icon: Book, label: 'Day Book', path: '/accounting/daybook', group: 'Accounting', permission: { module: 'accounting' } },
   { icon: FileText, label: 'Ledger', path: '/accounting/ledger', group: 'Accounting', permission: { module: 'accounting' } },
   { icon: Receipt, label: 'Fee Details', path: '/accounting/fee-details', group: 'Accounting', permission: { module: 'accounting' } },

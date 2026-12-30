@@ -51,6 +51,7 @@ const BranchManagement = lazy(() => import("./pages/BranchManagement"));
 const OrganizationManagement = lazy(() => import("./pages/OrganizationManagement"));
 const OrgTemplates = lazy(() => import("./pages/OrgTemplates"));
 const BranchImport = lazy(() => import("./pages/BranchImport"));
+const Accounts = lazy(() => import("./pages/accounting/Accounts"));
 const DayBook = lazy(() => import("./pages/accounting/DayBook").then(m => ({ default: m.DayBook })));
 const Ledger = lazy(() => import("./pages/accounting/Ledger").then(m => ({ default: m.Ledger })));
 const FeeDetails = lazy(() => import("./pages/accounting/FeeDetails").then(m => ({ default: m.FeeDetails })));
@@ -458,6 +459,14 @@ const App = () => (
               element={
                 <ProtectedRoute access={{ roles: ['platform_admin', 'org_admin'] }}>
                   <DomainManagement />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/accounting/accounts"
+              element={
+                <ProtectedRoute access={{ module: 'accounting' }}>
+                  <Accounts />
                 </ProtectedRoute>
               }
             />
